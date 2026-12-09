@@ -266,7 +266,12 @@
         "repo-setup"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -283,7 +288,12 @@
         "repo-setup"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -675,6 +685,32 @@
           "author": "claude",
           "title": "Clock-behind ruling for deciding",
           "text": "When a partner op dated more than 24 hours ahead leaves our clock behind, core refuses the move with a typed error instead of writing an op that would be ignored. The words on screen and the offered way out (start a new decision) go to the owner with the decide-screens design."
+        },
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "A future-dated decision lingers",
+          "text": "A decision started on a phone whose clock is more than a day fast cannot be closed until its time arrives, so it can stay listed as open for about three days. It changes nothing else. Core marks it with how far ahead it is; whether the screens hide or label it, and the clock warning wording, go to the owner with the decide-screens design."
+        }
+      ]
+    },
+    {
+      "date": "Dec 9",
+      "title": "Envelope and relay designs approved",
+      "author": "claude",
+      "text": "The owner passed gate D for envelope and relay, so both move to building. Envelope starts with the X-Wing known-answer check, and relay starts with a cost probe that escalates if abuse could use a tenth of the free daily allowance. Nothing is deployed.",
+      "children": [
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Rules 6 to 8 clarified",
+          "text": "The owner ratified a clarification of stage 1a: a phone classifies a change by its signed counter first and opens only the next one in line, so both phones always agree on what they applied. The envelope PR updates the protocol text."
+        },
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Second implementation runs in CI",
+          "text": "The owner allowed Python with the cryptography package as a development-only tool for the independent check of the test vectors, and asked for it to run in CI on every pull request, pinned."
         }
       ]
     }
