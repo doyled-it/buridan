@@ -1,0 +1,8 @@
+/* Direction C, Barn Door: sky, tomato, sun. Sticker donkey, hard-shadow cards, chunky display face. */
+[data-dir="barndoor"] {
+  --font-display: "Caprasimo", "DM Sans", system-ui, sans-serif;
+  --font-body: "DM Sans", system-ui, sans-serif;
+  --display-weight: 400; --display-tracking: 0; --display-style: normal;
+  --card-radius: 20px; --card-pad: 16px;
+  --m-sw: 4.5; --m-line: var(--ink);
+}

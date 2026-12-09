@@ -1,0 +1,30 @@
+[data-dir="stackyard"][data-mode="light"] {
+  color-scheme: light;
+  --bg: oklch(0.968 0.006 265);        /* Mist: near-neutral, very slightly blue */
+  --surface: oklch(0.997 0.003 265);
+  --surface2: oklch(0.93 0.01 265);
+  --ink: oklch(0.25 0.05 262);         /* Dusk: ink blue */
+  --ink2: oklch(0.45 0.04 262);
+  --line: oklch(0.89 0.01 265);
+  --edge: oklch(0.6 0.03 265);         /* control outline, 3:1 on surface */
+  --accent: oklch(0.33 0.09 262);      /* primary button fill */
+  --on-accent: oklch(0.985 0.004 265);
+  --accent-text: oklch(0.38 0.1 262);
+  --hay: oklch(0.86 0.155 90);         /* Hay: also the selection colour */
+  --on-hay: oklch(0.25 0.05 262);
+  --chip-sel: oklch(0.92 0.09 92);     /* selected chip fill, explicit, never mixed */
+  --cut: oklch(0.52 0.16 45);          /* Rope: the straw strike */
+  --cut-bg: oklch(0.945 0.012 265);    /* a cut card */
+  --reveal-bg: oklch(0.86 0.155 90); --on-reveal: oklch(0.25 0.05 262); --reveal-title: oklch(0.25 0.05 262); --reveal-chip: oklch(0.93 0.1 92);
+  --moss: oklch(0.5 0.11 155);         /* Moss: done, positive */
+  --on-moss: oklch(0.99 0.01 155);
+  --p1-bg: oklch(0.33 0.09 262); --p1-fg: oklch(0.985 0.004 265);
+  --p2-bg: oklch(0.5 0.11 155);  --p2-fg: oklch(0.99 0.01 155);
+  --card-bg: var(--surface); --card-border: 1px solid transparent;
+  --card-shadow: 0 1px 2px oklch(0.3 0.04 262 / 0.08), 0 6px 16px oklch(0.3 0.04 262 / 0.07);
+  --m-body: oklch(0.6 0.03 60); --m-muzzle: oklch(0.9 0.03 80); --m-inner: oklch(0.82 0.06 30); --m-nose: oklch(0.32 0.03 50);
+  --m-mane: oklch(0.27 0.03 50); --m-ink: oklch(0.22 0.03 50); --m-eyew: oklch(0.99 0.005 90);
+  --m-hay: oklch(0.86 0.155 90); --m-straw: oklch(0.6 0.13 80); --m-band: oklch(0.4 0.09 262);
+  --m-ground: oklch(0.3 0.04 262 / 0.08); --m-tile: oklch(0.3 0.09 262); --m-ink2: oklch(0.6 0.03 265);
+  --nav-pill: oklch(0.9 0.08 92);
+}

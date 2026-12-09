@@ -1,0 +1,15 @@
+Buridan
+
+The code in this repository, including the mascot generator script (docs/design/src/mascot.mjs), is
+licensed under the GNU Affero General Public License v3.0. See LICENSE.
+
+The name "Buridan" and the donkey mascot artwork are not covered by that license. The project owner
+(doyled-it) reserves them as the project's brand wherever they appear: docs/design/mascot/, the rendered
+images under docs/design/png/, and any future app asset. Forks should use their own name and artwork.
+
+The AGPL lets anyone run, change and share the generator script, but the donkey it draws is still the
+Buridan mascot. Artwork the script produces, as is or from a modified copy that still draws this donkey,
+cannot be used as the name, logo or mascot of a fork or any other product.
+
+This is a plain statement of intent, not legal advice and not a claim of a registered trademark. A
+trademark search is planned before launch.

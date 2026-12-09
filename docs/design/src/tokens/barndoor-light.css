@@ -1,0 +1,28 @@
+[data-dir="barndoor"][data-mode="light"] {
+  color-scheme: light;
+  --bg: oklch(0.95 0.035 230);         /* Sky */
+  --surface: oklch(0.995 0.006 230);
+  --surface2: oklch(0.9 0.05 230);
+  --ink: oklch(0.22 0.05 260);         /* Night */
+  --ink2: oklch(0.42 0.05 260);
+  --line: oklch(0.82 0.05 235);
+  --edge: oklch(0.22 0.05 260);
+  --accent: oklch(0.54 0.21 28);       /* Tomato */
+  --on-accent: oklch(0.99 0.01 28);
+  --accent-text: oklch(0.5 0.2 28);
+  --hay: oklch(0.89 0.15 95);          /* Sun */
+  --on-hay: oklch(0.22 0.05 260);
+  --cut: oklch(0.54 0.21 28);
+  --moss: oklch(0.45 0.1 240);
+  --on-moss: oklch(0.99 0.01 240);
+  --p1-bg: oklch(0.54 0.21 28); --p1-fg: oklch(0.99 0.01 28);
+  --p2-bg: oklch(0.45 0.1 240); --p2-fg: oklch(0.99 0.01 240);
+  --card-bg: var(--surface); --card-border: 2px solid var(--edge); --card-shadow: 0 4px 0 var(--edge);
+  --m-body: oklch(0.78 0.04 250); --m-muzzle: oklch(0.97 0.03 95); --m-inner: oklch(0.8 0.1 20);
+  --m-mane: oklch(0.22 0.05 260); --m-ink: oklch(0.22 0.05 260); --m-eyew: oklch(0.995 0.004 230);
+  --m-hay: oklch(0.89 0.15 95); --m-straw: oklch(0.22 0.05 260); --m-band: oklch(0.54 0.21 28);
+  --m-ground: oklch(0.3 0.06 260 / 0.1); --m-tile: oklch(0.54 0.21 28); --m-ink2: oklch(0.5 0.05 255);
+  --chip-sel: oklch(0.92 0.1 95); --cut-bg: oklch(0.93 0.03 230); --reveal-bg: oklch(0.89 0.15 95); --on-reveal: oklch(0.22 0.05 260); --reveal-title: oklch(0.22 0.05 260); --reveal-chip: oklch(0.95 0.08 95);
+  --m-nose: oklch(0.22 0.05 260);
+  --nav-pill: oklch(0.9 0.1 95);
+}

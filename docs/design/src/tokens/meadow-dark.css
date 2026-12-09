@@ -1,0 +1,29 @@
+[data-dir="meadow"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.2 0.025 165);
+  --surface: oklch(0.245 0.03 165);
+  --surface2: oklch(0.3 0.035 165);
+  --ink: oklch(0.94 0.015 150);
+  --ink2: oklch(0.76 0.03 150);
+  --line: oklch(0.34 0.03 165);
+  --edge: oklch(0.6 0.05 160);
+  --accent: oklch(0.8 0.11 10);
+  --on-accent: oklch(0.2 0.04 10);
+  --accent-text: oklch(0.82 0.1 10);
+  --hay: oklch(0.84 0.1 100);
+  --on-hay: oklch(0.22 0.04 165);
+  --cut: oklch(0.8 0.11 10);
+  --moss: oklch(0.8 0.1 165);
+  --on-moss: oklch(0.2 0.04 165);
+  --p1-bg: oklch(0.8 0.11 10); --p1-fg: oklch(0.2 0.04 10);
+  --p2-bg: oklch(0.8 0.1 165); --p2-fg: oklch(0.2 0.04 165);
+  --card-bg: var(--surface); --card-border: 1.5px solid var(--edge); --card-shadow: none;
+  --m-body: oklch(0.32 0.035 165); --m-muzzle: oklch(0.4 0.035 150); --m-inner: oklch(0.5 0.09 10);
+  --m-mane: oklch(0.94 0.015 150); --m-ink: oklch(0.94 0.015 150); --m-eyew: oklch(0.3 0.03 165);
+  --m-hay: oklch(0.45 0.07 100); --m-straw: oklch(0.94 0.015 150); --m-band: oklch(0.8 0.11 10);
+  --m-ground: oklch(0 0 0 / 0.25); --m-tile: oklch(0.8 0.11 10); --m-ink2: oklch(0.6 0.05 160);
+  --m-line: oklch(0.94 0.015 150);
+  --chip-sel: oklch(0.34 0.05 10); --cut-bg: oklch(0.22 0.025 165); --reveal-bg: transparent; --on-reveal: oklch(0.94 0.015 150); --reveal-title: oklch(0.94 0.015 150); --reveal-chip: oklch(0.3 0.035 165);
+  --m-nose: oklch(0.94 0.015 150);
+  --nav-pill: oklch(0.36 0.05 10);
+}

@@ -103,6 +103,8 @@ export default tseslint.config(
       '.worktrees/**',
       '.superpowers/**',
       '.codegraph/**',
+      'docs/design/**', // mockup tooling, rendered by hand; not linted in CI
+      'spikes/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/build/**',

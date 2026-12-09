@@ -1,0 +1,16 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+.bh { padding: 28px 36px 20px; background: #fff; color: #1b1b22; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 40px; align-items: end; }
+.bh h1 { margin: 0; font-size: 34px; grid-column: 1; }
+.bh p { margin: 0; grid-column: 1; font-size: 16px; max-width: 60ch; color: #3a3a46; }
+.bh dl { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: 70px 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+.bh dt { color: #555; font-weight: 600; } .bh dd { margin: 0; }
+.panels { display: grid; grid-template-columns: 1fr 1fr; }
+.pbody { padding: 24px 36px 32px; display: flex; flex-direction: column; gap: 22px; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
+.sw { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.sw .chipc { width: 44px; height: 44px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); flex: none; }
+.sw .v { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink2); } .sw .r { color: var(--ink2); font-size: 11px; line-height: 1.25; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.marks { display: flex; gap: 14px; align-items: flex-end; margin-top: 10px; }
+.mas svg, .marks svg { width: 100%; height: auto; display: block; }
+.pn .chip .ic, .pn .tick { width: 16px; height: 16px; }
