@@ -16,6 +16,12 @@ export interface DrawRequest {
   count: number;
   /** Today's date (YYYY-MM-DD) in the phone's local time. */
   today: string;
+  /**
+   * The phone's clock in ms. A decision dated more than 24 hours ahead of it (a
+   * partner phone with a wrong clock) does not count as one of the last two. Leave
+   * it out only when there is no clock; then nothing is judged to be ahead.
+   */
+  nowMs?: number;
 }
 
 export interface DrawResult {
@@ -83,13 +89,17 @@ export function drawOptions(model: ModelState, req: DrawRequest, rng: Rng): Draw
   }
 
   // Offered in either of the last two decisions of this kind, held back unless too few remain.
-  const { states, order } = deriveDecisions(model, 0);
+  const { states, order } = deriveDecisions(model, req.nowMs ?? 0);
   const recentIds = new Set<string>();
   const sameKind = order
     .map((id) => states.get(id))
     .filter(
       (s) =>
-        s && s.kind === req.kind && s.closedReason !== 'superseded' && s.status !== 'unsupported',
+        s &&
+        s.kind === req.kind &&
+        s.closedReason !== 'superseded' &&
+        s.status !== 'unsupported' &&
+        s.aheadMs === 0,
     );
   for (const s of sameKind.slice(-2)) for (const id of s?.options ?? []) recentIds.add(id);
 

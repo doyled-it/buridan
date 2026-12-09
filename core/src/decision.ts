@@ -92,7 +92,7 @@ export interface DecisionState {
    * How far the decision's latest accepted event is ahead of the `nowMs` it was
    * derived at, in ms, when that is over the 24 hour limit of sync rule 7; else 0.
    * Such an event came from a phone with a wrong clock. The app can label or hide
-   * the decision and show the clock warning. Meaningless when derived at nowMs 0.
+   * the decision and show the clock warning. Always 0 when derived at nowMs 0, which means no clock was supplied.
    */
   aheadMs: number;
 }
@@ -429,6 +429,8 @@ export interface DerivedDecisions {
 }
 
 export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisions {
+  /** A nowMs of 0 means the caller has no clock: nothing is judged to be ahead of it. */
+  const clocked = nowMs > 0;
   const starts: StartInfo[] = [];
   const eventsOf = new Map<string, DecisionEventRec[]>();
   for (const [id, events] of model.decisions) {
@@ -492,8 +494,10 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
         handOver: state.method === 'you_choose',
       });
     }
-    state.aheadMs = Math.max(0, ms(state.lastAt) - nowMs);
-    if (state.aheadMs <= HLC_MAX_FUTURE_MS) state.aheadMs = 0;
+    // Read-only information for the app: nothing below depends on it.
+    if (clocked && ms(state.lastAt) - nowMs > HLC_MAX_FUTURE_MS) {
+      state.aheadMs = ms(state.lastAt) - nowMs;
+    }
     states.set(info.id, state);
     // An ended decision still blocks a start that falls before its end, so it stays until a later start passes it.
     if (state.closedReason !== 'superseded' && state.status !== 'unsupported') {
@@ -506,13 +510,19 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
   return {
     states,
     order: starts.map((s) => s.id),
-    nextPicker: pickerContext(completions.all()).pointer,
+    nextPicker: pickerContext(
+      // A decision finished by a phone whose clock is far ahead does not count until its time comes,
+      // so the pointer matches the pick of a decision started now.
+      clocked
+        ? completions.all().filter((c) => ms(c.at) - nowMs <= HLC_MAX_FUTURE_MS)
+        : completions.all(),
+    ).pointer,
   };
 }
 
 /** Who holds the pick now, derived from the decision log. */
-export function nextPicker(model: ModelState): Slot {
-  return deriveDecisions(model, 0).nextPicker;
+export function nextPicker(model: ModelState, nowMs = 0): Slot {
+  return deriveDecisions(model, nowMs).nextPicker;
 }
 
 export interface RoundView {
