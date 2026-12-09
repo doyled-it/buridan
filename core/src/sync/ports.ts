@@ -257,6 +257,12 @@ export type PersistedInviter =
        * valid CONFIRM on it is the yes/no question's deadline.
        */
       yesNoDeadlineMs: bigint;
+      /**
+       * SHA-256 of the welcome blob sent at Allow (public, not a secret). A CONFIRM is checked
+       * against it, so a restart in `allowed` can still verify one. It is stored before the
+       * decision leaves the phone. A record without it has not sent the welcome yet.
+       */
+      welcomeSha256?: Uint8Array;
       /** A valid CONFIRM arrived and the human was asked. Absent means not yet. */
       confirmed?: boolean;
     })

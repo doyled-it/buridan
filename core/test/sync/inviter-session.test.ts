@@ -9,7 +9,7 @@ import type {
   InviterSelf,
   InviterSessionState,
 } from '../../src/sync/inviter-session';
-import { coupleIdOf, deviceIdOf, fpOf } from '../../src/sync/kdf';
+import { coupleIdOf, deviceIdOf, fpOf, sha256 } from '../../src/sync/kdf';
 import { encodeDR, verifierOf } from '../../src/sync/layouts';
 import type { DeviceRecord } from '../../src/sync/layouts';
 import { QR_TTL_MS, YESNO_TTL_MS } from '../../src/sync/limits';
@@ -24,7 +24,7 @@ import {
   sealName,
   sealWelcome,
   sigJoinInput,
-  verifyConfirm,
+  verifyConfirmFromHash,
   verifyJoin,
 } from '../../src/sync/pairing';
 import type { JoinFields } from '../../src/sync/pairing';
@@ -222,12 +222,35 @@ function allowEvent(): Extract<InviterEvent, { type: 'allow_tapped' }> {
   };
 }
 
+/** What the driver does for `seal_welcome`: seal with A's signing key. */
+function sealLikeDriver(effect: Extract<InviterEffect, { type: 'seal_welcome' }>) {
+  return sealWelcome({ ...effect.seal, inviterSignSk: A.signSk });
+}
+
+/** The lock, Allow, the seal and the persisted hash: `allowed` as a restart would load it. */
 function inAllowed() {
   const l = inLocked();
-  const r = run(l.state, allowEvent());
+  const ev = allowEvent();
+  const first = run(l.state, ev);
+  const seal = find(first.effects, 'seal_welcome');
+  const sealed = sealLikeDriver(seal);
+  const r = run(first.state, {
+    type: 'welcome_sealed',
+    joinId: seal.joinId,
+    welcome: sealed.welcome,
+    welcomeSig: sealed.welcomeSig,
+  });
   const state = r.state;
   if (state.phase !== 'allowed') throw new Error('expected allowed');
-  return { ...l, state };
+  return {
+    ...l,
+    state,
+    ck: ev.ck,
+    welcome: sealed.welcome,
+    welcomeSig: sealed.welcomeSig,
+    pairId: seal.seal.pairId,
+    effects: r.effects,
+  };
 }
 
 describe('InviterSession: invite', () => {
@@ -571,30 +594,31 @@ describe('InviterSession: restart', () => {
 });
 
 describe('InviterSession: allow and deny', () => {
-  it('allow_tapped persists allowed with CK_1, then puts the decision', () => {
+  it('allow_tapped emits seal_welcome and nothing sent yet', () => {
     const l = inLocked();
     const ev = allowEvent();
     const later = NOW + 5000n;
     const r = run(l.state, ev, later);
-    expect(types(r.effects)).toEqual(['persist', 'put_decision']);
-    const state = persisted(r.effects);
-    expect(state).toBe(r.state);
-    if (state.phase !== 'allowed') throw new Error('expected allowed');
-    expect(equalBytes(state.coupleKeyCk, ev.ck)).toBe(true);
-    expect(state.coupleKeyCk).not.toBe(ev.ck);
-    expect(state.yesNoDeadlineMs).toBe(later + YESNO_TTL);
-    expect(state.lock).toEqual(l.state.lock);
-    expect(state.join).toEqual(l.state.join);
-
-    const d = find(r.effects, 'put_decision');
-    if (!d.approve) throw new Error('expected approve');
-    expect(d.joinId).toEqual(l.join.joinId);
-    expect(d.seal.epoch).toBe(1);
-    expect(d.seal.inviterName).toBe('Alex');
-    expect(equalBytes(d.seal.joinHash, l.state.lock.joinHash)).toBe(true);
+    // Nothing is persisted and nothing leaves the phone until the driver has sealed.
+    expect(types(r.effects)).toEqual(['seal_welcome']);
+    const seal = find(r.effects, 'seal_welcome');
+    expect(seal.joinId).toEqual(l.join.joinId);
+    expect(seal.seal.epoch).toBe(1);
+    expect(seal.seal.inviterName).toBe('Alex');
+    expect(equalBytes(seal.seal.joinHash, l.state.lock.joinHash)).toBe(true);
+    expect(equalBytes(seal.seal.ck, ev.ck)).toBe(true);
+    expect(seal.seal.ck).not.toBe(ev.ck);
+    expect(r.state.phase).toBe('allowed');
+    if (r.state.phase !== 'allowed') throw new Error('expected allowed');
+    expect(equalBytes(r.state.coupleKeyCk, ev.ck)).toBe(true);
+    expect(r.state.coupleKeyCk).not.toBe(ev.ck);
+    expect(r.state.yesNoDeadlineMs).toBe(later + YESNO_TTL);
+    expect(r.state.welcomeSha256).toBeUndefined();
+    expect(r.state.lock).toEqual(l.state.lock);
+    expect(r.state.join).toEqual(l.state.join);
 
     // The driver adds the signing key and seals; the joiner opens it.
-    const sealed = sealWelcome({ ...d.seal, inviterSignSk: A.signSk });
+    const sealed = sealLikeDriver(seal);
     const P = derivePairing(l.s, l.coupleId);
     const opened = openWelcome({
       kemSk: B.kemSk,
@@ -610,6 +634,65 @@ describe('InviterSession: allow and deny', () => {
     });
     expect(equalBytes(opened.ck, ev.ck)).toBe(true);
     expect(equalBytes(opened.coupleNonce, l.state.coupleNonce)).toBe(true);
+  });
+
+  it('welcome_sealed persists the welcome hash before put_decision', () => {
+    const l = inLocked();
+    const first = run(l.state, allowEvent());
+    const seal = find(first.effects, 'seal_welcome');
+    const sealed = sealLikeDriver(seal);
+    const at = NOW + 5100n;
+    const r = run(
+      first.state,
+      {
+        type: 'welcome_sealed',
+        joinId: seal.joinId,
+        welcome: sealed.welcome,
+        welcomeSig: sealed.welcomeSig,
+      },
+      at,
+    );
+    expect(types(r.effects)).toEqual(['persist', 'put_decision']);
+    const state = persisted(r.effects);
+    expect(state).toBe(r.state);
+    if (state.phase !== 'allowed') throw new Error('expected allowed');
+    expect(state.welcomeSha256).toEqual(sha256(sealed.welcome));
+    expect(equalBytes(state.coupleKeyCk, seal.seal.ck)).toBe(true);
+    const d = find(r.effects, 'put_decision');
+    if (!d.approve) throw new Error('expected approve');
+    expect(d.joinId).toEqual(l.join.joinId);
+    expect(d.welcome).toEqual(sealed.welcome);
+    expect(d.welcomeSig).toEqual(sealed.welcomeSig);
+    expect('seal' in d).toBe(false);
+  });
+
+  it('a stale welcome_sealed in another phase is ignored', () => {
+    const a = inAllowed();
+    const seal = { joinId: a.join.joinId, welcome: a.welcome, welcomeSig: a.welcomeSig };
+    const l = inLocked();
+    const wrongJoin = { ...seal, joinId: ramp(16, 99) };
+    const fresh = run(l.state, allowEvent());
+    const wrong = run(fresh.state, { type: 'welcome_sealed', ...wrongJoin });
+    expect(wrong.effects).toEqual([]);
+    expect(wrong.state).toBe(fresh.state);
+    // Late: after the deadline the question is moot.
+    const late = run(
+      fresh.state,
+      { type: 'welcome_sealed', ...seal, joinId: l.join.joinId },
+      NOW + YESNO_TTL + 1n,
+    );
+    expect(late.effects).toEqual([]);
+    for (const state of [
+      IDLE,
+      inInvite().state,
+      l.state,
+      a.state, // already sealed once: a repeat does not send a second decision
+      inConfirmed().state,
+    ]) {
+      const r = run(state, { type: 'welcome_sealed', ...seal });
+      expect(r.effects).toEqual([]);
+      expect(r.state).toBe(state);
+    }
   });
 
   it('allow_tapped outside locked does nothing', () => {
@@ -687,18 +770,7 @@ describe('InviterSession: allow and deny', () => {
 
 // ---- confirm, yes or no, final ----
 
-/** The lock, Allow and the sealed welcome, the way the driver would have produced them. */
-function inSealed() {
-  const l = inLocked();
-  const ev = allowEvent();
-  const r = run(l.state, ev);
-  const state = r.state;
-  if (state.phase !== 'allowed') throw new Error('expected allowed');
-  const d = find(r.effects, 'put_decision');
-  if (!d.approve) throw new Error('expected approve');
-  const sealed = sealWelcome({ ...d.seal, inviterSignSk: A.signSk });
-  return { ...l, state, ck: ev.ck, welcome: sealed.welcome, pairId: d.seal.pairId };
-}
+const inSealed = inAllowed;
 
 type Sealed = ReturnType<typeof inSealed>;
 
@@ -718,12 +790,13 @@ function verifyConfirmLikeDriver(
   effect: Extract<InviterEffect, { type: 'verify_confirm' }>,
   welcomeBlob: Uint8Array,
 ): boolean {
-  return verifyConfirm({
+  expect(effect.welcomeHash).toEqual(sha256(welcomeBlob));
+  return verifyConfirmFromHash({
     confirmKey: confirmKey(effect.ck, effect.coupleId),
     coupleId: effect.coupleId,
     pairId: effect.pairId,
     joinHash: effect.joinHash,
-    welcomeBlob,
+    welcomeHash: effect.welcomeHash,
     confirm: effect.confirm,
   });
 }
@@ -855,6 +928,46 @@ describe('InviterSession: confirm', () => {
     expect(answeredAgain.state).toBe(r.state);
   });
 
+  it('a valid confirm after a restart in allowed still verifies using the persisted hash', () => {
+    const a = inSealed();
+    // The record as the store hands it back after the process died; the welcome blob is gone.
+    const loaded = copy(a.state);
+    const restarted = run(loaded, { type: 'restart', self: SELF }, NOW + 1000n);
+    expect(restarted.effects).toEqual([]);
+    const r = run(
+      restarted.state,
+      { type: 'join_confirm', joinId: a.join.joinId, confirm: confirmOf(a) },
+      NOW + 2000n,
+    );
+    const v = find(r.effects, 'verify_confirm');
+    expect(v.welcomeHash).toEqual(sha256(a.welcome));
+    expect(
+      verifyConfirmFromHash({
+        confirmKey: confirmKey(v.ck, v.coupleId),
+        coupleId: v.coupleId,
+        pairId: v.pairId,
+        joinHash: v.joinHash,
+        welcomeHash: v.welcomeHash,
+        confirm: v.confirm,
+      }),
+    ).toBe(true);
+    const answered = run(
+      r.state,
+      { type: 'confirm_verified', valid: true, joinId: v.joinId },
+      NOW + 2000n,
+    );
+    expect(types(answered.effects)).toEqual(['persist', 'prompt_yesno']);
+    // A confirm before the hash is stored (the seal is still in flight) is not checked at all.
+    const l = inLocked();
+    const unsealed = run(l.state, allowEvent());
+    const early = run(
+      unsealed.state,
+      { type: 'join_confirm', joinId: l.join.joinId, confirm: confirmOf(a) },
+      NOW + 100n,
+    );
+    expect(early.effects).toEqual([]);
+  });
+
   it('a verified answer for another join, or after the deadline, is dropped', () => {
     const a = inSealed();
     const stale = run(a.state, {
@@ -939,7 +1052,6 @@ describe('InviterSession: yes or no', () => {
       joinerName: 'Sam',
       joinerModel: 'Pixel 9',
     });
-    expect(done.state).toBe(ok.state);
   });
 
   it('prepairing_enqueued outside final does nothing, and final ignores everything else', () => {

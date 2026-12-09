@@ -25,7 +25,7 @@
 import { equalBytes } from './bytes';
 import { inviterOnJoin, inviterOnRestart } from './inviter';
 import type { InviterLock } from './inviter';
-import { coupleIdOf, fpOf } from './kdf';
+import { coupleIdOf, fpOf, sha256 } from './kdf';
 import { decodeDR, encodeDR, verifierOf } from './layouts';
 import type { DeviceRecord } from './layouts';
 import { QR_TTL_MS, YESNO_TTL_MS } from './limits';
@@ -83,7 +83,11 @@ export type InviterEvent =
       joinerName: string;
       joinerModel: string;
     }
-  /** The human tapped Allow. `ck` is CK_1 and the rest is what the welcome seal consumes. */
+  /**
+   * The human tapped Allow. `ck` is CK_1 and the rest is what the welcome seal consumes. The
+   * reducer returns the `allowed` state at once but stores it only with `welcome_sealed`, so a
+   * crash before that restarts in `locked` and nothing has left the phone.
+   */
   | {
       type: 'allow_tapped';
       self: InviterSelf;
@@ -93,6 +97,18 @@ export type InviterEvent =
       msgRand: Uint8Array;
       /** 24 random bytes for the AEAD nonce. */
       nonce: Uint8Array;
+    }
+  /**
+   * The answer to a `seal_welcome` effect: the sealed welcome and its signature. `joinId` echoes
+   * `effect.joinId`. An answer for another join, in another phase, repeated, or after the
+   * deadline is dropped.
+   */
+  | {
+      type: 'welcome_sealed';
+      joinId: Uint8Array;
+      welcome: Uint8Array;
+      /** SIG_WELCOME, 64 bytes. */
+      welcomeSig: Uint8Array;
     }
   /** The human tapped Deny at the Allow prompt: abort and start over in a new space. */
   | { type: 'deny_tapped'; entropy: InviterEntropy; self: InviterSelf }
@@ -162,17 +178,29 @@ export type InviterEffect =
   /** Ask the human to Allow this joiner. */
   | { type: 'prompt_allow'; joinerName: string; joinerModel: string }
   /**
-   * `POST decision`. With `approve`, the driver seals the welcome with `seal` plus the inviter's
-   * Ed25519 secret key, zeroes the buffers in `seal`, and sends the result. `seal` holds `sk` and
-   * CK_1 as copies, so zeroing it does not touch the persisted record.
+   * Seal the welcome for the join: the unsigned seal with `seal`, a signature from the device
+   * key through `Keys.sign`, then zero the buffers in `seal` (`sk` and CK_1 as copies, so the
+   * record is untouched). Re-enter with `welcome_sealed` carrying the blob and the signature.
+   * Nothing is sent or stored yet.
+   */
+  | { type: 'seal_welcome'; joinId: Uint8Array; seal: WelcomeSealInputs }
+  /**
+   * `POST decision`. Approve sends the welcome from `welcome_sealed`; the record with its hash
+   * was stored by the `persist` just before. Deny is unchanged.
    */
   | { type: 'put_decision'; joinId: Uint8Array; approve: false }
-  | { type: 'put_decision'; joinId: Uint8Array; approve: true; seal: WelcomeSealInputs }
+  | {
+      type: 'put_decision';
+      joinId: Uint8Array;
+      approve: true;
+      welcome: Uint8Array;
+      welcomeSig: Uint8Array;
+    }
   /**
-   * Run `verifyConfirm` with `confirmKey(ck, coupleId)`, `coupleId`, `pairId`, `joinHash`, the
-   * welcome blob the driver sealed at Allow, and `confirm`; re-enter with `confirm_verified`
-   * (echo `joinId`). `ck` is a copy of CK_1: zero it afterwards. A frame whose join id is not
-   * the locked join never produces this effect.
+   * Run `verifyConfirmFromHash` with `confirmKey(ck, coupleId)`, `coupleId`, `pairId`,
+   * `joinHash`, `welcomeHash` (the hash persisted at Allow, so this works after a restart) and
+   * `confirm`; re-enter with `confirm_verified` (echo `joinId`). `ck` is a copy of CK_1: zero it
+   * afterwards. A frame whose join id is not the locked join never produces this effect.
    */
   | {
       type: 'verify_confirm';
@@ -182,6 +210,7 @@ export type InviterEffect =
       coupleId: Uint8Array;
       pairId: Uint8Array;
       joinHash: Uint8Array;
+      welcomeHash: Uint8Array;
     }
   /** Ask the human whether the other phone shows "Paired with <me>", Yes or No. */
   | { type: 'prompt_yesno'; joinerName: string; joinerModel: string }
@@ -560,12 +589,9 @@ function onAllow(
   return {
     state: allowed,
     effects: [
-      // CK_1 is stored before the welcome that carries it leaves the phone.
-      { type: 'persist', state: allowed },
       {
-        type: 'put_decision',
-        joinId: state.join.joinId,
-        approve: true,
+        type: 'seal_welcome',
+        joinId: state.join.joinId.slice(),
         seal: {
           drJoiner: state.join.drJoiner,
           inviterDr: encodeDR(e.self.dr),
@@ -580,6 +606,36 @@ function onAllow(
           msgRand: e.msgRand.slice(),
           nonce: e.nonce.slice(),
         },
+      },
+    ],
+  };
+}
+
+function onWelcomeSealed(
+  state: InviterSessionState,
+  e: Extract<InviterEvent, { type: 'welcome_sealed' }>,
+  now: bigint,
+): InviterStepResult {
+  // Once per Allow, for this join, while the question is still open.
+  if (state.phase !== 'allowed' || state.welcomeSha256 !== undefined) return nothing(state);
+  if (!equalBytes(e.joinId, state.join.joinId)) return nothing(state);
+  if (now >= state.yesNoDeadlineMs) return nothing(state);
+  if (!(e.welcome instanceof Uint8Array) || e.welcome.length === 0) {
+    throw new Error('welcome must not be empty');
+  }
+  sized(e.welcomeSig, 64, 'welcomeSig');
+  const sealed: InviterSessionState = { ...state, welcomeSha256: sha256(e.welcome) };
+  return {
+    state: sealed,
+    effects: [
+      // CK_1 and the welcome hash are stored before the welcome that carries CK_1 leaves.
+      { type: 'persist', state: sealed },
+      {
+        type: 'put_decision',
+        joinId: state.join.joinId.slice(),
+        approve: true,
+        welcome: e.welcome.slice(),
+        welcomeSig: e.welcomeSig.slice(),
       },
     ],
   };
@@ -649,6 +705,8 @@ function onJoinConfirm(
   if (state.phase !== 'allowed' || state.confirmed === true) return nothing(state);
   if (now >= state.yesNoDeadlineMs) return nothing(state);
   if (!equalBytes(e.joinId, state.join.joinId)) return nothing(state);
+  // Without the stored hash the welcome has not gone out yet, so no CONFIRM can be genuine.
+  if (state.welcomeSha256 === undefined) return nothing(state);
   const { coupleId, pairId } = idsOf(state);
   return {
     state,
@@ -661,6 +719,7 @@ function onJoinConfirm(
         coupleId,
         pairId,
         joinHash: state.lock.joinHash.slice(),
+        welcomeHash: state.welcomeSha256.slice(),
       },
     ],
   };
@@ -777,8 +836,6 @@ function onFinalizeResult(
 
 function onPrepairingEnqueued(state: InviterSessionState): InviterStepResult {
   if (state.phase !== 'final') return nothing(state);
-  // The record is stored and nothing persists it again, so the in-memory CK_1 can go. The sync
-  // client reads it from the store.
   return {
     state,
     effects: [
@@ -879,6 +936,8 @@ export function step(
       return onJoinVerified(state, event, now);
     case 'allow_tapped':
       return onAllow(state, event, now);
+    case 'welcome_sealed':
+      return onWelcomeSealed(state, event, now);
     case 'deny_tapped':
       return onDeny(state, event, now);
     case 'join_confirm':

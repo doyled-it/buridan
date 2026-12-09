@@ -618,8 +618,25 @@ export type ConfirmParams = {
   welcomeBlob: Uint8Array;
 };
 
+/** The CONFIRM inputs when only SHA-256(welcome blob) is at hand (the inviter persists the hash). */
+export type ConfirmHashParams = Omit<ConfirmParams, 'welcomeBlob'> & {
+  /** SHA-256 of the welcome blob, 32 bytes. */
+  welcomeHash: Uint8Array;
+};
+
 /** CONFIRM = HMAC-SHA-256(confirm_key, Z("pair-confirm-mac") || couple_id || pair_id || JOIN_HASH || SHA-256(welcome blob)). */
 export function confirmMac(p: ConfirmParams): Uint8Array {
+  return confirmMacFromHash({
+    confirmKey: p.confirmKey,
+    coupleId: p.coupleId,
+    pairId: p.pairId,
+    joinHash: p.joinHash,
+    welcomeHash: sha256(p.welcomeBlob),
+  });
+}
+
+/** `confirmMac` from the hash of the welcome blob; the same bytes. */
+export function confirmMacFromHash(p: ConfirmHashParams): Uint8Array {
   return hmac(
     nobleSha256,
     sized(p.confirmKey, KEY_LEN, 'confirmKey'),
@@ -628,7 +645,7 @@ export function confirmMac(p: ConfirmParams): Uint8Array {
       sized(p.coupleId, ID_LEN, 'coupleId'),
       sized(p.pairId, ID_LEN, 'pairId'),
       sized(p.joinHash, 32, 'joinHash'),
-      sha256(p.welcomeBlob),
+      sized(p.welcomeHash, 32, 'welcomeHash'),
     ),
   );
 }
@@ -637,6 +654,12 @@ export function confirmMac(p: ConfirmParams): Uint8Array {
 export function verifyConfirm(p: ConfirmParams & { confirm: Uint8Array }): boolean {
   if (!isBytes(p.confirm, MAC_LEN)) return false;
   return equalBytes(confirmMac(p), p.confirm);
+}
+
+/** `verifyConfirm` from the hash of the welcome blob. */
+export function verifyConfirmFromHash(p: ConfirmHashParams & { confirm: Uint8Array }): boolean {
+  if (!isBytes(p.confirm, MAC_LEN)) return false;
+  return equalBytes(confirmMacFromHash(p), p.confirm);
 }
 
 // ---- the QR payload ----
