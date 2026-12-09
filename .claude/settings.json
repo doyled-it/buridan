@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git push -u origin feat/*)",
+      "Bash(git push --set-upstream origin feat/*)",
+      "Bash(git push origin feat/*)",
+      "Bash(git push -u origin fix/*)",
+      "Bash(git push --set-upstream origin fix/*)",
+      "Bash(git push origin fix/*)",
+      "Bash(git push -u origin docs/*)",
+      "Bash(git push --set-upstream origin docs/*)",
+      "Bash(git push origin docs/*)",
+      "Bash(git push -u origin chore/*)",
+      "Bash(git push --set-upstream origin chore/*)",
+      "Bash(git push origin chore/*)",
+      "Bash(gh api repos/doyled-it/buridan/pulls *)",
+      "Bash(gh api -X POST repos/doyled-it/buridan/pulls *)",
+      "Bash(gh api --method POST repos/doyled-it/buridan/pulls *)"
+    ],
+    "ask": [
+      "Bash(git push * main)",
+      "Bash(git push *:main)",
+      "Bash(git push *:refs/heads/main)"
+    ],
+    "deny": [
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push *--delete*)",
+      "Bash(git push -d*)",
+      "Bash(git push * -d*)",
+      "Bash(git push * +*)",
+      "Bash(git push *--mirror*)",
+      "Bash(git push *--all*)",
+      "Bash(git push *--prune*)",
+      "Bash(gh api */merge*)",
+      "Bash(gh api *auto_merge*)"
+    ]
+  }
+}
