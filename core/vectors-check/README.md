@@ -111,6 +111,24 @@ exactly 512, no padding), `block-plus-one` (inner 513, padded 768) and
 - Key order does not matter. Both implementations take every input from
   `inputs.json` and the draft file, nothing else.
 
+### TypeScript-owned sections
+
+`UPDATE_VECTORS=1 pnpm --filter @buridan/core test` rewrites the file from
+`inputs.json` (`core/test/sync/vectors.test.ts`, builder in
+`core/test/sync/vectors-build.ts`). A normal run asserts the committed file is
+reproduced byte for byte and replays every negative through the real function.
+`--check` ignores two top-level sections:
+
+- `negative_setups`: the receiver states (roster, key, clock, known op types)
+  that `receive` negatives start from.
+- `negatives`: one entry per negative with `id`, `description`, `kind` (the
+  function it runs: `receive`, `parse_wire`, `open_inner`, `ed25519_verify`,
+  `welcome_roster`, `open_welcome`, `verify_join`, `inviter_join`,
+  `inviter_restart`, `verify_confirm`), the input bytes as hex, and `expect`,
+  the outcome code (for example `dropped_bad_sig`, `consumed_bad_item:aead`,
+  `update_required:key_class`, `welcome_sig`, `alarm_abort`). A `receive` entry
+  also names its `setup` and the `prelude` wires applied first.
+
 ### `vectors`
 
 `Z(x)` is `buridan/v1/x` plus 0x00. `KDF(ikm, salt, label, ctx, n)` is
