@@ -3,10 +3,11 @@
 Date: 2026-12-09. Status: **proposal, pending the owner's approval.** Mockups only, no app code.
 Design behaviour comes from [the design spec](../superpowers/specs/2026-12-09-buridan-design.md)
 (sections 1, 5, 7, 8.1, 8.8, 8.9); nothing here changes it. Process: the owner's `interface-craft`
-skill (plan, review against generic tells, build, critique). The independent review is run by the lead.
+skill (plan, review against generic tells, build, critique, independent review). Review round 1 is
+recorded at the end of the Critique section.
 
 **Recommendation: direction A, Stackyard.** Three directions are on one-page boards below; only A has
-all five screens, on iPhone and Android, light and dark.
+all the screens, on iPhone and Android, light and dark.
 
 ## The brief, grounded
 
@@ -14,221 +15,245 @@ all five screens, on iPhone and Android, light and dark.
   (eat, do, watch, chore) and narrow it to one choice in under a minute. Default method: the blind
   cut, where both secretly cross off one option.
 - **Use.** Daily-ish, one-handed, often in the evening, sometimes with the phone passed between
-  partners. That pushes the design toward big targets, a dark mode that is a first-class citizen
-  (not an afterthought), and screens that say one thing at a time.
+  partners. That pushes the design toward big targets, a first-class dark mode, and screens that say
+  one thing at a time.
 - **Tone.** Warm, a little wry, never a scoreboard, never homework, never nagging. The donkey that
-  starved between two equal haystacks is the joke; the product is the thing that gets it eating.
+  starved between two equal haystacks is the joke; the product gets it eating.
 - **Native look rule (spec 8.1).** Each platform keeps its own tab bar, toolbars, sheets, menus and
-  controls. Buridan's own look applies to idea cards, decision screens, reveals and empty states.
-  The mockups therefore draw system chrome in each platform's idiom and style only the content.
+  controls. Buridan's look applies to idea cards, decision screens, reveals and empty states.
 
-**Honesty about the chrome.** Everything outside the content area (status bar, iOS glass nav and
-tab bar, Android top app bar and navigation bar, gesture handles, the iOS sheet) is a hand-built
-**approximation** of native chrome, drawn in HTML and CSS. Inter stands in for San Francisco and
-Roboto for the Android system font. The glass is a CSS blur. Real Liquid Glass and Material 3 will
-look different, and that is intended: we do not restyle them. Android chrome is tinted from the
-brand seed (the research's "brand seed scheme"); iOS chrome stays monochrome.
+**Honesty about the chrome.** Everything outside the content (status bar, iOS glass nav and tab bar,
+Android top app bar and navigation bar, gesture handles, the iOS sheet, the keyboards) is a hand-built
+**approximation** of native chrome in HTML and CSS. Inter stands in for San Francisco, Roboto for the
+Android system font, the glass is a CSS blur and the keyboards are simplified. Real Liquid Glass,
+Material 3 and system keyboards will look different, which is intended: we do not restyle them.
+Android chrome is tinted from the brand seed; iOS chrome stays monochrome.
 
 ## Recommended direction: Stackyard
 
 ### Plan
 
-**Palette** (OKLCH; the hex of each is whatever the browser or the platform gamut-maps to).
-Tokens live in `src/tokens/stackyard*.css`; components read semantic tokens only.
+**Palette** (OKLCH). Tokens live in `src/tokens/stackyard*.css`; components read semantic tokens
+only. Review round 1 moved the look off the lilac default: the canvas is near-neutral (chroma 0.006),
+the ink is a blue (hue 262, lower chroma), and **Hay is the selection colour in both modes**.
 
 | Name | Role | Light | Dark |
 | --- | --- | --- | --- |
-| Mist | Canvas (`--bg`) | oklch(0.962 0.014 290) | oklch(0.185 0.035 285) |
-| Card | Cards and fields (`--surface`) | oklch(0.995 0.005 290) | oklch(0.23 0.04 285) |
-| Dusk | Text (`--ink`), and the primary button in light | oklch(0.26 0.07 285), button oklch(0.36 0.15 285) | text oklch(0.945 0.014 290) |
-| Hay | Reveal, badges, primary button in dark (`--hay`) | oklch(0.86 0.155 90) | oklch(0.84 0.15 90) |
-| Rope | The straw strike (`--cut`) | oklch(0.55 0.15 55) | oklch(0.78 0.13 70) |
-| Moss | Partner avatar, "done" (`--moss`) | oklch(0.5 0.11 155) | oklch(0.8 0.12 155) |
+| Mist | Canvas (`--bg`) | oklch(0.968 0.006 265) | oklch(0.185 0.02 262) |
+| Card | Cards and fields (`--surface`) | oklch(0.997 0.003 265) | oklch(0.23 0.025 262) |
+| Dusk | Text (`--ink`); primary button in light | text oklch(0.25 0.05 262), button oklch(0.33 0.09 262) | text oklch(0.945 0.01 262) |
+| Hay | Selection, reveal in light, badges, primary button in dark | oklch(0.86 0.155 90) | oklch(0.84 0.15 90) |
+| Rope | The straw strike (`--cut`) | oklch(0.52 0.16 45) | oklch(0.66 0.19 38), a redder ochre so it never reads as the gold button |
+| Moss | Partner avatar, "done" | oklch(0.5 0.11 155) | oklch(0.8 0.12 155) |
 
-Supporting neutrals, all tinted toward the hue 285 to 290 (chroma 0.005 to 0.05, no pure grey):
-muted text `--ink2`, chip fill `--surface2`, hairline `--line`, control outline `--edge`.
-Dark is a designed surface ladder (L 0.185, 0.23, 0.285; higher is lighter), not an inversion: the
-primary button changes from indigo to hay gold, accent text lifts and loses chroma, light-mode
-shadows become a 1 px hairline.
+Explicit tokens, never computed by mixing (mixing hay into blue in OKLCH wanders through plum and
+orange, which was a bug twice): `--chip-sel` (light oklch(0.92 0.09 92), dark oklch(0.36 0.07 90)),
+`--cut-bg`, `--nav-pill`, and the reveal set (`--reveal-bg`, `--on-reveal`, `--reveal-title`,
+`--reveal-chip`). In dark the reveal is an indigo card with a gold title, so the primary button is the
+only gold slab on the result screen. Other neutrals are tinted toward the blue hue: muted text
+`--ink2`, chip fill `--surface2`, hairline `--line`, control outline `--edge`. Dark is a designed
+surface ladder (L 0.185, 0.23, 0.285), not an inversion: the primary button turns from ink blue to
+hay gold and shadows become a hairline.
 
 **Type.** Display: **Bricolage Grotesque** 700, tracking -0.02em, for headings, card titles, the
-pointer and avatars. Body: **Figtree** 400 to 700. Chosen because Bricolage has slightly
-off-kilter, friendly letterforms (wry without being a costume) and Figtree stays calm at small sizes. Scale,
-in px (ratio about 1.2, one scale for both platforms): 13, 15, 17 (body, line 1.45), 20, 24, 32,
-44; headings line 1.15. All sizes are `calc(Npx * var(--fs))` so a text-scale setting multiplies
-the whole scale. System chrome uses the system face (stand-ins above).
+pointer and avatars. Body: **Figtree**. Scale in px (ratio about 1.2): 13, 15, 17 (body, line 1.45),
+20, 24, 32, 44; headings line 1.15. All sizes are `calc(Npx * var(--fs))` so a text-scale setting
+multiplies the scale. System chrome uses the system face (stand-ins above).
 
-**Spacing, radius, elevation.** 4 px base: 4, 8, 12, 16, 24, 32, 48. Radius hierarchy, not one
-radius: chip 8 (Android) or full (iOS), tiles and fields 12, cards 22, reveal 26, sheet 28 to 38,
-buttons and avatars full (partner avatar is a 12 px rounded square, see accessibility). Elevation
-has three levels: resting (flat or soft shadow, `0 1px 2px` plus `0 6px 16px` at 7 to 8 percent
-Dusk), raised (system glass), overlay (system sheet). Dark mode uses hairlines instead of shadows.
+**Spacing, radius, elevation.** 4 px base: 4, 8, 12, 16, 24, 32, 48. Radius hierarchy: chip 8
+(Android) or full (iOS), tiles and fields 12, cards 22, reveal 26, sheet 28 to 38, buttons and
+avatars full (the partner avatar is a 12 px rounded square). Elevation: resting (soft shadow in
+light, hairline in dark), raised and overlay (system glass and sheets).
 
-**Touch targets.** Every interactive control is at least `--hit`: 44 pt on iOS, 48 dp on Android
-(set per platform in `src/tokens/base.css`). Primary button 56.
+**Touch targets.** Every control is at least `--hit`: 44 pt on iOS, 48 dp on Android (set per platform
+in `src/tokens/base.css`). Primary button 56. Reaction control 58 by 76.
 
-**The one memorable element: the straw strike.** Cutting an option is drawn as one hand-made
-stroke of rope-coloured straw across the option's name (two overlapping strokes, one thick, one
-thin). It appears on the blind-cut card, again on the result screen beside each cut (with who cut
-it), and is the only place the Rope colour appears. Everything else stays quiet. It also does the
-work of a status: struck text is muted and the card is tinted, so cut state is never colour alone.
+**The one memorable element: the straw strike.** Cutting an option is drawn as a hand-made stroke
+of rope-coloured straw across the option's own name. It is generated per text run
+(`src/strikes.mjs`): a tapered main stroke plus a thinner second pass, with a slight slope and wobble
+seeded from the idea's name so no two look alike, sitting at mid x-height and repeating on every
+wrapped line of the name. It appears on the blind-cut card and on the result beside each cut (with who
+cut it), and Rope appears nowhere else. Struck text is muted and the card tinted, so a cut is never
+colour alone. B and C have their own cutting marks (see below).
 
-**Mascot: "Buri", a donkey between two haystacks.** A front-view bust on a plain body, mauve-grey
-with a cream muzzle, long ears that carry the emotion, two haystacks of equal size. Drawn only
-from ellipses, one head path and a few arcs (`src/mascot.mjs`), no tracing. Style per direction
-is a token swap (flat fill, monoline, sticker). Poses: **deciding** (eyes slide to one side, ears
-split toward the two stacks), **result** (eyes closed, straw in mouth, one stack left, the other
-reduced to a few straws), **empty** (ears flat, eyes shut, haystacks as dotted outlines because
-there are no ideas yet), and the **mark** for the app icon (head between two mounds on a tile).
-Where it shows: result (large), empty states (large), the waiting step and the start screen (small,
-filling spare space), the icon. Never on error or loading states, never as a scoreboard avatar.
+**Mascot: "Buri", a donkey in profile between two haystacks.** Redrawn in review round 1 after the
+front-view version read as a rabbit. Now: a long face with a dark nose on a pale muzzle, long ears (one
+forward, one back), a stiff mane along the neck, a rope tail, hooves. Drawn only from ellipses and a
+few paths (`src/mascot.mjs`), no tracing. Style per direction is a token swap (flat fill, monoline,
+sticker). Poses: **deciding** (head up, eye looking at the left stack, the far ear flicked toward the
+right one), **result** (facing the right stack, head down, eyes closed, a straw in its mouth, the left
+stack gone), **empty** (head low, ears flat, haystacks as dotted outlines because there are no ideas
+yet). The **mark** for the app icon is a separate simplified drawing (one big head, no eye ring or
+nostril, two small mounds), not a scaled copy. Smallest size at which I could tell it is a donkey, looking at
+the render: **32 px** (long face, ear and pale muzzle show). At 20 px it is a head-shaped light
+shape with an ear on a blue tile; do not rely on it below 32 px. Where it shows: result, empty
+states, the waiting and start screens (small, filling spare space), the icon. Never on errors or loading.
 
-**Iconography.** Lucide (ISC license), 2 px stroke, `currentColor`, one family: utensils-crossed
-(eat), footprints (do), clapperboard (watch), brush-cleaning (chore), scissors (cut), lock
-(sealed), heart (love), check (fine), ban (not for me). Selection always adds a check mark, not just
-a fill. No emoji anywhere. The iOS and Android tab bars use the same glyphs here because SF Symbols
-and Material Symbols cannot be redistributed or drawn offline; on device each platform uses its own.
+**Iconography.** Lucide (ISC license), 2 px stroke, `currentColor`: utensils-crossed (eat),
+footprints (do), clapperboard (watch), brush-cleaning (chore), package, cooking-pot and map-pin
+(order in, cook at home, go out), scissors (cut), undo-2 (undo), eye-off (hidden), heart (love),
+thumbs-up (fine), ban (not for me), smile-plus (react), check (selected, and nothing else),
+calendar-check (we did it). Each reaction has its own glyph and a visible label. No emoji.
 
-**Motion (described, mockups are static).** Press 120 ms; the strike draws left to right in
-250 ms ease-out (`cubic-bezier(0.2, 0, 0, 1)`); the reveal card rises 300 ms with a light haptic
-(spec 8.7). Under reduced motion every duration token collapses (see `src/tokens/base.css`) and
-the strike and reveal become a 150 ms crossfade (spec 8.8).
+**Motion (described, mockups are static).** Press 120 ms; the strike draws left to right in 250 ms
+ease-out; the reveal rises 300 ms with a light haptic. Under reduced motion every duration token
+collapses and the strike and reveal become a 150 ms crossfade (spec 8.8).
 
-### Layouts (ASCII, left aligned; mascot is the only centred element)
+### Layouts (ASCII, left aligned)
 
 ```
-(a) Start a decision           (b) Blind cut, your turn        (c) Result
+(a) Start                       (b) Blind cut, tap Cut              (c) Result
 +----------------------+       +----------------------+       +----------------------+
-| Tonight    [A S] [+] |       | [x] Blind cut [Not t]|       | [x] Result           |
-| (A) Next pick: you   |       | Cross off one.       |       |      (donkey, eating)|
-|              Pass it |       | Sam is doing the same|       | +------------------+ |
-| What are we deciding?|       | [ico] Thai takeout   |       | | hay: Thai takeout| |
-| [Eat][Do][Watch][Chore]       |       [Order in][$$] [Cut]    | | [Order in][$$]   | |
-| (v Weeknight in) (Sat)|      | [ico] ~~Mushroom~~  [Undo]    | +------------------+ |
-| Tonight  Low energy >|       | [ico] Ramen         [Cut]     | (A) ~~Risotto~~ you  |
-| Method   Blind cut,3 >|      |  lock: Sealed until Sam is in | (S) ~~Ramen~~   Sam  |
-|     (donkey)         |       | [   Lock in my cut        ]   | [ We did it         ]|
+| Tonight    [A S] [+] |       | [<Later] Blind [Not t]|      | [x] Result           |
+| (A) Next pick: you   |       | (A) Alex, cross off  |       |   (donkey eating)    |
+|              Pass it |       |     one.             |       | +------------------+ |
+| What are we deciding?|       | [pkg] Thai takeout   |       | | You cut different| |
+| [Eat][Do][Watch][Chore]      | [pot] ~~Mushroom~~ [Undo]    | | Thai takeout     | |
+| (v Weeknight in) (Sat)|      | [pin] Ramen          |       | +------------------+ |
+| Conditions Low energy|       | eye-off Hidden until |       | (A) ~~Risotto~~ you  |
+| Method     Blind cut |       |  Sam is in.          |       | (S) ~~Ramen~~   Sam  |
+|     (donkey)         |       |     (donkey)         |       | [ We did it         ]|
 | [ Start blind cut   ]|       +----------------------+       |   Open the menu      |
 | Tonight Ideas History|                                       +----------------------+
 +----------------------+
 ```
 
-Alignment: titles and body left; buttons full width; chips wrap. States designed: default,
-selected (check), struck/cut, waiting (sealed), disabled-by-wait, empty (mascot), result, large text.
+States designed: default, selected (check plus Hay), cut with inline Undo, waiting (neutral, nothing
+cut is shown), hand-off, empty (mascot), result, large text.
 
 ### Key flows
 
-1. **Start.** Home shows the pointer ("Next pick: you", with "Pass it") and one question, "What are
-   we deciding?". Kind tile, preset chip, then "Start blind cut". One or two taps from opening the app when the defaults are right (Eat and Weeknight in are preselected).
-2. **Blind cut.** Each partner sees the same three options. Tap "Cut" on one (the strike draws,
-   the button becomes "Undo"), then "Lock in my cut". After locking: "Your cut is in", Sam's cut is
-   a hatched bar with a lock, nobody can see it. When both are in the result opens.
-3. **Result.** Different cuts: the remaining option is the answer and the screen says so
-   ("nobody had to choose"). "We did it" records it. Reveals show who cut what by avatar and name.
+1. **Start.** Home shows the pointer ("Next pick: you", "Pass it") and one question. Eat and
+   Weeknight in are preselected, so it is one or two taps to "Start blind cut".
+2. **Blind cut.** The heading names whose turn it is ("Alex, cross off one." with Alex's avatar).
+   Tapping **Cut** commits at once and shows the strike with an inline **Undo** until Sam is in; there
+   is no confirm step in the main flow (undo over confirm). The screen then collapses to a neutral
+   "Your cut is in. Hidden until Sam is in." with "Undo my cut"; the struck cut is not shown again.
+3. **One phone, passed.** After a cut, a hand-off screen says "Pass the phone to Sam." in large type
+   with Sam's avatar and nothing of Alex's answer, and one button, "I am Sam". Sam's own turn then uses
+   the same cut screen with "Sam, cross off one."
+4. **Leaving.** The leading control is **Later** (back arrow on Android): it leaves the decision open
+   and returns to Tonight. **Not tonight** is the only control that ends it (spec 7.4, plus the
+   24-hour quiet close). X is used only on the result, where nothing is left open.
+5. **Result.** Different cuts: the remaining option is the answer and the screen says nobody had to
+   choose. "We did it" records it (spec 7.4, "After choosing"). Cuts show who made them by avatar and name.
+6. **Alternative, not the default:** an explicit lock-in variant (`b-cut-lockin-ios-light.png`) with a
+   "Lock in my cut" button; whether to have it is a question for the lead.
+7. **Pointer states.** "Next pick: you" with "Pass it" is on the start screen. When it is Sam's pick
+   the card shows "I'd really like to choose tonight" (spec 7.4 swap request), drawn as
+   `a-start-partner-ios-*.png` and on the boards.
 
 ## Three directions
 
-Each board shows light and dark swatches (with OKLCH read from the live tokens), type specimen,
-mascot, an idea card and the "Next pick: you" pointer.
-
-| | A. Stackyard (recommended) | B. Meadow Line | C. Barn Door |
-| --- | --- | --- | --- |
-| Palette | Indigo dusk, hay gold, mist | Sage paper, berry, straw | Sky, tomato, sun |
-| Type | Bricolage Grotesque + Figtree | Newsreader (italic headings) + Schibsted Grotesk | Caprasimo + DM Sans |
-| Mascot | Flat fills, no outline | Monoline, 3.2 px | Sticker, 4.5 px ink outline |
-| Cards | Tonal, 22 px, soft shadow (hairline in dark) | Outlined 1.5 px, 14 px, flat | 2 px outline, hard 4 px shadow, 20 px |
-| Voice | Quiet, a little wry | Dry, literary | Loud, playful |
-
-Boards: `png/boards/stackyard.png`, `png/boards/meadow.png`, `png/boards/barndoor.png`.
-The result screen for B and C (iPhone, light and dark) is in `png/meadow/` and `png/barndoor/`.
-The mascot poses and mark, light and dark, are on `png/mascot-sheet.png`.
+Each board shows light and dark swatches (OKLCH read from the live tokens), type specimen, mascot, an
+idea card and both pointer states.
 
 ![Stackyard board](png/boards/stackyard.png)
 
+**What is truly different** (after review round 1, which found the first versions were one layout in
+three skins). All three share the same behaviour, content and screen structure, because that is
+fixed by the spec. Beyond palette and fonts they differ in:
+
+| | A. Stackyard (recommended) | B. Meadow Line | C. Barn Door |
+| --- | --- | --- | --- |
+| Palette | Ink blue, hay gold, near-neutral mist | Sage paper, berry, straw | Sky, tomato, sun |
+| Type | Bricolage Grotesque + Figtree | Newsreader italic + Schibsted Grotesk | Caprasimo + DM Sans |
+| Cut mark | Tapered straw stroke with a second pass | Thin pen line with a looping tail | Thick marker slash plus a rotated "Cut" stamp |
+| Result layout | Reveal slab (gold in light, indigo with gold title in dark), cuts in a card | Editorial page: handwritten kicker, large italic title with a hand-drawn underline and an annotation arrow ("nobody had to choose"), cuts as struck words on ruled lines with margin notes, large monoline donkey head in the lower margin | A ticket: sticker donkey on the corner, big title, perforation with notches, stub with stamped cuts |
+| Mascot | Flat fill, full figure | Monoline outline, head-and-neck in the margin | Sticker with white outline and shadow, head-and-neck on the ticket |
+| Cards | Tonal, 22 px, soft shadow (hairline in dark) | Outlined 1.5 px, 14 px, flat | 2 px outline, hard 4 px shadow, 20 px |
+| Voice | Quiet, a little wry | Dry, literary | Loud, playful |
+
+What is still the same underneath: the five-screen structure, the avatars, the chips, the native
+chrome, and the mascot geometry (one original drawing, restyled). B and C show only the result screen
+in this round, as asked; their other screens would follow the same token swap plus their own cut mark.
+
+Boards: `png/boards/`. The result screen for B and C (iPhone, light and dark) is in `png/meadow/`
+and `png/barndoor/`. Mascot poses and mark: `png/mascot-sheet.png`.
+
 ### Why Stackyard
 
-- **Evening, one-handed, passed between partners.** It is the one direction whose dark mode is the
-  hero rather than a variant: indigo that is not near-black, with a warm gold that reads as lamplight.
-  B is gentle but its outlines get heavy at night. C's hard shadows and loud type work against
-  "never homework, never a scoreboard": it looks like a game, and games keep score.
-- **It leaves room for the native chrome.** Spec 8.1 keeps the bars native, so the content must
-  not fight them. Flat tonal cards sit quietly under Liquid Glass and Material 3; C's heavy outlines
-  clash with both.
-- **Wry without a costume.** The humour lives in two places only: the straw strike and the
-  donkey. B's serif voice is lovely but more literary than the owner's "a little wry"; C
-  shouts the joke.
-- **Cheapest to keep accessible.** All three pass (A's lowest text pair is 5.5:1 in light and 6.7:1
-  in dark against the 4.5 floor). A's flat mascot has no outline to thin out, so the mark stays
-  legible at 20 px (see `png/mascot-sheet.png`).
+- **Evening, one-handed, passed between partners.** Its dark mode is the hero: ink blue that is not
+  near-black, with gold that reads as lamplight, and a result screen with a single gold slab. B's
+  outlines get heavy at night. C's hard shadows and loud type make it feel like a game, and games
+  keep score.
+- **Room for the native chrome.** Flat tonal cards sit quietly under Liquid Glass and Material 3.
+- **Wry without a costume.** The humour lives in two places only: the straw strike and the donkey.
+- **Accessible with headroom.** All three pass. A's lowest text pair is 5.5:1 (light) and 6.7:1 (dark).
 
 B is the fallback if the owner finds A too cool; C only if the owner wants the app to feel like a game.
 
 ## Generic-tells review: what I changed and why
 
-Checked the first plan against `generic-tells.md` before building.
-
 | First plan | Tell | Changed to |
 | --- | --- | --- |
-| Straw yellow, barn red, cream (the research note in `06-names.md`) | Cream background plus warm accent | Mist (cool lilac-grey), indigo and hay gold. No cream, no terracotta. Cream survives only as the mascot's muzzle. |
-| Serif display for warmth | Serif plus warm palette | Bricolage Grotesque for A. A serif is used only in B, deliberately, on sage and berry. |
-| Dark mode: near-black plus one gold accent | Near-black plus single acid accent | Deep indigo (chroma 0.035, hue 285) surface ladder, gold used as the primary button and nothing decorative. Still the closest call; flagged for the reviewer. |
-| Every item a rounded white card | Card kit | A radius hierarchy; only ideas, the pointer and the revealed cuts are cards. Settings are grouped rows, the result is a hay-coloured reveal rather than a card, option cards use a grid with the strike. |
-| Ideas described as "Order in, $$, Thai" strings | Middots and meta strings | Real chips (they are the editable fields in spec 7.1, so they are also controls in the add screen). |
-| Eyebrow labels such as "TONIGHT" above headings | All-caps tracked labels | None. Sentence-case headings only. |
-| Indigo hero plus glow behind the mascot | Purple-blue gradient, orbs | No gradients anywhere (one scroll-edge fade uses the canvas colour). Indigo is flat. Risk: indigo is violet-leaning, so the reviewer should check A does not read as the purple default. |
-| "Submit", "OK" | Generic button labels | Buttons name the result: "Start blind cut", "Lock in my cut", "We did it", "Pass it". |
-| Hover lift on cards, fade-up on sections | Motion tell | No ambient motion. Motion answers an action (strike, reveal) only. |
+| Straw yellow, barn red, cream (`06-names.md`) | Cream background plus warm accent | Near-neutral canvas, ink blue and hay gold. No cream, no terracotta. |
+| Serif display for warmth | Serif plus warm palette | Bricolage Grotesque for A; a serif only in B, on sage and berry. |
+| Round 1 of the build: lilac canvas (hue 290) and violet button, selection and links, gold only on the mascot | The default purple look | Canvas chroma 0.006, ink blue hue 262 at lower chroma, gold is the selection colour and the whole reveal in light. |
+| Dark: near-black plus one gold accent | Near-black plus single acid accent | Blue-tinted surface ladder, gold limited to the primary action, selection and title of the reveal. Still the closest call; flagged for the reviewer. |
+| Every item a rounded white card | Card kit | A radius hierarchy; only ideas, the pointer and cut summaries are cards. Settings are grouped rows, the reveal differs per direction. |
+| "Order in, $$, Thai" strings | Middots and meta strings | Real chips (they are the editable fields in spec 7.1). |
+| Eyebrow labels such as "TONIGHT" | All-caps tracked labels | None. Sentence case only. (B has a handwritten kicker, "Tonight, then.", which is content.) |
+| Glow behind the mascot | Gradients, orbs | No gradients anywhere. |
+| "Submit", "OK" | Generic labels | "Start blind cut", "Undo my cut", "We did it", "I am Sam", "Pass it". |
+| Hover lift, fade-up | Motion tell | No ambient motion. |
 | Emoji heart and scissors | Emoji as icons | Lucide icons. |
-| Sam shown as a coloured dot | Colour-only identity | Avatar shape, initial and name together (see accessibility). |
+| Sam as a coloured dot | Colour-only identity | Avatar shape, initial and name together. |
 
 ## Mascot originality: how I checked
 
-I drew the donkey from scratch out of ellipses and arcs in code (`src/mascot.mjs`), with no
-reference image, trace or font glyph in the path. To check it does not echo an existing character I
-compared it by description against the donkeys and similar animals I know of: the grey, droopy
-cartoon donkey with a pink bow on its tail and a sad slouch; the talking donkey from a famous
-ogre film (orange-grey with a huge grin and tongue); the Democratic Party's donkey logo (a profile
-silhouette in motion); and mascots of app brands that use a single animal head on a flat tile
-(an owl, a bird, a fox, a gecko, an elephant). Buri differs on silhouette (front-facing bust with
-upright ears), proportions (small round muzzle, no teeth), colouring (mauve-grey with a cream muzzle
-and indigo tile) and context (always paired with two equal haystacks). This is a self-check by
-description, **not a legal or trademark search**. Before launch someone should run a proper
-search on the final artwork and the name together.
+I drew the donkey from scratch out of ellipses and paths in code (`src/mascot.mjs`), with no reference
+image, trace or font glyph. To check it does not echo an existing character I compared it by
+description against the donkeys and similar animals I know of: the grey, slouching cartoon donkey
+with a pink bow on its tail; the talking donkey from a famous ogre film (orange-grey, huge grin);
+the Democratic Party's donkey logo (a profile silhouette in motion, kicking); and app mascots that use
+a single animal head on a flat tile (an owl, a bird, a fox, a gecko, an elephant). Buri differs on
+silhouette (standing profile with a mane and rope tail, not a kicking pose or a front bust),
+colouring (warm grey-brown with a pale muzzle and dark nose, on an ink-blue tile) and context (always
+with two equal haystacks). This is a self-check by description, **not a legal or trademark search**.
 
 ## Screens
 
-Recommended direction, `png/stackyard/<screen>-<platform>-<mode>.png`, platform `ios` (390 by 844)
-or `android` (412 by 915), mode `light` or `dark`, rendered at 2x:
+Recommended direction: `png/stackyard/<screen>-<platform>-<mode>.png`, platform `ios` (390 by 844)
+or `android` (412 by 915), mode `light` or `dark`, rendered at 2x.
 
-| Screen | File stem |
-| --- | --- |
-| (a) Start a decision, with "Next pick: you" | `a-start` |
-| (b) Blind cut, your turn | `b-cut` |
-| (b) Blind cut, waiting for your partner | `b-cut-waiting` |
-| (c) Result | `c-result` |
-| (d) Add an idea (pre-filled fields as chips) | `d-add` |
-| (e) Idea list (kind filter, own reaction only, "you both love this") | `e-ideas` |
-| Large text, iPhone light, 1.5x text | `a-start-ios-light-large`, `e-ideas-ios-light-large` |
+| Screen | File stem | Platforms and modes |
+| --- | --- | --- |
+| (a) Start a decision, with "Next pick: you" | `a-start` | all four |
+| (a) Pointer when it is Sam's pick, with the swap request | `a-start-partner` | iOS light and dark |
+| (b) Blind cut, your turn (cut made, inline Undo) | `b-cut` | all four |
+| (b) Blind cut, waiting for your partner (neutral) | `b-cut-waiting` | all four |
+| (b) Hand-off to the other partner | `b-handoff` | all four |
+| (b) Alternative with an explicit lock-in step | `b-cut-lockin` | iOS light |
+| (c) Result | `c-result` | all four |
+| (d) Add an idea, keyboard up (form scrolls above it) | `d-add` | all four |
+| (d) Add an idea, whole form | `d-add-form` | iOS light and dark |
+| (e) Idea list | `e-ideas` | all four |
+| 150 percent text | `a-start-ios-light-large`, `e-ideas-ios-light-large` | iPhone light |
+| 200 percent text | `a-start`, `b-cut`, `c-result` with suffix `-xl` | iPhone light, Android dark |
 
-That is 5 screens x 2 platforms x 2 modes = 20 PNGs, plus 4 waiting-state PNGs and 2 large-text PNGs.
-Behaviour shown, all from spec 7.x: the pointer and "Pass it" (7.4); kind tiles and presets (7.4);
-the three cuts, "Not tonight" and sealed answers (7.4, stage 1 hides by screen only);
-"We did it" and the link (7.4, "After choosing"); required fields as pre-filled chips and kind guessed
-from the name (7.1, 7.2); reactions private, only your own shown, "You both love this" only when both
-chose love (7.1). No counts, tallies or history of who picked appear anywhere. No donation link.
+The required 20 are `a-start`, `b-cut`, `c-result`, `d-add`, `e-ideas` x 2 platforms x 2 modes; the rest
+are extra states. 49 PNGs in total, about 2.7 MB. Behaviour shown, all from spec 7.x: the pointer, Pass it and the swap
+request (7.4); kind tiles and presets (7.4); the blind cut and Not tonight (7.4); "We did it" and the
+link (7.4); required fields as pre-filled chips and kind guessed from the name (7.1, 7.2); reactions
+private, only your own shown, "You both love this" only when both chose love (7.1, which also says not
+for me does not apply to chores, so the example is a film). No counts, tallies or history of who
+picked appear anywhere. No donation link.
 
-Reaction on the list is an icon-only circle at the top right of each card (heart filled = love it,
-check = fine, ban = not for me, dashed heart = no reaction yet), each with an accessible name such
-as "Your reaction: love it". Shape differs per state, so it is not colour alone. See the first
-question for the lead.
+Reactions on the list: a labelled control at the top right of each card, each with its own glyph:
+heart "Love it", thumbs-up "Fine", ban "Not for me", smile-plus "React" (none yet, dashed). The check
+mark is used only for "selected" on chips and tiles.
 
 ## Accessibility checks
 
-All numbers are computed, not eyeballed: `node docs/design/contrast.mjs` reads the token files,
-converts OKLCH to sRGB (clipped to gamut), applies the WCAG 2.x relative-luminance formula and exits
-non-zero on any failing pair. Last run: **0 failing pairs** across all three directions in light and
-dark. Text pairs must reach 4.5:1, controls and graphics 3:1 (spec 8.8). Selected-chip fill is
-computed as `color-mix(in oklch, accent 16%, surface)` the same way the CSS does.
+All numbers are computed: `node docs/design/contrast.mjs` reads the token files, converts OKLCH to sRGB
+(clipped to gamut), applies the WCAG 2.x relative-luminance formula and exits non-zero on a failing
+pair. Last run: **0 failing pairs** across all three directions in light and dark. Text pairs must reach
+4.5:1, controls and graphics 3:1 (spec 8.8). Every selected-state pair, the strike on both card
+backgrounds, the struck name, the reveal and the focused field are checked. Because the selection
+colours are now explicit tokens there is no mixing left to approximate. One pair is deliberately
+checked against a lower bar of 2:1: the strike against the primary button in Stackyard, so Rope
+cannot be mistaken for the gold button in dark (2.06:1, and 2.10:1 in light against the blue button).
 
 Stackyard (recommended), full output:
 
@@ -236,124 +261,186 @@ Stackyard (recommended), full output:
 
 | Pair | Ratio | Needs | Result |
 | --- | --- | --- | --- |
-| Body text on canvas (ink on bg) | 14.11:1 | 4.5:1 | pass |
-| Body text on card (ink on surface) | 15.54:1 | 4.5:1 | pass |
-| Text on chip, unselected (ink on surface2) | 12.60:1 | 4.5:1 | pass |
-| Text on chip, selected (ink on chip-sel) | 11.42:1 | 4.5:1 | pass |
-| Muted text on canvas (ink2 on bg) | 6.18:1 | 4.5:1 | pass |
-| Muted text on card (ink2 on surface) | 6.81:1 | 4.5:1 | pass |
-| Muted text on chip (ink2 on surface2) | 5.52:1 | 4.5:1 | pass |
-| Link and accent text on canvas (accent-text on bg) | 8.12:1 | 4.5:1 | pass |
-| Accent text on card (accent-text on surface) | 8.95:1 | 4.5:1 | pass |
-| Primary button label (on-accent on accent) | 11.02:1 | 4.5:1 | pass |
-| Badge and highlight text (on-hay on hay) | 9.98:1 | 4.5:1 | pass |
+| Body text on canvas (ink on bg) | 14.62:1 | 4.5:1 | pass |
+| Body text on card (ink on surface) | 15.90:1 | 4.5:1 | pass |
+| Text on chip, unselected (ink on surface2) | 13.06:1 | 4.5:1 | pass |
+| Text on chip, selected (ink on chip-sel) | 12.69:1 | 4.5:1 | pass |
+| Text on a cut card (ink on cut-bg) | 13.66:1 | 4.5:1 | pass |
+| Struck name and chips on a cut card (ink2 on cut-bg) | 6.34:1 | 4.5:1 | pass |
+| Reveal body text (on-reveal on reveal-bg) | 10.45:1 | 4.5:1 | pass |
+| Reveal title (reveal-title on reveal-bg) | 10.45:1 | 4.5:1 | pass |
+| Chip on the reveal (on-reveal on reveal-chip) | 13.06:1 | 4.5:1 | pass |
+| Selected navigation label on its pill (neutral label approximated by ink) (ink on nav-pill) | 11.93:1 | 4.5:1 | pass |
+| Muted text on canvas (ink2 on bg) | 6.79:1 | 4.5:1 | pass |
+| Muted text on card (ink2 on surface) | 7.38:1 | 4.5:1 | pass |
+| Muted text on chip (ink2 on surface2) | 6.06:1 | 4.5:1 | pass |
+| Link and accent text on canvas (accent-text on bg) | 9.24:1 | 4.5:1 | pass |
+| Accent text on card (accent-text on surface) | 10.04:1 | 4.5:1 | pass |
+| Primary button label (on-accent on accent) | 11.82:1 | 4.5:1 | pass |
+| Badge and highlight text (on-hay on hay) | 10.45:1 | 4.5:1 | pass |
 | Done label (on-moss on moss) | 5.54:1 | 4.5:1 | pass |
-| Avatar initial, you (p1-fg on p1-bg) | 11.02:1 | 4.5:1 | pass |
+| Avatar initial, you (p1-fg on p1-bg) | 11.82:1 | 4.5:1 | pass |
 | Avatar initial, partner (p2-fg on p2-bg) | 5.54:1 | 4.5:1 | pass |
-| Primary button against canvas (accent on bg) | 10.31:1 | 3:1 | pass |
-| Control outline against card (edge on surface) | 3.63:1 | 3:1 | pass |
-| Control outline against canvas (edge on bg) | 3.30:1 | 3:1 | pass |
-| Straw strike against card (cut on surface) | 5.02:1 | 3:1 | pass |
-| Avatar, you, against canvas (p1-bg on bg) | 10.31:1 | 3:1 | pass |
-| Avatar, partner, against canvas (p2-bg on bg) | 5.08:1 | 3:1 | pass |
+| Primary button against canvas (accent on bg) | 11.25:1 | 3:1 | pass |
+| Control outline against card (edge on surface) | 3.91:1 | 3:1 | pass |
+| Control outline against canvas (edge on bg) | 3.60:1 | 3:1 | pass |
+| Straw strike against card (cut on surface) | 5.83:1 | 3:1 | pass |
+| Straw strike on a cut card (cut on cut-bg) | 5.01:1 | 3:1 | pass |
+| Strike against the primary button (Stackyard only, where dark Hay is the button) (cut on accent) | 2.10:1 | 2:1 | pass |
+| Focused field outline against card (accent-text on surface) | 10.04:1 | 3:1 | pass |
+| Selected tile outline against canvas (ink on bg) | 14.62:1 | 3:1 | pass |
+| Avatar, you, against canvas (p1-bg on bg) | 11.25:1 | 3:1 | pass |
+| Avatar, partner, against canvas (p2-bg on bg) | 5.18:1 | 3:1 | pass |
 
 #### Dark
 
 | Pair | Ratio | Needs | Result |
 | --- | --- | --- | --- |
-| Body text on canvas (ink on bg) | 15.90:1 | 4.5:1 | pass |
-| Body text on card (ink on surface) | 14.44:1 | 4.5:1 | pass |
-| Text on chip, unselected (ink on surface2) | 12.31:1 | 4.5:1 | pass |
-| Text on chip, selected (ink on chip-sel) | 10.72:1 | 4.5:1 | pass |
-| Muted text on canvas (ink2 on bg) | 8.64:1 | 4.5:1 | pass |
-| Muted text on card (ink2 on surface) | 7.85:1 | 4.5:1 | pass |
+| Body text on canvas (ink on bg) | 15.88:1 | 4.5:1 | pass |
+| Body text on card (ink on surface) | 14.39:1 | 4.5:1 | pass |
+| Text on chip, unselected (ink on surface2) | 12.23:1 | 4.5:1 | pass |
+| Text on chip, selected (ink on chip-sel) | 9.27:1 | 4.5:1 | pass |
+| Text on a cut card (ink on cut-bg) | 13.23:1 | 4.5:1 | pass |
+| Struck name and chips on a cut card (ink2 on cut-bg) | 7.24:1 | 4.5:1 | pass |
+| Reveal body text (on-reveal on reveal-bg) | 11.66:1 | 4.5:1 | pass |
+| Reveal title (reveal-title on reveal-bg) | 8.93:1 | 4.5:1 | pass |
+| Chip on the reveal (on-reveal on reveal-chip) | 8.54:1 | 4.5:1 | pass |
+| Selected navigation label on its pill (neutral label approximated by ink) (ink on nav-pill) | 8.53:1 | 4.5:1 | pass |
+| Muted text on canvas (ink2 on bg) | 8.68:1 | 4.5:1 | pass |
+| Muted text on card (ink2 on surface) | 7.87:1 | 4.5:1 | pass |
 | Muted text on chip (ink2 on surface2) | 6.69:1 | 4.5:1 | pass |
-| Link and accent text on canvas (accent-text on bg) | 12.20:1 | 4.5:1 | pass |
-| Accent text on card (accent-text on surface) | 11.08:1 | 4.5:1 | pass |
-| Primary button label (on-accent on accent) | 10.68:1 | 4.5:1 | pass |
-| Badge and highlight text (on-hay on hay) | 10.68:1 | 4.5:1 | pass |
+| Link and accent text on canvas (accent-text on bg) | 12.16:1 | 4.5:1 | pass |
+| Accent text on card (accent-text on surface) | 11.02:1 | 4.5:1 | pass |
+| Primary button label (on-accent on accent) | 10.59:1 | 4.5:1 | pass |
+| Badge and highlight text (on-hay on hay) | 10.59:1 | 4.5:1 | pass |
 | Done label (on-moss on moss) | 10.04:1 | 4.5:1 | pass |
-| Avatar initial, you (p1-fg on p1-bg) | 8.95:1 | 4.5:1 | pass |
+| Avatar initial, you (p1-fg on p1-bg) | 9.05:1 | 4.5:1 | pass |
 | Avatar initial, partner (p2-fg on p2-bg) | 10.04:1 | 4.5:1 | pass |
-| Primary button against canvas (accent on bg) | 11.42:1 | 3:1 | pass |
-| Control outline against card (edge on surface) | 4.62:1 | 3:1 | pass |
-| Control outline against canvas (edge on bg) | 5.08:1 | 3:1 | pass |
-| Straw strike against card (cut on surface) | 8.31:1 | 3:1 | pass |
-| Avatar, you, against canvas (p1-bg on bg) | 9.16:1 | 3:1 | pass |
-| Avatar, partner, against canvas (p2-bg on bg) | 10.51:1 | 3:1 | pass |
+| Primary button against canvas (accent on bg) | 11.37:1 | 3:1 | pass |
+| Control outline against card (edge on surface) | 4.64:1 | 3:1 | pass |
+| Control outline against canvas (edge on bg) | 5.12:1 | 3:1 | pass |
+| Straw strike against card (cut on surface) | 5.02:1 | 3:1 | pass |
+| Straw strike on a cut card (cut on cut-bg) | 4.61:1 | 3:1 | pass |
+| Strike against the primary button (Stackyard only, where dark Hay is the button) (cut on accent) | 2.06:1 | 2:1 | pass |
+| Focused field outline against card (accent-text on surface) | 11.02:1 | 3:1 | pass |
+| Selected tile outline against canvas (ink on bg) | 15.88:1 | 3:1 | pass |
+| Avatar, you, against canvas (p1-bg on bg) | 9.30:1 | 3:1 | pass |
+| Avatar, partner, against canvas (p2-bg on bg) | 10.47:1 | 3:1 | pass |
 
-Lowest ratios per direction (all pass; run the script for every pair):
+Lowest ratios per direction (all pass; the script prints every pair):
 
 | Direction and mode | Lowest text pair | Lowest control or graphic pair |
 | --- | --- | --- |
+| Stackyard, light | 5.54:1 (partner avatar initial) | 3.30:1 (outline on canvas) |
+| Stackyard, dark | 6.69:1 (muted on chip) | 4.62:1 (outline on card) |
 | Meadow Line, light | 6.15:1 (muted on chip) | 3.60:1 (outline on canvas) |
 | Meadow Line, dark | 6.33:1 (muted on chip) | 4.17:1 (outline on card) |
-| Barn Door, light | 5.42:1 (avatar initial) | 4.90:1 (avatar on canvas) |
+| Barn Door, light | 5.42:1 (avatar initial) | 4.61:1 (strike on a cut card) |
 | Barn Door, dark | 6.40:1 (muted on chip) | 4.30:1 (outline on card) |
 
-Not computed: system chrome (bars, glass), which is the platform's job and drawn here only as a
-stand-in. The mockup glass is not claimed to meet 4.5:1 over arbitrary content; the list screen
-adds a scroll-edge fade under the tab bar for that reason. Real Liquid Glass needs a device check.
+Not computed: system chrome (bars, glass, keyboards), which is the platform's job and drawn here only
+as a stand-in. The mockup glass is not claimed to meet 4.5:1 over arbitrary content; the list screen
+fades the content under the tab bar for that reason. Real Liquid Glass needs a device check.
 
 Other checks:
 
-- **200% text and reflow.** Spec 8.8 says 200%; the brief asked for a 1.5x render, so that is what
-  is shown (`a-start-ios-light-large.png`, `e-ideas-ios-light-large.png`). At 1.5x: kind tiles
-  reflow from one row of four to a two by two grid, chips wrap onto new lines, the pointer line
-  wraps, the idea card title wraps beside its icon-only reaction, the primary button stays pinned
-  above the tab bar, and spare-space artwork hides. Nothing is clipped or overlaps. The same rules
-  (flexible grids, `flex-wrap`, no fixed heights on text containers, scrolling region) carry
-  to 200%, but **200% itself is not rendered**; that is a known gap, easy to add with `--fs: 2`.
-- **Touch targets.** Buttons, chips, tiles, reaction circles, rows and the glass buttons are all
-  at least 44 pt (iOS) or 48 dp (Android). Static read-only chips on idea cards (26 to 28 px) are
-  not controls. Primary button 56.
-- **Partners told apart without colour.** You are a circle with your initial, your partner a
-  rounded square with theirs, and a name or "you" always sits beside it. Colour only reinforces.
-  Cut state: strike, muted text, tinted card and the words "Your cut", "Cut by Sam". Selected
-  chip: check mark, bolder text, outline. Sealed: lock icon and the word "Sealed".
-- **Reduced motion.** Duration tokens collapse to 0 and the strike and reveal become a short
-  crossfade. Only transform and opacity move. No looping or ambient animation.
-- **Focus and screen readers.** Mockups are static, but markup carries roles (radio groups for
-  kind and filter, labels on the name field, `aria-label` on icon-only buttons and avatars).
-  Reveals are to be announced by the app (spec 8.8); no visual stand-in is drawn for that.
-- **Text spacing and zoom.** No `user-scalable=no`; type uses scalable tokens.
+- **Text size.** 150 percent renders of the start screen and the list, and **200 percent** renders of
+  the start screen, the blind cut and the result, on iPhone light and Android dark
+  (`*-xl.png`). At large sizes: kind tiles go from one row of four to a two by two grid; chips wrap;
+  the pointer card stacks its action under its text; the cut cards drop the kind icon and put the
+  Cut or Undo button full width under the name and chips; the strike repeats on each wrapped line of
+  a name; the result rows stack the "Cut by" line under the name; the primary buttons stay pinned
+  above the tab bar or the bottom edge and the content scrolls behind them (clipped in a static
+  image). Artwork hides when it would shrink to a speck. Nothing overlaps. I viewed every `-xl`
+  render. The 200 percent list screen and the add screen were not rendered at 200 percent.
+- **Touch targets.** Buttons, chips, tiles, reaction controls, rows and glass buttons are at least
+  44 pt (iOS) or 48 dp (Android). Static read-only chips on cards (28 px) are not controls.
+- **Partners told apart without colour.** You are a circle with your initial, your partner a rounded
+  square with theirs, and a name or "you" sits beside them. Cut state: strike, muted text, tinted card
+  and words ("Cut by Sam"). Selected: check mark, bolder text, outline and the hay fill. Hidden
+  answers: eye-off icon and the words "Hidden until Sam is in".
+- **Reduced motion.** Duration tokens collapse to 0; the strike and reveal become a short crossfade.
+- **Screen readers.** Mockups are static, but markup carries roles (radio groups), labels and
+  `aria-label` on icon-only buttons, avatars and reactions ("Your reaction: love it", "Later, leaves
+  the decision open"). Reveals are announced by the app (spec 8.8); no stand-in is drawn.
+- **Keyboard up.** The add screen renders with the keyboard and the form scrolled above it: the name
+  field, kind, how, cost and part of cuisine stay visible, and Save is in the toolbar, not under the
+  keyboard.
 
 ## Critique
 
-I rendered every screen, looked at both platforms and both modes, then fixed:
+First pass (before review round 1), what I fixed after looking at every render:
 
-1. **Strike hit the chips and wrapped.** The first cut card had the stroke across two wrapped chips
-   and the title. Option cards are now a grid (icon, title and button, chips on their own row)
-   and the strike sits on the title only.
-2. **Chips on the result turned orange.** Mixing indigo into hay in OKLCH passes through orange.
-   Replaced by a translucent white fill.
-3. **List rows wasted a full line.** A lone "Fine" button under each card left empty rows. The
-   reaction moved to an icon-only circle at the top right; the badge row exists only for the
-   "you both love this" card.
-4. **Tab bar showed list text through the glass.** Added a scroll-edge fade under the tab bar, on
-   the scrolling screen only (first it also faded the pinned button on the start screen; scoped).
-5. **Control outlines failed 3:1** in Stackyard (1.85:1 light, 2.80:1 dark). Raised to 3.30 or more.
-6. **Large text did not scale.** The scale variable was resolved at the root before the override;
-   moved the override to the root element. Also pinned the primary button, let the start screen
-   scroll behind it, hid the donkey when it would be a speck, and fixed the search icon, which grew
-   with the font size.
-7. **Waiting screen:** the donkey touched the home indicator; added bottom spacing. The "Sealed"
-   line's lock icon sat low; aligned to the first line.
-8. **Board layout:** a platform width class leaked onto the board panels and clipped them. Fixed.
-9. **Android list:** the floating action button covers part of the last card. Accepted, it is how
-   Material scrolls.
+1. Strike hit the chips and wrapped: option cards became a grid (icon, title and button, chips on
+   their own row).
+2. Result chips turned orange (OKLCH mix of indigo into hay): replaced by an explicit fill.
+3. List rows wasted a line under a lone button: reactions moved into the card header.
+4. Tab bar showed list text through the glass: added a fade under the bar on the scrolling screen only.
+5. Control outlines failed 3:1 in the first Stackyard tokens (1.85:1 light, 2.80:1 dark): raised.
+6. Large text did not scale: the scale variable was resolved at the root before the override; fixed,
+   plus pinned buttons and hidden artwork when tiny.
+7. **Correction.** I first recorded that the waiting screen's donkey touching the home indicator was
+   fixed. It was not fixed on iPhone: the donkey was cut off at the bottom and crossed by the home
+   indicator, as the reviewer found. Fixed in round 1 by removing the option list from that screen
+   (see below) and giving the artwork its own spare space.
+8. Board panels were clipped by a leaked platform width class: fixed.
+9. Android: the floating action button covered the last card: in round 1 added bottom padding.
 
-**Removed one accessory:** the donkey peeking over the pointer card on the start screen. It crowded
-the one element that carries the fairness idea; the donkey now lives only in the spare space below.
+Removed one accessory in the first pass: the donkey peeking over the pointer card.
 
-Not done: the independent review (the lead runs it); a screen reader pass (needs a device); an
-iOS Increase Contrast and Android high-contrast variant of each token set (spec 8.8 asks for
-light and dark only; research 03 suggests adding contrast variants later).
+### Review round 1
+
+An independent reviewer looked at every PNG and recomputed contrast (it matched mine within 0.05).
+Verdict: agree with Stackyard on conditions; not ready for the owner. Changes, by item:
+
+1. **Strike craft.** Replaced the fixed-offset overlay with a per-text-run mark (see the memorable
+   element). It follows the words, sits at mid x-height, tapers, varies per idea, repeats per wrapped
+   line, and is different in each direction.
+2. **"Not for me" on a chore.** Spec 7.1 says it does not apply to chores. The example is now
+   "Dune: Part Two"; "Clean the oven" shows no reaction.
+3. **Cut-off donkey on the iOS waiting screen.** The waiting screen no longer lists options, so the
+   donkey has room; no home-indicator overlap.
+4. **200 percent text.** Added `-xl` renders of start, blind cut and result on iPhone light and Android
+   dark. Cards stack at large sizes via container queries (the Cut button under the name, the kind icon
+   dropped, the pointer and result rows reflowed). The 150 percent renders are kept.
+5. **Not the default purple.** Canvas chroma 0.014 to 0.006, ink hue 290 to 262 at lower chroma, hay
+   is the selection colour (chips, tiles, nav pill) in both modes, the light result is a hay reveal.
+6. **Dark selected state was off-palette plum.** Replaced every computed selection mix with explicit
+   tokens (`--chip-sel`, `--cut-bg`, `--nav-pill`, reveal set). Remaining `color-mix` uses are alpha
+   fades and glass in sRGB, not hue mixes.
+7. **Gold collisions in dark.** Rope is a redder ochre; the dark reveal is an indigo card with a gold
+   title, so "We did it" is the only gold slab.
+8. **One idea in three skins.** B and C now have their own cut mark, result layout and mascot
+   composition (table above). B and C show the result screen only, so their remaining screens are not
+   yet drawn; the first-pass claim that all three were genuinely different was overstated.
+9. **Passing one phone.** Added the hand-off screen ("Pass the phone to Sam.", Sam's avatar, "I am
+   Sam"). The cut heading is "Alex, cross off one." with the avatar. The waiting state hides the cut.
+10. **Two ways out.** Leading control is now "Later" (back on Android) and leaves the decision open;
+    "Not tonight" is the only action that ends it. Undo uses the undo glyph.
+11. **Lock-in was invented.** The main flow is now: Cut commits, inline Undo until the partner is in.
+    "Sealed" wording is gone ("Hidden until Sam is in"). The lock-in flow is one alternative mockup.
+12. **Reaction icons.** Love, fine, not for me and react each have a distinct glyph and a visible
+    label; check means only "selected".
+13. **Keyboard.** The add screen renders with a keyboard stand-in (iPhone and Android) and the
+    whole form is in `d-add-form`.
+14. **Mascot.** Redrawn in profile (see Plan); simplified separate mark; the sheet is updated and the
+    claims about legibility are stated after looking: 32 px is the smallest I trust.
+- **Nits.** The row "Tonight" is now "Conditions". "Sam is choosing" is "Still cutting". The hatched
+  bar and the lock in a circle are gone; hidden answers are an eye-off icon with a sentence. The edge
+  fade on the start screen is gone. Cut cards use the how icon (package, cooking-pot, map-pin) and the
+  kind tile icons are larger (32 px). "Last done 5 weeks ago" is now "Last done in October". The Android
+  button no longer covers a reaction (page padding). Android blind cut and result fill their spare space
+  with the donkey. The heading on iOS no longer crowds the glass buttons. "I'd really like to choose
+  tonight" is drawn on the partner pointer state.
+
+Not done: a screen reader pass (needs a device); iOS Increase Contrast and Android high-contrast
+variants; B and C screens beyond the result; the list and add screens at 200 percent; real device
+chrome.
 
 ## Fonts and licenses
 
-Self-hosted, Latin subset woff2, committed under `src/fonts/`. Nothing is loaded from the network
-at render time. Facts checked against the npm package metadata on 2026-12-09.
+Self-hosted, Latin subset woff2 under `src/fonts/`. Nothing loads from the network at render time.
+Facts checked against the npm package metadata on 2026-12-09.
 
 | Face | Used for | Source package | License |
 | --- | --- | --- | --- |
@@ -366,50 +453,51 @@ at render time. Facts checked against the npm package metadata on 2026-12-09.
 | Inter (variable) | iOS chrome stand-in only | `@fontsource-variable/inter` | SIL OFL 1.1 |
 | Roboto 400, 500, 700 | Android chrome stand-in only | `@fontsource/roboto` | per package metadata, SIL OFL 1.1 |
 
-Icons: Lucide static v1.89.0, ISC license (the notice is kept as a comment in each SVG in
-`src/icons/`). Mascot: original, drawn in code; its license is the owner's call (see the questions).
-Only the recommended direction's fonts (Bricolage Grotesque and Figtree) would ship in the app.
+Icons: Lucide static v1.89.0, ISC license (notice kept in each SVG in `src/icons/`). Mascot: original,
+drawn in code; its license is the owner's call (see the questions). Only Bricolage Grotesque and
+Figtree would ship in the app if A is chosen.
 
 ## How to render
 
 ```
-node docs/design/render.mjs                 # everything: 34 PNGs, mascot SVGs
+node docs/design/render.mjs                 # everything: 49 PNGs, mascot SVGs
 node docs/design/render.mjs --only meadow   # one direction
 node docs/design/contrast.mjs               # contrast ratios, exit 1 on failure
 ```
 
-Needs the preinstalled Playwright and Chromium (no `playwright install`). PNGs are 2x for screens
-and 1.5x for boards; they are recompressed losslessly when ImageMagick `convert` is present
-(about 5.3 MB in total). A direction swap is a token swap: `src/tokens/<direction>.css` (fonts,
-radii, card and mascot style) plus `<direction>-light.css` and `<direction>-dark.css` (colour).
-Each screen is one template in `src/screens/` shared by both platforms; chrome is built by
-`src/chrome.mjs` per platform.
+Needs the preinstalled Playwright and Chromium. PNGs are 2x for screens and 1.5x for boards; when
+ImageMagick `convert` is present they are reduced to a 256-colour palette with maximum compression
+(text and flat fills are unaffected; soft shadows dither slightly), about 2.7 MB in total. A direction
+swap is a token swap: `src/tokens/<direction>.css` (fonts, radii, card and mascot style) plus the
+`-light` and `-dark` files (colour); cut marks per direction are in `src/strikes.mjs`. Each screen is
+one template in `src/screens/` shared by both platforms (B and C have their own result templates);
+chrome is built by `src/chrome.mjs`.
 
 ## Questions for the lead
 
-These go beyond or sit at the edge of spec 7.x and are not mine to decide.
-
-1. **Reactions as icon-only circles** on the idea list (heart, check, ban, dashed heart). Spec 7.1
-   fixes the three reactions and privacy but not how they look. Labels cost a full row per card;
-   the alternative is a labelled button and shorter lists. Owner to choose.
-2. **A lock-in step in the blind cut.** The mockup shows tap "Cut" (reversible with "Undo"), then
-   "Lock in my cut", then a waiting screen. Spec 7.4 says "privately cross off one option" without
-   saying whether there is a confirm step. If not wanted, the "Undo" and lock line drop out.
-3. **Copy I wrote** that states behaviour: "Sealed until Sam is in. Nobody can change a locked
-   cut." (screens hide only in stage 1; see spec 7.4 "Sealed answers" and 7.1 on what hidden means),
-   "Guessed from the name. Tap to change.", "You cut different ones, so nobody had to choose."
-   Please confirm the wording, especially "Sealed", which the spec defers to stage 2 as a promise
-   stronger than the screens can keep.
-4. **Placeholder partner names** "Alex" (you) and "Sam". Real names come from the app. Avatars use
-   initials; the spec does not say whether avatars could be photos.
-5. **Tabs** are Tonight, Ideas, History plus an iOS search tab and an Android search bar on Ideas,
-   taken from research 03 section 4, not from the spec. The tab names are research's.
-6. **Android dynamic colour.** Research 03 suggests an optional "Match wallpaper" mode. Not in the
-   spec, not drawn. Stackyard's chrome tint is derived from the brand seed.
-7. **Title and name.** The app name and mascot name "Buri" (from research 06) appear only in
-   this document and the SVG alt text, nowhere on screen.
-8. **Mascot license.** The repository is AGPL-3.0. Whether the artwork should be under the same terms or kept as a trademarked logo is the owner's decision.
-9. **Trademark.** Before launch, the final mascot and the name need a real search (see mascot section).
+1. **Reactions as labelled controls** at the top right of each idea card. Spec 7.1 fixes the three
+   reactions and privacy, not their look. Owner to confirm.
+2. **Lock-in step.** The main flow has none (Cut commits, Undo until Sam is in); the alternative is
+   `b-cut-lockin-ios-light.png`. Spec 7.4 does not say. Also: does the struck cut stay visible for a
+   moment after the tap, as drawn in `b-cut`, before the screen collapses to the neutral waiting state?
+3. **"Later" leaves a decision open.** Spec 7.4 says a decision ends on a choice, on Not tonight, or after
+   24 hours with no moves, which implies that leaving the screen keeps it open. Confirm.
+4. **Hand-off screen copy and behaviour** ("Pass the phone to Sam.", "I am Sam") and the "Alex, cross
+   off one." heading are mine; spec 7.4 asks for whose move it is in large type and for hiding private
+   answers before a hand-off. Whether the app asks for a confirmation (for example a tap or a long press)
+   is not designed.
+5. **Wording.** "Hidden until Sam is in" replaces "Sealed", which the spec reserves for stage 2.
+   "You cut different ones, so nobody had to choose." and "Guessed from the name. Tap to change." are mine.
+6. **"I'd really like to choose tonight"** is drawn on the partner-pointer state. The spec defines the
+   swap request but not where it lives.
+7. **Placeholder names** Alex (you) and Sam; initials only, no photos.
+8. **Tabs** (Tonight, Ideas, History, plus an iOS search tab and an Android search bar on Ideas) come
+   from research 03, not the spec. Android dynamic colour is not drawn.
+9. **Mascot name "Buri"** (research 06) appears only here and in alt text. The artwork license is the
+   owner's decision (the repository is AGPL-3.0). Before launch the mascot and name need a real
+   trademark search.
+10. **B and C beyond the result screen.** Do you want them fully drawn before the owner chooses, or is
+    the result screen plus the board enough?
 
 ## Files
 
@@ -418,22 +506,23 @@ docs/design/
   README.md                this brief
   render.mjs               render script (screens, boards, mascot sheet, mascot SVGs)
   contrast.mjs             contrast checker for the token files
-  mascot/                  buridan-mark.svg, buridan-deciding.svg, buridan-result.svg,
-                           buridan-empty.svg, buridan-head.svg (original, hand-built shapes)
+  mascot/                  buridan-mark, -deciding, -result, -empty, -head (.svg, original)
   png/
     boards/                stackyard.png, meadow.png, barndoor.png
     mascot-sheet.png       poses and mark, light and dark
-    stackyard/             a-start, b-cut, b-cut-waiting, c-result, d-add, e-ideas
-                           x ios/android x light/dark, plus two -large renders
+    stackyard/             a-start, a-start-partner, b-cut, b-cut-waiting, b-cut-lockin, b-handoff,
+                           c-result, d-add, d-add-form, e-ideas (per platform and mode as listed),
+                           plus -large (150 percent) and -xl (200 percent) renders
     meadow/, barndoor/     c-result-ios-light.png and c-result-ios-dark.png
   src/
-    directions.json        names, taglines and palette labels used by the boards
-    mascot.mjs             donkey generator (poses and mark)
-    chrome.mjs, chrome.css native chrome stand-ins and the template filler
+    directions.json        names, taglines and palette labels for the boards
+    mascot.mjs, color.mjs  donkey generator; OKLCH to sRGB helpers
+    strikes.mjs            per-direction cut marks (generated shapes)
+    chrome.mjs, chrome.css native chrome stand-ins, keyboards and the template filler
     app.css                Buridan content components
     fonts.css, fonts/      self-hosted woff2 (13 files)
-    icons/                 20 Lucide SVGs
+    icons/                 Lucide SVGs in use
     tokens/                base.css and <direction>.css, -light.css, -dark.css
-    screens/               a-start, b-cut, c-result, d-add, e-ideas (one template each)
+    screens/               a-start, b-cut, b-handoff, c-result (+ -meadow, -barndoor), d-add, e-ideas
     board.html, board.css  direction board
 ```
