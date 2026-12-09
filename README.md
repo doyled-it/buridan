@@ -29,6 +29,13 @@ Each also runs inside one package with `pnpm --filter @buridan/core test`
 (and so on), or in all of them with `pnpm -r <script>`. `pnpm format` rewrites
 files with Prettier.
 
+The relay has no build step. Its tests run in the Workers runtime and need no
+Cloudflare account: `pnpm --filter @buridan/relay test`. To run it locally, use
+`pnpm --filter @buridan/relay exec wrangler dev --local --persist-to <dir>`
+(local state only; the relay is never deployed from a development checkout).
+Its limits are in `relay/src/limits.ts` and its measured free-plan cost is in
+`docs/research/05-relay-cost-probe.md`.
+
 Sync test vectors: `core/src/sync/` is the only crypto and wire code. Rewrite
 the vector file with `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`, then
 check it with the independent Python implementation:

@@ -232,9 +232,10 @@ header counter first, then opens only what it will apply:
   slot is free. Nothing is applied while parked.
 - "Opened but invalid at the next position" covers an open failure, an inner
   field that differs from the header, bad padding, a `vv` entry for ourselves
-  ahead of our highest sent counter, a `device_add` that is invalid, and (from
-  the implementation) reserved flag bits set. All of them consume the counter,
-  apply nothing and raise a local notice.
+  ahead of our highest sent counter, a `device_add` that is invalid (so that
+  author's later items are not stuck behind it; ratified by the owner
+  2026-12-09), and (from the implementation) reserved flag bits set. All of them
+  consume the counter, apply nothing and raise a local notice.
 - Rule 5 still applies to a validly signed item at the next position and stops
   that author's stream.
 
@@ -437,8 +438,8 @@ pair_id = KDF(s,"","pair-id",couple_id,16)
    raises a loud alarm, "someone else has your secret, start over", never drops
    it silently, and aborts the pairing (two parties know `s`). A redelivery of
    the same join (same JOIN_HASH and joiner fingerprint) is idempotent, and only
-   a different valid join raises the alarm (clarified 2026-12-09, controller
-   ruling in the envelope PR; the owner reviews it there). If either fails
+   a different valid join raises the alarm (clarified 2026-12-09, ratified by
+   the owner). If either fails
    (anyone who knows `jt` can post garbage) A shows a plain "a pairing attempt
    failed" notice and the current pairing continues. If A restarts without the
    persisted lock the pairing aborts; if Allow had been sent the space is

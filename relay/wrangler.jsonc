@@ -3,4 +3,11 @@
   "name": "buridan-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "SPACE", "class_name": "Space" },
+      { "name": "IP_LIMITER", "class_name": "IpLimiter" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Space", "IpLimiter"] }],
 }
