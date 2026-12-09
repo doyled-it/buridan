@@ -14,3 +14,6 @@ LICENSE
 docs/roadmap.html
 app/expo-env.d.ts
 .claude
+# Mockup tooling and throwaway spikes have their own tooling and checks.
+docs/design
+spikes

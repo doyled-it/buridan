@@ -41,6 +41,8 @@ export default tseslint.config(
       '.worktrees/**',
       '.superpowers/**',
       '.codegraph/**',
+      'docs/design/**',
+      'spikes/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/build/**',
