@@ -27,6 +27,7 @@ Facts about versions, plans and vendor docs below were checked on 2026-12-09 and
 | `scripts/prebuild-scratch.mjs`, `scripts/verify-prebuild.mjs` | Generate native projects in a scratch copy and inspect them |
 | `eas.json` | `development` and `preview` profiles, no credentials (the cloud builds are no longer part of the plan) |
 | `scripts/android-build.sh` | Local release APK build (scratch HOME, no SDK auto-download) |
+| `../../.github/workflows/android-smoke.yml` | Manual workflow: builds the APK on a GitHub runner and attaches it to a DRAFT release (away-from-home install) |
 | `scripts/serve-apk.mjs` | Serves the APK on the home network for a phone browser (one random link, one download) |
 | `scripts/ios-device-build.sh` | Device-signed build, install and launch on a connected iPhone (`--compile-only` needs no account) |
 | `scripts/ios-sim-proof.sh`, `scripts/sim/` | Simulator proof: prebuild, pods, build, share and push UI tests (throwaway) |

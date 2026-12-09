@@ -41,7 +41,7 @@ The phones still have to prove what is listed under "What the phones still have 
 | 10 | Test on the iPhone | Partner | **Yes, in her hands** | $0 |
 | 11 | Report results | Owner and partner | No | $0 |
 
-Steps 1 to 7 need no iPhone, so they can all happen before she moves in (end of December). Steps 8 to 10 need
+Step 5b is an optional extra way to get the APK onto the phone. Steps 1 to 7 need no iPhone, so they can all happen before she moves in (end of December). Steps 8 to 10 need
 her phone physically at the Mac Mini, about 30 minutes. If she cannot be there, use "Fallback: iPhone without
 the Mac Mini" near the end instead of steps 8 to 10.
 
@@ -114,12 +114,47 @@ newer build over an older one only after uninstalling the old one.
      Open it in the phone's browser on the same Wi-Fi, download, install. Your browser must be allowed to
      install unknown apps (turn that off afterwards). Only people on your Wi-Fi who get the link in that window
      can fetch the file.
-   - **Away from home:** not available yet. The lead has a proposal pending with you.
+   - **Away from home:** the draft-release APK from GitHub, see "Step 5b" below.
 3. Open "Buridan Smoke", tap **Reset results**, allow notifications. Push token and Secret store show PASS.
 4. Give the token (under "Push token", Copy token) to the lead. Claude sends the push. With the app open, Push
    arrived turns PASS. Then close the app fully, have Claude send another, and tap it: PASS again.
 5. From a browser, Share text or a link to "Buridan Smoke". A "Saved to Buridan" toast shows and you stay in the
    browser. Open Buridan Smoke: "Saved from share sheet, imported by app" turns PASS.
+
+## Step 5b. APK from GitHub when away from home (owner, GitHub site)
+
+The workflow `.github/workflows/android-smoke.yml` builds the same APK on a GitHub runner and attaches it to a
+**draft release**. Drafts are visible only to people with write access to the repo, so no one else can fetch
+the APK, and nothing is published or tagged. It runs only when you start it. Claude does not create the
+secret, the variable or the release, and does not start the workflow.
+
+One-time setup (at the Mac Mini or any computer, GitHub website; the secrets page is not in the mobile app):
+
+1. On the Mac Mini, copy the base64 of the Firebase file straight to the clipboard, without printing it:
+   `base64 -i spikes/smoke-build/.scratch/google-services.json | pbcopy`
+2. github.com/doyled-it/buridan, Settings, Secrets and variables, Actions, Secrets, New repository secret.
+   Name `GOOGLE_SERVICES_JSON_B64`, paste, save. Then clear the clipboard.
+3. Same page, Variables, New repository variable. Name `EAS_PROJECT_ID`, value the Expo project id from step 2
+   (a UUID, not a secret). If either is missing the workflow stops at its first step and names the missing one;
+   it never builds an APK without push credentials.
+4. GitHub lists a manually started workflow only once its file is on the default branch (`main`). Until that
+   is merged the Actions tab will not show "Android smoke APK"; the lead says when it is.
+
+Each time you want a build:
+
+1. github.com/doyled-it/buridan, Actions, "Android smoke APK", Run workflow, "Use workflow from" `feat/smoke-build`
+   (the branch that holds the spike), Run workflow. It takes roughly 10 to 20 minutes (not yet measured).
+2. When it is green: Releases, the draft named `Android smoke APK android-smoke-<n>-<m>`, tap
+   `buridan-smoke.apk` to download. Its notes carry the commit and the SHA-256.
+3. **Uninstall the existing Buridan Smoke app first** (each build has a different debug signature, so Android
+   refuses to update over an older one), then open the downloaded file and install. Your browser or file
+   manager must be allowed to install unknown apps; turn that off afterwards.
+4. Continue at step 5.3.
+5. When the smoke build is thrown away, delete the draft releases and the secret and variable.
+
+What the APK contains: the Firebase client config from `google-services.json` (project id, app id and API key).
+That is not a private key, but restrict the API key to the Android app in the Google Cloud console. The
+service account key (step 3.4) is never used here.
 
 ## Step 6. Sign in to Xcode (owner, at the Mac Mini, once)
 
@@ -220,6 +255,7 @@ checks passed on which phone. For any FAIL read its detail line.
 
 ## Cleanup when the smoke build is thrown away
 
-Delete the Expo project and revoke the token (expo.dev), delete the Firebase project and the service account
-key, revoke the APNs key and remove the App IDs, App Group and the iPhone from the Apple account, delete
+Delete the draft releases, the `GOOGLE_SERVICES_JSON_B64` secret and the `EAS_PROJECT_ID` variable in the GitHub repo
+settings. Delete the Expo project and revoke the token (expo.dev), delete the Firebase project and the service
+account key, revoke the APNs key and remove the App IDs, App Group and the iPhone from the Apple account, delete
 `.scratch/google-services.json` and the `.p8`, and uninstall the app from both phones.

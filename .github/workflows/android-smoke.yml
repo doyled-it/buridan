@@ -1,0 +1,127 @@
+name: Android smoke APK
+
+# THROWAWAY. Manual only: builds the smoke build's release APK (spikes/smoke-build) and attaches it to a DRAFT
+# GitHub release, so the owner can install it on the GrapheneOS phone when away from the Mac Mini.
+#
+# - Trigger: workflow_dispatch only. It never runs on push or pull_request.
+# - The file must be on the default branch for GitHub to list the workflow. "Use workflow from" can then pick
+#   feat/smoke-build (or any branch that has spikes/smoke-build), and that branch's code is what gets built.
+# - Needs, set by the owner in the repo settings (Settings, Secrets and variables, Actions):
+#     secret   GOOGLE_SERVICES_JSON_B64   base64 of google-services.json (Firebase Android app com.doyledit.buridan.smoke)
+#     variable EAS_PROJECT_ID             the Expo project id (a UUID, not a secret)
+#   If either is missing the first step fails and names it. No APK is built without push credentials.
+# - Output: a DRAFT release (visible only to people with write access, never a published release, never a
+#   workflow artifact). The workflow creates no tag: a draft release only gets its tag when someone publishes it.
+# - The APK is signed with a debug keystore Expo generates per build, so a newer build cannot be installed over
+#   an older one: uninstall the old app first.
+# - The APK holds the Firebase client config from google-services.json (project id, app id, API key). That is
+#   not a private key, but restrict the API key in the Google Cloud console.
+
+on:
+  workflow_dispatch:
+
+# No permissions at workflow level. The one job below asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: android-smoke
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # Only to create the draft release. persist-credentials is off, and the token is passed to the last
+      # step only (never to npm, Gradle or the build steps).
+      contents: write
+    env:
+      APP_ID: com.doyledit.buridan.smoke
+    steps:
+      - name: Require the secret and the variable
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+        run: |
+          missing=0
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error title=Missing secret GOOGLE_SERVICES_JSON_B64::Add the repository secret GOOGLE_SERVICES_JSON_B64 (base64 of google-services.json) in Settings, Secrets and variables, Actions. No APK was built, because without it push cannot work."
+            missing=1
+          fi
+          if [ -z "$EAS_PROJECT_ID" ]; then
+            echo "::error title=Missing variable EAS_PROJECT_ID::Add the repository variable EAS_PROJECT_ID (the Expo project id) in Settings, Secrets and variables, Actions, Variables. No APK was built, because without it the app cannot get a push token."
+            missing=1
+          fi
+          exit "$missing"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the spike is on this branch
+        run: test -f spikes/smoke-build/package.json || { echo "::error::spikes/smoke-build is not on this branch. Run the workflow from feat/smoke-build."; exit 1; }
+
+      - name: Write and check google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          umask 077
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 -d > "$RUNNER_TEMP/google-services.json" \
+            || { echo "::error::GOOGLE_SERVICES_JSON_B64 is not valid base64."; exit 1; }
+          if ! jq -e --arg id "$APP_ID" '.client[]?.client_info.android_client_info.package_name | select(. == $id)' "$RUNNER_TEMP/google-services.json" > /dev/null; then
+            echo "::error::google-services.json has no Android client for $APP_ID. Re-download it from the Firebase Android app with that exact package name."
+            rm -f "$RUNNER_TEMP/google-services.json"
+            exit 1
+          fi
+          echo "google-services.json is valid for $APP_ID."
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # --ignore-scripts: no dependency install script runs. The spike builds without them.
+      - name: Install dependencies
+        working-directory: spikes/smoke-build
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Generate the Android project
+        working-directory: spikes/smoke-build
+        env:
+          GOOGLE_SERVICES_JSON: ${{ runner.temp }}/google-services.json
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+        run: |
+          node scripts/prebuild-scratch.mjs "$RUNNER_TEMP/prebuild"
+          node scripts/verify-prebuild.mjs "$RUNNER_TEMP/prebuild" --expect-google-services
+
+      # The runner is a throwaway machine, so Gradle may fetch missing SDK pieces here (on the Mac Mini that
+      # is switched off with android.builder.sdkDownload=false).
+      - name: Build the release APK
+        working-directory: ${{ runner.temp }}/prebuild/android
+        env:
+          NODE_ENV: production
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Check the APK
+        run: |
+          apk="$RUNNER_TEMP/prebuild/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$apk"
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
+          "$aapt2" dump badging "$apk" | grep -q "^package: name='$APP_ID'"
+          cp "$apk" "$RUNNER_TEMP/buridan-smoke.apk"
+          sha256sum "$RUNNER_TEMP/buridan-smoke.apk"
+
+      - name: Attach the APK to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-smoke-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          sha=$(sha256sum "$RUNNER_TEMP/buridan-smoke.apk" | cut -d' ' -f1)
+          notes="Throwaway smoke build APK. Commit ${GITHUB_SHA}, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. SHA-256 ${sha}. Uninstall any older Buridan Smoke build before installing this one (the debug signature differs per build). Delete this draft when the smoke build is thrown away."
+          gh release create "$tag" "$RUNNER_TEMP/buridan-smoke.apk" \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Android smoke APK $tag" --notes "$notes"
