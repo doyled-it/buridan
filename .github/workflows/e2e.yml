@@ -1,0 +1,135 @@
+name: E2E
+
+# Maestro end-to-end flows. Skeleton: the jobs below only run once
+# app/.maestro/ contains at least one *.yaml flow. See app/.maestro/README.md.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      has_flows: ${{ steps.flows.outputs.has_flows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: flows
+        run: |
+          if find app/.maestro -maxdepth 2 -name '*.yaml' -print -quit 2>/dev/null | grep -q .; then
+            echo "has_flows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_flows=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ios:
+    needs: detect
+    if: needs.detect.outputs.has_flows == 'true'
+    # macos-26 is the current latest macOS label (GitHub docs, 2026-12-09).
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # SKELETON: unverified (no macOS or Xcode in the dev container). The
+      # generated project name and scheme ("Buridan") follow app.json "name".
+      - name: Generate native project
+        working-directory: app
+        run: pnpm exec expo prebuild --platform ios --no-install
+      # SKELETON: unverified. A debug build expects a Metro server for its
+      # JavaScript; switch to a Release configuration or a dev-client setup
+      # when the first flows are added.
+      - name: Build iOS simulator app
+        working-directory: app
+        run: |
+          xcodebuild \
+            -workspace ios/Buridan.xcworkspace \
+            -scheme Buridan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/build \
+            build
+      # SKELETON: unverified. The Maestro install script is not pinned;
+      # pin a released version when the flows are added.
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      # SKELETON: unverified. Boots the first available iPhone simulator,
+      # installs the app and runs every flow.
+      - name: Run Maestro flows
+        working-directory: app
+        run: |
+          UDID="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+          xcrun simctl boot "$UDID"
+          xcrun simctl install "$UDID" ios/build/Build/Products/Debug-iphonesimulator/Buridan.app
+          maestro test .maestro
+
+  android:
+    needs: detect
+    if: needs.detect.outputs.has_flows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: pnpm install --frozen-lockfile
+      # SKELETON: unverified (no Android SDK or emulator in the dev container).
+      - name: Generate native project
+        working-directory: app
+        run: pnpm exec expo prebuild --platform android --no-install
+      # SKELETON: unverified. A debug build expects a Metro server for its
+      # JavaScript; switch to a release variant or a dev-client setup when
+      # the first flows are added.
+      - name: Build debug APK
+        working-directory: app/android
+        run: ./gradlew assembleDebug
+      # SKELETON: unverified. The Maestro install script is not pinned;
+      # pin a released version when the flows are added.
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # SKELETON: unverified. API level and image are a first guess; the
+      # design requires Android 10 (API 29) and later.
+      - name: Run Maestro flows on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          working-directory: app
+          script: adb install android/app/build/outputs/apk/debug/app-debug.apk && maestro test .maestro
