@@ -1,10 +1,13 @@
 name: E2E
 
 # Maestro end-to-end flows. Skeleton: the jobs below only run once
-# app/.maestro/ contains at least one *.yaml flow. See app/.maestro/README.md.
+# app/.maestro/ contains at least one top-level *.yaml or *.yml flow (config files
+# excluded). See app/.maestro/README.md.
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +29,7 @@ jobs:
           persist-credentials: false
       - id: flows
         run: |
-          if find app/.maestro -maxdepth 2 -name '*.yaml' -print -quit 2>/dev/null | grep -q .; then
+          if find app/.maestro -maxdepth 1 -type f \( -name '*.yaml' -o -name '*.yml' \) ! -name 'config.yaml' ! -name 'config.yml' -print -quit 2>/dev/null | grep -q .; then
             echo "has_flows=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_flows=false" >> "$GITHUB_OUTPUT"
@@ -53,6 +56,11 @@ jobs:
       - name: Generate native project
         working-directory: app
         run: pnpm exec expo prebuild --platform ios --no-install
+      # SKELETON: unverified. "expo prebuild --no-install" skips CocoaPods, so
+      # the Pods and the .xcworkspace are created here.
+      - name: Install CocoaPods dependencies
+        working-directory: app/ios
+        run: pod install
       # SKELETON: unverified. A debug build expects a Metro server for its
       # JavaScript; switch to a Release configuration or a dev-client setup
       # when the first flows are added.

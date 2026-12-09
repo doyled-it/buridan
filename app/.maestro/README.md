@@ -3,8 +3,10 @@
 This folder holds [Maestro](https://maestro.dev) flows (`*.yaml`) for the app.
 There are none yet, on purpose.
 
-The workflow `.github/workflows/e2e.yml` has a `detect` job that sets
-`has_flows` to true only when this folder contains at least one `*.yaml` file.
+The workflow `.github/workflows/e2e.yml` runs on pull requests, pushes to main
+and manual dispatch. It has a `detect` job that sets
+`has_flows` to true only when the top level of this folder contains at least one `*.yaml` or
+`*.yml` file other than `config.yaml` or `config.yml`.
 The `ios` (macOS simulator) and `android` (emulator) jobs depend on it, so
 while the folder has no flows both jobs are skipped on every pull request.
 
