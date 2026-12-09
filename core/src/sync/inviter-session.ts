@@ -1,5 +1,6 @@
 // The inviter's pairing session as a pure reducer (qr-pairing design, "Sessions"; sync protocol
-// 6.1 and 6.2 steps 1 to 4): invite, then locked, then allowed. It wraps `inviterOnJoin` and
+// 6.1 and 6.2 steps 1 to 7): invite, locked, allowed (Allow, then CONFIRM, then yes or no),
+// final. It wraps `inviterOnJoin` and
 // `inviterOnRestart` and adds the data those functions do not carry (the persisted record, the
 // QR, the welcome inputs). There is no clock, no randomness and no I/O here: `now` and every
 // fresh secret arrive as arguments, and the caller (the driver) runs the returned effects in
@@ -14,13 +15,18 @@
 //   - the lock is persisted before `prompt_allow`, and nothing precedes that `persist`;
 //   - every abort persists the new record (no secrets) before the network calls, so a crash in
 //     between restarts into the abort, never into a stale lock;
-//   - the QR is regenerated only in `invite`.
+//   - the QR is regenerated only in `invite`;
+//   - nothing is sealed or enqueued under CK_1 before `yes_tapped`: `enqueue_prepairing` appears
+//     only after the relay answered `finalize` with ok, and `finalize` only after Yes;
+//   - the final record is persisted before the pre-pairing ops are enqueued;
+//   - a No, an expiry and any failed `finalize` (`expired`, `pair_aborted`, anything) take one
+//     path: persist the new record, wipe, tell the human, abort, start over in a new space.
 
 import { equalBytes } from './bytes';
 import { inviterOnJoin, inviterOnRestart } from './inviter';
 import type { InviterLock } from './inviter';
 import { coupleIdOf, fpOf } from './kdf';
-import { encodeDR, verifierOf } from './layouts';
+import { decodeDR, encodeDR, verifierOf } from './layouts';
 import type { DeviceRecord } from './layouts';
 import { QR_TTL_MS, YESNO_TTL_MS } from './limits';
 import { derivePairing, encodeQr, joinHash } from './pairing';
@@ -31,6 +37,7 @@ import type {
   PersistedInviter,
   PersistedJoin,
   PutInviteRequest,
+  RelayErrorCode,
 } from './ports';
 
 /** The persisted record is the session state, so `persist` effects carry it as is. */
@@ -89,6 +96,36 @@ export type InviterEvent =
     }
   /** The human tapped Deny at the Allow prompt: abort and start over in a new space. */
   | { type: 'deny_tapped'; entropy: InviterEntropy; self: InviterSelf }
+  /** A `join_confirm` frame from the relay (possibly a redelivery). */
+  | { type: 'join_confirm'; joinId: Uint8Array; confirm: Uint8Array }
+  /**
+   * The answer to a `verify_confirm` effect. `joinId` echoes `effect.joinId`, so an answer for a
+   * join this session no longer holds is dropped.
+   */
+  | { type: 'confirm_verified'; valid: boolean; joinId: Uint8Array }
+  /** The human tapped Yes: "the other phone shows Paired with me". */
+  | { type: 'yes_tapped' }
+  /** The human tapped No at the yes/no question: abort and start over in a new space. */
+  | { type: 'no_tapped'; entropy: InviterEntropy; self: InviterSelf }
+  /**
+   * The timer for `yesNoDeadlineMs` fired, before or after the CONFIRM. Counts only once `now`
+   * reached the deadline: abort and start over in a new space.
+   */
+  | { type: 'yesno_expired'; entropy: InviterEntropy; self: InviterSelf }
+  /**
+   * The answer to a `finalize` effect. Any refusal (`expired`, `pair_aborted`, `exists`, ...)
+   * takes the same path as No, so it carries the entropy for the new space.
+   */
+  | { type: 'finalize_result'; ok: true }
+  | {
+      type: 'finalize_result';
+      ok: false;
+      error: RelayErrorCode;
+      entropy: InviterEntropy;
+      self: InviterSelf;
+    }
+  /** The `Outbox` call of an `enqueue_prepairing` effect resolved (one durable commit). */
+  | { type: 'prepairing_enqueued' }
   /** The process restarted; `state` is the reloaded record, which is the source of truth. */
   | { type: 'restart'; self: InviterSelf };
 
@@ -99,7 +136,7 @@ export type InviterNoticeCode =
 /** What the driver passes to `sealWelcome` after adding `inviterSignSk` from `Keys`. */
 export type WelcomeSealInputs = Omit<SealWelcomeParams, 'inviterSignSk'>;
 
-export type AbortReason = 'second_party' | 'denied' | 'restart';
+export type AbortReason = 'second_party' | 'denied' | 'restart' | 'no' | 'expired';
 
 export type InviterEffect =
   /** Commit this record. Awaited before the next effect. */
@@ -131,6 +168,35 @@ export type InviterEffect =
    */
   | { type: 'put_decision'; joinId: Uint8Array; approve: false }
   | { type: 'put_decision'; joinId: Uint8Array; approve: true; seal: WelcomeSealInputs }
+  /**
+   * Run `verifyConfirm` with `confirmKey(ck, coupleId)`, `coupleId`, `pairId`, `joinHash`, the
+   * welcome blob the driver sealed at Allow, and `confirm`; re-enter with `confirm_verified`
+   * (echo `joinId`). `ck` is a copy of CK_1: zero it afterwards. A frame whose join id is not
+   * the locked join never produces this effect.
+   */
+  | {
+      type: 'verify_confirm';
+      joinId: Uint8Array;
+      confirm: Uint8Array;
+      ck: Uint8Array;
+      coupleId: Uint8Array;
+      pairId: Uint8Array;
+      joinHash: Uint8Array;
+    }
+  /** Ask the human whether the other phone shows "Paired with <me>", Yes or No. */
+  | { type: 'prompt_yesno'; joinerName: string; joinerModel: string }
+  /**
+   * `POST finalize` for the join (the relay registers the joiner). Re-enter with
+   * `finalize_result`. The relay treats a repeat of an accepted finalize as ok.
+   */
+  | { type: 'finalize'; coupleId: Uint8Array; joinId: Uint8Array }
+  /**
+   * `Outbox.enqueuePrePairing({ coupleKey, deviceAddFor })`, then re-enter with
+   * `prepairing_enqueued`. `coupleKey` is a copy of CK_1: zero it once the call settled.
+   */
+  | { type: 'enqueue_prepairing'; coupleKey: Uint8Array; deviceAddFor: DeviceRecord }
+  /** Pairing is final: show the other phone's name and model. Emitted once, after the enqueue. */
+  | { type: 'report_final'; joinerName: string; joinerModel: string }
   | { type: 'notice'; code: InviterNoticeCode }
   /** Zero these buffers in place. */
   | { type: 'wipe'; buffers: Uint8Array[] }
@@ -168,13 +234,36 @@ function checkSelf(self: InviterSelf): void {
 
 const nothing = (state: InviterSessionState): InviterStepResult => ({ state, effects: [] });
 
-/** The couple_id and the two pairing values the session uses. The other secrets are zeroed. */
-function pairingOf(state: InviterSessionState & { secretS: Uint8Array }) {
+type WithSecret = { coupleNonce: Uint8Array; secretS: Uint8Array };
+
+/**
+ * The pairing values derive from `s` again on every call. Each helper below returns the values
+ * its caller needs and zeroes the rest, so no unused secret is left lying around.
+ */
+function derived(state: WithSecret) {
   const coupleId = coupleIdOf(state.coupleNonce);
-  const p = derivePairing(state.secretS, coupleId);
-  p.kn.fill(0);
-  p.mk.fill(0);
-  return { coupleId, jt: p.jt, sk: p.sk, pairId: p.pairId };
+  return { coupleId, p: derivePairing(state.secretS, coupleId) };
+}
+
+/** The couple_id and pair_id: nothing secret survives. */
+function idsOf(state: WithSecret) {
+  const { coupleId, p } = derived(state);
+  for (const k of [p.jt, p.sk, p.kn, p.mk]) k.fill(0);
+  return { coupleId, pairId: p.pairId };
+}
+
+/** The couple_id and `jt`, which the invite's verifier is made from. */
+function inviteKeysOf(state: WithSecret) {
+  const { coupleId, p } = derived(state);
+  for (const k of [p.sk, p.kn, p.mk]) k.fill(0);
+  return { coupleId, jt: p.jt };
+}
+
+/** The couple_id, pair_id and `sk`, which the welcome seal needs. The caller passes `sk` on. */
+function sealKeysOf(state: WithSecret) {
+  const { coupleId, p } = derived(state);
+  for (const k of [p.jt, p.kn, p.mk]) k.fill(0);
+  return { coupleId, sk: p.sk, pairId: p.pairId };
 }
 
 /** Every secret buffer of a record, by reference, for a `wipe` effect. */
@@ -201,15 +290,13 @@ function showInvite(
   state: Extract<InviterSessionState, { phase: 'invite' }>,
   self: InviterSelf,
 ): InviterEffect[] {
-  const { coupleId, jt } = pairingOf(state);
+  const { coupleId, jt } = inviteKeysOf(state);
+  const verifier = verifierOf(jt);
+  jt.fill(0);
   return [
     {
       type: 'put_invite',
-      request: {
-        coupleId,
-        verifier: verifierOf(jt),
-        expiresAtMs: state.qrExpiresAtMs,
-      },
+      request: { coupleId, verifier, expiresAtMs: state.qrExpiresAtMs },
     },
     { type: 'show_qr', qr: qrOf(state, self), expiresAtMs: state.qrExpiresAtMs },
   ];
@@ -319,7 +406,7 @@ function onJoinFrame(
 ): InviterStepResult {
   // Idle and final hold no secret and accept nothing (inviterOnJoin: ignored).
   if (state.phase === 'idle' || state.phase === 'final') return nothing(state);
-  const { coupleId, pairId } = pairingOf(state);
+  const { coupleId, pairId } = idsOf(state);
   const fields = fieldsOf(e.join, coupleId, pairId);
 
   if (state.phase !== 'invite') {
@@ -393,7 +480,7 @@ function onJoinVerified(
   now: bigint,
 ): InviterStepResult {
   if (state.phase === 'idle' || state.phase === 'final') return nothing(state);
-  const { coupleId, pairId } = pairingOf(state);
+  const { coupleId, pairId } = idsOf(state);
   // An answer computed under another s (the QR was regenerated meanwhile) says nothing about
   // this session.
   if (!equalBytes(e.pairId, pairId)) return nothing(state);
@@ -455,7 +542,7 @@ function onAllow(
   sized(e.msgRand, 64, 'msgRand');
   sized(e.nonce, 24, 'nonce');
 
-  const { coupleId, sk, pairId } = pairingOf(state);
+  const { coupleId, sk, pairId } = sealKeysOf(state);
   const lock: InviterLock = {
     joinHash: state.lock.joinHash.slice(),
     joinerFp: state.lock.joinerFp.slice(),
@@ -498,41 +585,209 @@ function onAllow(
   };
 }
 
+/**
+ * The start-over path: persist the new invite before anything goes to the network, wipe, tell the
+ * relay to abort and discard the old space, then create the new space and show a new QR.
+ */
+function startOver(
+  state: Extract<InviterSessionState, { phase: 'locked' | 'allowed' }>,
+  entropy: InviterEntropy,
+  self: InviterSelf,
+  now: bigint,
+  opts: { reason: AbortReason; notice?: InviterNoticeCode },
+): InviterStepResult {
+  checkSelf(self);
+  if (equalBytes(sized(entropy.coupleNonce, 32, 'couple_nonce'), state.coupleNonce)) {
+    throw new Error('a new couple_nonce is required');
+  }
+  const next = newInvite(entropy.coupleNonce, entropy.s, now);
+  const effects: InviterEffect[] = [
+    // The new record replaces the old one before anything goes to the network.
+    { type: 'persist', state: next },
+    { type: 'wipe', buffers: secretsOf(state) },
+  ];
+  if (opts.notice) effects.push({ type: 'notice', code: opts.notice });
+  effects.push(
+    {
+      type: 'abort_pairing',
+      coupleId: coupleIdOf(state.coupleNonce),
+      joinId: state.join.joinId,
+      discardSpace: true,
+      reason: opts.reason,
+    },
+    {
+      type: 'create_space',
+      request: {
+        coupleId: coupleIdOf(next.coupleNonce),
+        coupleNonce: next.coupleNonce.slice(),
+        dr: self.dr,
+      },
+    },
+    ...showInvite(next, self),
+  );
+  return { state: next, effects };
+}
+
 function onDeny(
   state: InviterSessionState,
   e: Extract<InviterEvent, { type: 'deny_tapped' }>,
   now: bigint,
 ): InviterStepResult {
   if (state.phase !== 'locked') return nothing(state);
-  checkSelf(e.self);
-  if (equalBytes(sized(e.entropy.coupleNonce, 32, 'couple_nonce'), state.coupleNonce)) {
-    throw new Error('a new couple_nonce is required');
-  }
-  const next = newInvite(e.entropy.coupleNonce, e.entropy.s, now);
-  const [put, show] = showInvite(next, e.self) as [InviterEffect, InviterEffect];
+  return startOver(state, e.entropy, e.self, now, { reason: 'denied' });
+}
+
+// ---- confirm, yes or no, final ----
+
+function onJoinConfirm(
+  state: InviterSessionState,
+  e: Extract<InviterEvent, { type: 'join_confirm' }>,
+  now: bigint,
+): InviterStepResult {
+  // Only `allowed`, only for the locked join, and only until the human has been asked. A CONFIRM
+  // after that, or one the relay delivers twice, changes nothing. Garbage costs one check.
+  if (state.phase !== 'allowed' || state.confirmed === true) return nothing(state);
+  if (now >= state.yesNoDeadlineMs) return nothing(state);
+  if (!equalBytes(e.joinId, state.join.joinId)) return nothing(state);
+  const { coupleId, pairId } = idsOf(state);
   return {
-    state: next,
+    state,
     effects: [
-      // The new record replaces the lock before anything goes to the network.
-      { type: 'persist', state: next },
-      { type: 'wipe', buffers: secretsOf(state) },
       {
-        type: 'abort_pairing',
+        type: 'verify_confirm',
+        joinId: state.join.joinId.slice(),
+        confirm: e.confirm.slice(),
+        ck: state.coupleKeyCk.slice(),
+        coupleId,
+        pairId,
+        joinHash: state.lock.joinHash.slice(),
+      },
+    ],
+  };
+}
+
+function onConfirmVerified(
+  state: InviterSessionState,
+  e: Extract<InviterEvent, { type: 'confirm_verified' }>,
+  now: bigint,
+): InviterStepResult {
+  if (state.phase !== 'allowed' || state.confirmed === true) return nothing(state);
+  if (!e.valid || now >= state.yesNoDeadlineMs) return nothing(state);
+  if (!equalBytes(e.joinId, state.join.joinId)) return nothing(state);
+  const confirmed: InviterSessionState = {
+    ...state,
+    confirmed: true,
+    // The human gets the full YESNO_TTL from the question, however late the CONFIRM came.
+    yesNoDeadlineMs: now + YESNO_TTL,
+  };
+  return {
+    state: confirmed,
+    effects: [
+      { type: 'persist', state: confirmed },
+      {
+        type: 'prompt_yesno',
+        joinerName: state.join.joinerName,
+        joinerModel: state.join.joinerModel,
+      },
+    ],
+  };
+}
+
+function onYes(state: InviterSessionState, now: bigint): InviterStepResult {
+  // Yes means something only after the question was asked and while it is still open. After the
+  // deadline the timer's `yesno_expired` decides.
+  if (state.phase !== 'allowed' || state.confirmed !== true) return nothing(state);
+  if (now >= state.yesNoDeadlineMs) return nothing(state);
+  // The joiner's DR was verified at the join. A record that no longer decodes is refused here,
+  // before the relay registers anyone.
+  decodeDR(state.join.drJoiner);
+  return {
+    state,
+    effects: [
+      {
+        type: 'finalize',
         coupleId: coupleIdOf(state.coupleNonce),
-        joinId: state.join.joinId,
-        discardSpace: true,
-        reason: 'denied',
+        joinId: state.join.joinId.slice(),
       },
+    ],
+  };
+}
+
+function onNo(
+  state: InviterSessionState,
+  e: Extract<InviterEvent, { type: 'no_tapped' }>,
+  now: bigint,
+): InviterStepResult {
+  // The human cannot answer a question that was never asked.
+  if (state.phase !== 'allowed' || state.confirmed !== true) return nothing(state);
+  return startOver(state, e.entropy, e.self, now, {
+    reason: 'no',
+    notice: 'pairing_did_not_finish',
+  });
+}
+
+function onYesNoExpired(
+  state: InviterSessionState,
+  e: Extract<InviterEvent, { type: 'yesno_expired' }>,
+  now: bigint,
+): InviterStepResult {
+  if (state.phase !== 'allowed' || now < state.yesNoDeadlineMs) return nothing(state);
+  return startOver(state, e.entropy, e.self, now, {
+    reason: 'expired',
+    notice: 'pairing_did_not_finish',
+  });
+}
+
+function onFinalizeResult(
+  state: InviterSessionState,
+  e: Extract<InviterEvent, { type: 'finalize_result' }>,
+  now: bigint,
+): InviterStepResult {
+  if (state.phase !== 'allowed' || state.confirmed !== true) return nothing(state);
+  if (!e.ok) {
+    // `expired`, `pair_aborted` or any other refusal: nobody is registered as far as A knows,
+    // and the pairing did not finish. Same path as No.
+    return startOver(state, e.entropy, e.self, now, {
+      reason: 'expired',
+      notice: 'pairing_did_not_finish',
+    });
+  }
+  const final: InviterSessionState = {
+    role: 'inviter',
+    phase: 'final',
+    coupleNonce: state.coupleNonce,
+    join: state.join,
+    coupleKeyCk: state.coupleKeyCk,
+  };
+  return {
+    state: final,
+    effects: [
+      // The final record is stored before the pre-pairing ops are sealed under CK_1.
+      { type: 'persist', state: final },
+      // `s` has done its job and the final record does not hold it.
+      { type: 'wipe', buffers: [state.secretS] },
       {
-        type: 'create_space',
-        request: {
-          coupleId: coupleIdOf(next.coupleNonce),
-          coupleNonce: next.coupleNonce.slice(),
-          dr: e.self.dr,
-        },
+        type: 'enqueue_prepairing',
+        coupleKey: state.coupleKeyCk.slice(),
+        deviceAddFor: decodeDR(state.join.drJoiner),
       },
-      put,
-      show,
+    ],
+  };
+}
+
+function onPrepairingEnqueued(state: InviterSessionState): InviterStepResult {
+  if (state.phase !== 'final') return nothing(state);
+  // The record is stored and nothing persists it again, so the in-memory CK_1 can go. The sync
+  // client reads it from the store.
+  return {
+    state,
+    effects: [
+      { type: 'wipe', buffers: [state.coupleKeyCk] },
+      {
+        type: 'report_final',
+        joinerName: state.join.joinerName,
+        joinerModel: state.join.joinerModel,
+      },
     ],
   };
 }
@@ -575,8 +830,30 @@ function onRestart(
         state,
         effects: [{ type: 'show_qr', qr: qrOf(state, e.self), expiresAtMs: state.qrExpiresAtMs }],
       };
+    case 'allowed':
+      // Allowed with the lock keeps waiting inside the remaining YESNO_TTL; the driver re-arms
+      // its timer from `yesNoDeadlineMs`. Past the deadline the pairing is over. The restart
+      // carries no entropy, so it ends in `idle`; the next `start` brings a new couple_nonce.
+      if (now >= state.yesNoDeadlineMs) {
+        return abortTo(state, {
+          discardSpace: true,
+          reason: 'expired',
+          notice: 'pairing_did_not_finish',
+        });
+      }
+      // The human is asked again; an unconfirmed pairing just waits for the CONFIRM.
+      if (state.confirmed !== true) return nothing(state);
+      return {
+        state,
+        effects: [
+          {
+            type: 'prompt_yesno',
+            joinerName: state.join.joinerName,
+            joinerModel: state.join.joinerModel,
+          },
+        ],
+      };
     default:
-      // Allowed with the lock keeps waiting; the driver re-arms its timer from the deadline.
       return nothing(state);
   }
 }
@@ -604,6 +881,20 @@ export function step(
       return onAllow(state, event, now);
     case 'deny_tapped':
       return onDeny(state, event, now);
+    case 'join_confirm':
+      return onJoinConfirm(state, event, now);
+    case 'confirm_verified':
+      return onConfirmVerified(state, event, now);
+    case 'yes_tapped':
+      return onYes(state, now);
+    case 'no_tapped':
+      return onNo(state, event, now);
+    case 'yesno_expired':
+      return onYesNoExpired(state, event, now);
+    case 'finalize_result':
+      return onFinalizeResult(state, event, now);
+    case 'prepairing_enqueued':
+      return onPrepairingEnqueued(state);
     case 'restart':
       return onRestart(state, event, now);
   }

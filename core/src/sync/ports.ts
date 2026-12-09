@@ -252,7 +252,13 @@ export type PersistedInviter =
       join: PersistedJoin;
       /** CK_1, generated at Allow and sealed into the welcome. SECRET. */
       coupleKeyCk: Uint8Array;
+      /**
+       * Until `confirmed`, the deadline is "a valid CONFIRM within YESNO_TTL of Allow". From the
+       * valid CONFIRM on it is the yes/no question's deadline.
+       */
       yesNoDeadlineMs: bigint;
+      /** A valid CONFIRM arrived and the human was asked. Absent means not yet. */
+      confirmed?: boolean;
     })
   | (InviterBase & {
       phase: Extract<InviterPhase, 'final'>;

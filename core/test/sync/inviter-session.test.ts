@@ -15,6 +15,8 @@ import type { DeviceRecord } from '../../src/sync/layouts';
 import { QR_TTL_MS, YESNO_TTL_MS } from '../../src/sync/limits';
 import {
   JoinError,
+  confirmKey,
+  confirmMac,
   decodeQr,
   derivePairing,
   joinMac,
@@ -22,6 +24,7 @@ import {
   sealName,
   sealWelcome,
   sigJoinInput,
+  verifyConfirm,
   verifyJoin,
 } from '../../src/sync/pairing';
 import type { JoinFields } from '../../src/sync/pairing';
@@ -678,6 +681,485 @@ describe('InviterSession: allow and deny', () => {
       const r = run(state, { type: 'deny_tapped', entropy: entropy(), self: SELF });
       expect(r.state).toBe(state);
       expect(r.effects).toEqual([]);
+    }
+  });
+});
+
+// ---- confirm, yes or no, final ----
+
+/** The lock, Allow and the sealed welcome, the way the driver would have produced them. */
+function inSealed() {
+  const l = inLocked();
+  const ev = allowEvent();
+  const r = run(l.state, ev);
+  const state = r.state;
+  if (state.phase !== 'allowed') throw new Error('expected allowed');
+  const d = find(r.effects, 'put_decision');
+  if (!d.approve) throw new Error('expected approve');
+  const sealed = sealWelcome({ ...d.seal, inviterSignSk: A.signSk });
+  return { ...l, state, ck: ev.ck, welcome: sealed.welcome, pairId: d.seal.pairId };
+}
+
+type Sealed = ReturnType<typeof inSealed>;
+
+/** The CONFIRM that B would post. */
+function confirmOf(a: Sealed, over: { ck?: Uint8Array } = {}): Uint8Array {
+  return confirmMac({
+    confirmKey: confirmKey(over.ck ?? a.ck, a.coupleId),
+    coupleId: a.coupleId,
+    pairId: a.pairId,
+    joinHash: a.state.lock.joinHash,
+    welcomeBlob: a.welcome,
+  });
+}
+
+/** What the driver does with `verify_confirm`: verifyConfirm with the welcome it sealed. */
+function verifyConfirmLikeDriver(
+  effect: Extract<InviterEffect, { type: 'verify_confirm' }>,
+  welcomeBlob: Uint8Array,
+): boolean {
+  return verifyConfirm({
+    confirmKey: confirmKey(effect.ck, effect.coupleId),
+    coupleId: effect.coupleId,
+    pairId: effect.pairId,
+    joinHash: effect.joinHash,
+    welcomeBlob,
+    confirm: effect.confirm,
+  });
+}
+
+/** Delivers a CONFIRM frame and plays the verify round trip. */
+function deliverConfirm(
+  state: InviterSessionState,
+  a: Sealed,
+  confirm: Uint8Array,
+  now = NOW + 1000n,
+) {
+  const first = run(state, { type: 'join_confirm', joinId: a.join.joinId, confirm }, now);
+  const verify = first.effects.find((e) => e.type === 'verify_confirm');
+  if (!verify || verify.type !== 'verify_confirm') return first;
+  return run(
+    first.state,
+    {
+      type: 'confirm_verified',
+      valid: verifyConfirmLikeDriver(verify, a.welcome),
+      joinId: verify.joinId,
+    },
+    now,
+  );
+}
+
+function inConfirmed(now = NOW + 1000n) {
+  const a = inSealed();
+  const r = deliverConfirm(a.state, a, confirmOf(a), now);
+  const state = r.state;
+  if (state.phase !== 'allowed' || !state.confirmed) throw new Error('expected confirmed');
+  return { ...a, state, confirmedAt: now };
+}
+
+const NO_SEALING = ['enqueue_prepairing', 'put_decision'];
+
+describe('InviterSession: confirm', () => {
+  it('invalid confirm in allowed is ignored', () => {
+    const a = inSealed();
+    const bad = confirmOf(a, { ck: rnd.bytes(32) });
+    const first = run(a.state, { type: 'join_confirm', joinId: a.join.joinId, confirm: bad });
+    expect(types(first.effects)).toEqual(['verify_confirm']);
+    expect(first.state).toBe(a.state);
+    const verify = find(first.effects, 'verify_confirm');
+    expect(verifyConfirmLikeDriver(verify, a.welcome)).toBe(false);
+
+    const answered = run(first.state, {
+      type: 'confirm_verified',
+      valid: false,
+      joinId: verify.joinId,
+    });
+    expect(answered.effects).toEqual([]);
+    expect(answered.state).toBe(a.state);
+
+    // A wrong-length or garbage CONFIRM fails the same way.
+    for (const confirm of [new Uint8Array(32), new Uint8Array(5)]) {
+      const r = deliverConfirm(a.state, a, confirm);
+      expect(r.effects).toEqual([]);
+      expect(r.state).toBe(a.state);
+    }
+  });
+
+  it('verify_confirm carries what verifyConfirm needs and copies of CK_1', () => {
+    const a = inSealed();
+    const confirm = confirmOf(a);
+    const r = run(a.state, { type: 'join_confirm', joinId: a.join.joinId, confirm });
+    const v = find(r.effects, 'verify_confirm');
+    expect(equalBytes(v.confirm, confirm)).toBe(true);
+    expect(equalBytes(v.ck, a.ck)).toBe(true);
+    expect(v.ck).not.toBe(a.state.coupleKeyCk);
+    expect(equalBytes(v.coupleId, a.coupleId)).toBe(true);
+    expect(equalBytes(v.pairId, a.pairId)).toBe(true);
+    expect(equalBytes(v.joinHash, a.state.lock.joinHash)).toBe(true);
+    expect(v.joinId).toEqual(a.join.joinId);
+    expect(verifyConfirmLikeDriver(v, a.welcome)).toBe(true);
+  });
+
+  it('a confirm for another join, or outside allowed, is ignored', () => {
+    const a = inSealed();
+    const other = run(a.state, {
+      type: 'join_confirm',
+      joinId: ramp(16, 99),
+      confirm: confirmOf(a),
+    });
+    expect(other.effects).toEqual([]);
+    expect(other.state).toBe(a.state);
+    for (const state of [IDLE, inInvite().state, inLocked().state]) {
+      const r = run(state, {
+        type: 'join_confirm',
+        joinId: a.join.joinId,
+        confirm: confirmOf(a),
+      });
+      expect(r.effects).toEqual([]);
+      expect(r.state).toBe(state);
+    }
+  });
+
+  it('valid confirm asks the human once', () => {
+    const a = inSealed();
+    const at = NOW + 1000n;
+    const r = deliverConfirm(a.state, a, confirmOf(a), at);
+    expect(types(r.effects)).toEqual(['persist', 'prompt_yesno']);
+    const state = persisted(r.effects);
+    expect(state).toBe(r.state);
+    if (state.phase !== 'allowed') throw new Error('expected allowed');
+    expect(state.confirmed).toBe(true);
+    // The human gets a full YESNO_TTL from the moment of the question.
+    expect(state.yesNoDeadlineMs).toBe(at + YESNO_TTL);
+    expect(equalBytes(state.coupleKeyCk, a.ck)).toBe(true);
+    expect(find(r.effects, 'prompt_yesno')).toEqual({
+      type: 'prompt_yesno',
+      joinerName: 'Sam',
+      joinerModel: 'Pixel 9',
+    });
+
+    // The relay re-sends join_confirm after a reconnect: nothing, however it is answered.
+    const again = run(
+      r.state,
+      { type: 'join_confirm', joinId: a.join.joinId, confirm: confirmOf(a) },
+      at + 50n,
+    );
+    expect(again.effects).toEqual([]);
+    expect(again.state).toBe(r.state);
+    const answeredAgain = run(
+      r.state,
+      { type: 'confirm_verified', valid: true, joinId: a.join.joinId },
+      at + 60n,
+    );
+    expect(answeredAgain.effects).toEqual([]);
+    expect(answeredAgain.state).toBe(r.state);
+  });
+
+  it('a verified answer for another join, or after the deadline, is dropped', () => {
+    const a = inSealed();
+    const stale = run(a.state, {
+      type: 'confirm_verified',
+      valid: true,
+      joinId: ramp(16, 99),
+    });
+    expect(stale.effects).toEqual([]);
+    expect(stale.state).toBe(a.state);
+    const late = run(
+      a.state,
+      { type: 'confirm_verified', valid: true, joinId: a.join.joinId },
+      a.state.yesNoDeadlineMs,
+    );
+    expect(late.effects).toEqual([]);
+    expect(late.state).toBe(a.state);
+  });
+});
+
+describe('InviterSession: yes or no', () => {
+  it('nothing is sealed before yes_tapped', () => {
+    const a = inSealed();
+    const c = inConfirmed();
+    const seen: InviterEffect[] = [];
+    const feed = (state: InviterSessionState, event: InviterEvent, now = NOW + 2000n) => {
+      const r = run(state, event, now);
+      seen.push(...r.effects);
+      return r;
+    };
+    // Before the confirm, and after it, none of these seals or enqueues anything.
+    feed(a.state, { type: 'yes_tapped' });
+    feed(a.state, allowEvent());
+    feed(a.state, { type: 'restart', self: SELF });
+    feed(c.state, allowEvent());
+    feed(c.state, { type: 'restart', self: SELF });
+    feed(c.state, { type: 'join_confirm', joinId: c.join.joinId, confirm: confirmOf(c) });
+    feed(c.state, { type: 'prepairing_enqueued' });
+    expect(seen.map((e) => e.type)).not.toContain('enqueue_prepairing');
+    expect(seen.map((e) => e.type)).not.toContain('put_decision');
+    // Even the confirm round trip itself seals nothing.
+    const confirmed = deliverConfirm(a.state, a, confirmOf(a));
+    expect(types(confirmed.effects).filter((t) => NO_SEALING.includes(t))).toEqual([]);
+
+    // Yes before the confirm, or after the deadline, does nothing at all.
+    const early = run(a.state, { type: 'yes_tapped' }, NOW + 2000n);
+    expect(early.effects).toEqual([]);
+    expect(early.state).toBe(a.state);
+    const late = run(c.state, { type: 'yes_tapped' }, c.state.yesNoDeadlineMs);
+    expect(late.effects).toEqual([]);
+    expect(late.state).toBe(c.state);
+  });
+
+  it('yes_tapped finalizes then enqueues the pre-pairing ops then reports final', () => {
+    const c = inConfirmed();
+    const yes = run(c.state, { type: 'yes_tapped' }, NOW + 5000n);
+    expect(types(yes.effects)).toEqual(['finalize']);
+    expect(yes.state).toBe(c.state);
+    const fin = find(yes.effects, 'finalize');
+    expect(equalBytes(fin.coupleId, c.coupleId)).toBe(true);
+    expect(fin.joinId).toEqual(c.join.joinId);
+
+    const ok = run(yes.state, { type: 'finalize_result', ok: true }, NOW + 5100n);
+    expect(types(ok.effects)).toEqual(['persist', 'wipe', 'enqueue_prepairing']);
+    const final = persisted(ok.effects);
+    expect(final).toBe(ok.state);
+    if (final.phase !== 'final') throw new Error('expected final');
+    expect(equalBytes(final.coupleKeyCk, c.ck)).toBe(true);
+    expect(final.join).toEqual(c.state.join);
+    // The pairing secret does not survive into the final record, and is wiped.
+    expect('secretS' in final).toBe(false);
+    expect(find(ok.effects, 'wipe').buffers).toEqual([c.state.secretS]);
+    const enq = find(ok.effects, 'enqueue_prepairing');
+    expect(equalBytes(enq.coupleKey, c.ck)).toBe(true);
+    expect(enq.coupleKey).not.toBe(final.coupleKeyCk);
+    expect(enq.deviceAddFor).toEqual(B.dr(1));
+
+    const done = run(ok.state, { type: 'prepairing_enqueued' }, NOW + 5200n);
+    expect(types(done.effects)).toEqual(['wipe', 'report_final']);
+    expect(find(done.effects, 'wipe').buffers).toContain(final.coupleKeyCk);
+    expect(find(done.effects, 'report_final')).toEqual({
+      type: 'report_final',
+      joinerName: 'Sam',
+      joinerModel: 'Pixel 9',
+    });
+    expect(done.state).toBe(ok.state);
+  });
+
+  it('prepairing_enqueued outside final does nothing, and final ignores everything else', () => {
+    const c = inConfirmed();
+    const early = run(c.state, { type: 'prepairing_enqueued' });
+    expect(early.effects).toEqual([]);
+    expect(early.state).toBe(c.state);
+
+    const fin = run(c.state, { type: 'finalize_result', ok: true }, NOW + 5100n).state;
+    const events: InviterEvent[] = [
+      { type: 'join_request', join: c.join },
+      { type: 'join_extra', join: c.join },
+      { type: 'join_confirm', joinId: c.join.joinId, confirm: confirmOf(c) },
+      { type: 'confirm_verified', valid: true, joinId: c.join.joinId },
+      { type: 'yes_tapped' },
+      { type: 'no_tapped', entropy: entropy(), self: SELF },
+      { type: 'yesno_expired', entropy: entropy(), self: SELF },
+      { type: 'finalize_result', ok: true },
+      allowEvent(),
+      { type: 'deny_tapped', entropy: entropy(), self: SELF },
+      { type: 'qr_expired', entropy: { s: rnd.bytes(32) }, self: SELF },
+      { type: 'start', entropy: entropy(), self: SELF },
+    ];
+    for (const e of events) {
+      const r = run(fin, e, NOW + 10_000_000n);
+      expect(r.effects).toEqual([]);
+      expect(r.state).toBe(fin);
+    }
+  });
+
+  it('no_tapped and yesno_expired abort and restart with a new couple_nonce', () => {
+    const c = inConfirmed();
+    const cases: Array<[string, InviterEvent, bigint]> = [
+      ['no_tapped', { type: 'no_tapped', entropy: entropy(), self: SELF }, NOW + 6000n],
+      [
+        'yesno_expired',
+        { type: 'yesno_expired', entropy: entropy(), self: SELF },
+        c.state.yesNoDeadlineMs,
+      ],
+    ];
+    for (const [name, event, at] of cases) {
+      const r = run(c.state, event, at);
+      expect(types(r.effects), name).toEqual([
+        'persist',
+        'wipe',
+        'notice',
+        'abort_pairing',
+        'create_space',
+        'put_invite',
+        'show_qr',
+      ]);
+      const state = persisted(r.effects);
+      expect(state).toBe(r.state);
+      if (state.phase !== 'invite') throw new Error('expected invite');
+      if (event.type !== 'no_tapped' && event.type !== 'yesno_expired') throw new Error('x');
+      expect(equalBytes(state.coupleNonce, event.entropy.coupleNonce)).toBe(true);
+      expect(equalBytes(state.coupleNonce, c.state.coupleNonce)).toBe(false);
+      expect(equalBytes(state.secretS, event.entropy.s)).toBe(true);
+      expect(state.qrExpiresAtMs).toBe(at + QR_TTL);
+      expect(find(r.effects, 'notice').code).toBe('pairing_did_not_finish');
+      const abort = find(r.effects, 'abort_pairing');
+      expect(abort.discardSpace).toBe(true);
+      expect(abort.joinId).toEqual(c.join.joinId);
+      expect(equalBytes(abort.coupleId, c.coupleId)).toBe(true);
+      const newId = coupleIdOf(event.entropy.coupleNonce);
+      expect(equalBytes(find(r.effects, 'create_space').request.coupleId, newId)).toBe(true);
+      expect(equalBytes(decodeQr(find(r.effects, 'show_qr').qr).coupleId, newId)).toBe(true);
+      expect(types(r.effects)).not.toContain('enqueue_prepairing');
+    }
+    expect(find(run(c.state, cases[0]![1], NOW + 6000n).effects, 'abort_pairing').reason).toBe(
+      'no',
+    );
+    expect(
+      find(run(c.state, cases[1]![1], NOW + 6000n + YESNO_TTL).effects, 'abort_pairing').reason,
+    ).toBe('expired');
+  });
+
+  it('yesno_expired counts only once the deadline is reached, and also before the confirm', () => {
+    const a = inSealed();
+    const early = run(
+      a.state,
+      { type: 'yesno_expired', entropy: entropy(), self: SELF },
+      a.state.yesNoDeadlineMs - 1n,
+    );
+    expect(early.effects).toEqual([]);
+    expect(early.state).toBe(a.state);
+    // An unconfirmed pairing times out the same way (no valid CONFIRM within YESNO_TTL).
+    const r = run(
+      a.state,
+      { type: 'yesno_expired', entropy: entropy(), self: SELF },
+      a.state.yesNoDeadlineMs,
+    );
+    expect(types(r.effects)).toContain('abort_pairing');
+    expect(r.state.phase).toBe('invite');
+  });
+
+  it('no_tapped and yesno_expired refuse the old couple_nonce and ignore other phases', () => {
+    const c = inConfirmed();
+    for (const type of ['no_tapped', 'yesno_expired'] as const) {
+      expect(() =>
+        step(
+          c.state,
+          {
+            type,
+            entropy: { s: entropy().s, coupleNonce: c.state.coupleNonce.slice() },
+            self: SELF,
+          },
+          c.state.yesNoDeadlineMs,
+        ),
+      ).toThrow(/couple_nonce/);
+      for (const state of [IDLE, inInvite().state, inLocked().state]) {
+        const r = run(state, { type, entropy: entropy(), self: SELF }, NOW + 1_000_000n);
+        expect(r.state).toBe(state);
+        expect(r.effects).toEqual([]);
+      }
+    }
+    // The human cannot say No to a question that was never asked.
+    const a = inSealed();
+    const r = run(a.state, { type: 'no_tapped', entropy: entropy(), self: SELF });
+    expect(r.state).toBe(a.state);
+    expect(r.effects).toEqual([]);
+  });
+
+  it('finalize expired takes the no path', () => {
+    const c = inConfirmed();
+    const no = run(c.state, { type: 'no_tapped', entropy: entropy(), self: SELF }, NOW + 6000n);
+    for (const error of ['expired', 'pair_aborted', 'exists', 'rate_limited'] as const) {
+      const e = entropy();
+      const r = run(
+        c.state,
+        { type: 'finalize_result', ok: false, error, entropy: e, self: SELF },
+        NOW + 6000n,
+      );
+      expect(types(r.effects), error).toEqual(types(no.effects));
+      expect(r.state.phase).toBe('invite');
+      expect(find(r.effects, 'abort_pairing').discardSpace).toBe(true);
+      expect(find(r.effects, 'notice').code).toBe('pairing_did_not_finish');
+      expect(types(r.effects)).not.toContain('enqueue_prepairing');
+      expect(types(r.effects)).not.toContain('report_final');
+    }
+  });
+
+  it('a finalize result outside a confirmed allowed state is ignored', () => {
+    const a = inSealed();
+    for (const state of [IDLE, inInvite().state, inLocked().state, a.state]) {
+      for (const event of [
+        { type: 'finalize_result', ok: true },
+        {
+          type: 'finalize_result',
+          ok: false,
+          error: 'expired',
+          entropy: entropy(),
+          self: SELF,
+        },
+      ] as InviterEvent[]) {
+        const r = run(state, event);
+        expect(r.state).toBe(state);
+        expect(r.effects).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('InviterSession: restart in allowed', () => {
+  it('restart in allowed with the lock keeps waiting inside the remaining YESNO_TTL', () => {
+    const a = inSealed();
+    const mid = a.state.yesNoDeadlineMs - 1n;
+    const r = run(a.state, { type: 'restart', self: SELF }, mid);
+    expect(r.state).toBe(a.state);
+    expect(r.effects).toEqual([]);
+
+    // Once asked, the human is asked again, with the deadline already stored.
+    const c = inConfirmed();
+    const again = run(c.state, { type: 'restart', self: SELF }, c.state.yesNoDeadlineMs - 1n);
+    expect(again.state).toBe(c.state);
+    expect(types(again.effects)).toEqual(['prompt_yesno']);
+    expect(find(again.effects, 'prompt_yesno').joinerName).toBe('Sam');
+
+    // The yes tap still works after the restart.
+    const yes = run(again.state, { type: 'yes_tapped' }, c.state.yesNoDeadlineMs - 1n);
+    expect(types(yes.effects)).toEqual(['finalize']);
+  });
+
+  it('restart in allowed past the deadline gives up', () => {
+    for (const make of [() => inSealed(), () => inConfirmed()]) {
+      const a = make();
+      const r = run(a.state, { type: 'restart', self: SELF }, a.state.yesNoDeadlineMs);
+      expect(types(r.effects)).toEqual(['persist', 'wipe', 'notice', 'abort_pairing']);
+      expect(r.state.phase).toBe('idle');
+      expect(find(r.effects, 'notice').code).toBe('pairing_did_not_finish');
+      expect(find(r.effects, 'abort_pairing').discardSpace).toBe(true);
+      expect(find(r.effects, 'wipe').buffers).toContain(a.state.secretS);
+    }
+  });
+});
+
+describe('InviterSession: wiping', () => {
+  it('wipe fires on final, abort and expiry', () => {
+    const c = inConfirmed();
+    // final: s now, CK_1 once the ops are queued.
+    const ok = run(c.state, { type: 'finalize_result', ok: true });
+    expect(find(ok.effects, 'wipe').buffers).toContain(c.state.secretS);
+    const done = run(ok.state, { type: 'prepairing_enqueued' });
+    if (ok.state.phase !== 'final') throw new Error('expected final');
+    expect(find(done.effects, 'wipe').buffers).toContain(ok.state.coupleKeyCk);
+
+    // abort and expiry: both secrets, by reference.
+    const events: Array<[InviterEvent, bigint]> = [
+      [{ type: 'no_tapped', entropy: entropy(), self: SELF }, NOW + 6000n],
+      [{ type: 'yesno_expired', entropy: entropy(), self: SELF }, c.state.yesNoDeadlineMs],
+      [
+        { type: 'finalize_result', ok: false, error: 'expired', entropy: entropy(), self: SELF },
+        NOW + 6000n,
+      ],
+    ];
+    for (const [event, at] of events) {
+      const r = run(c.state, event, at);
+      const buffers = find(r.effects, 'wipe').buffers;
+      expect(buffers).toContain(c.state.secretS);
+      expect(buffers).toContain(c.state.coupleKeyCk);
     }
   });
 });
