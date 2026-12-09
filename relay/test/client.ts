@@ -100,6 +100,54 @@ export function signWs(
   return ed25519.sign(input, device.seed);
 }
 
+export interface OpOptions {
+  counter: bigint;
+  /** The key that signs the op (default: the author). */
+  signer?: TestDevice;
+  /** The couple_id written in the header (default: the couple's own). */
+  coupleId?: Uint8Array;
+  v?: number;
+  kind?: number;
+  keyClass?: number;
+  epoch?: number;
+  /** Length of the ciphertext bytes (default 256). Ignored when `total` is given. */
+  ctLen?: number;
+  /** Total envelope length wanted, in bytes. */
+  total?: number;
+  /** Filler byte of the ciphertext: two ops with the same counter differ when this differs. */
+  fill?: number;
+}
+
+/** Bytes of an envelope that are not ciphertext: HDR 47 + nonce 24 + LEN32 4 + sig 64. */
+export const ENVELOPE_FIXED = 47 + 24 + 4 + 64;
+
+/**
+ * A signed operation envelope built from the spec layout: HDR || nonce b24 || LEN32(ct) || sig,
+ * the signature over SIG_OP = Z("sig/op") || HDR || nonce || LEN32(ct) || ct. The ciphertext is
+ * filler, because the relay never opens it.
+ */
+export function makeOp(
+  author: TestDevice,
+  couple: Pick<TestCouple, 'coupleId'>,
+  o: OpOptions,
+): Uint8Array {
+  const ctLen = o.total !== undefined ? o.total - ENVELOPE_FIXED : (o.ctLen ?? 256);
+  const hdr = cat(
+    u8(o.v ?? 1),
+    u8(o.kind ?? 1),
+    o.coupleId ?? couple.coupleId,
+    u8(o.keyClass ?? 0),
+    u32(o.epoch ?? 1),
+    author.deviceId,
+    u64(o.counter),
+  );
+  const nonce = new Uint8Array(24).map((_, i) => (Number(o.counter & 0xffn) + i) & 0xff);
+  const ct = new Uint8Array(ctLen).fill(o.fill ?? 0xa5);
+  const signed = cat(zs('sig/op'), hdr, nonce, u32(ctLen), ct);
+  const sig = ed25519.sign(signed, (o.signer ?? author).seed);
+  return cat(hdr, nonce, u32(ctLen), ct, sig);
+}
+
 export type Frame = Record<string, unknown> & { t?: string; error?: string };
 
 export interface CloseInfo {
@@ -187,6 +235,22 @@ export class TestSocket {
     this.ws.close(1000, 'done');
   }
 
+  /** Send a `put` frame for an envelope. */
+  put(id: string | number, env: Uint8Array): void {
+    this.send({ t: 'put', id, env: b64u(env) });
+  }
+
+  /** Read `ops` frames up to and including `caught_up`. */
+  async readCatchUp(): Promise<{ ops: Frame[]; caughtUp: Frame }> {
+    const ops: Frame[] = [];
+    for (;;) {
+      const frame = await this.next();
+      if (frame.t === 'ops') ops.push(frame);
+      else if (frame.t === 'caught_up') return { ops, caughtUp: frame };
+      else throw new Error(`unexpected frame during catch-up: ${JSON.stringify(frame)}`);
+    }
+  }
+
   /** Read the relay's challenge. */
   async readChallenge(): Promise<Frame> {
     this.challenge = await this.next();
@@ -246,17 +310,22 @@ export async function openSocket(
   return new TestSocket(res.webSocket);
 }
 
-/** Open, read the challenge, say hello as `device` and return the socket with the next frame. */
+/**
+ * Open, read the challenge, say hello as `device` (with `since`), read `ready` and the catch-up
+ * that follows it, and return the socket with what arrived.
+ */
 export async function connect(
   fetcher: Fetcher,
   couple: TestCouple,
   device: TestDevice,
-): Promise<{ socket: TestSocket; ready: Frame }> {
+  since = 0n,
+): Promise<{ socket: TestSocket; ready: Frame; ops: Frame[]; caughtUp: Frame }> {
   const socket = await openSocket(fetcher, couple);
   await socket.readChallenge();
-  await socket.hello(device, couple);
+  await socket.hello(device, couple, { since });
   const ready = await socket.next();
-  return { socket, ready };
+  const { ops, caughtUp } = await socket.readCatchUp();
+  return { socket, ready, ops, caughtUp };
 }
 
 /**

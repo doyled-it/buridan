@@ -3,14 +3,23 @@ import { now } from './clock';
 import { readBodyLimited } from './body';
 import { errorBody, errorResponse, type ErrorCode, type ErrorExtra } from './errors';
 import {
+  CATCHUP_BATCH_BYTES,
+  CATCHUP_BATCH_OPS,
+  CATCHUP_MIN_INTERVAL,
   CLOCK_SKEW_MAX,
+  ENV_MAX,
   HELLO_DEADLINE,
   INACTIVITY_TTL,
   JSON_BODY_MAX,
   OPS_BURST,
+  OPS_PER_DAY,
+  OPS_REFILL,
   PROTO_MAX,
   PROTO_MIN,
   PUBLIC_LIMITS,
+  SPACE_QUOTA,
+  UNPAIRED_QUOTA_BYTES,
+  UNPAIRED_QUOTA_OPS,
   UNPAIRED_TTL,
 } from './limits';
 import { SCHEMA_VERSION, createSchema, migrate } from './schema';
@@ -21,9 +30,11 @@ import {
   fromB64u,
   originOf,
   parseDr,
+  parseEnvelope,
   parseU64,
   sigCreateInput,
   sigHttpInput,
+  sigOpInput,
   sigWsInput,
   verifyStrict,
 } from './wire';
@@ -62,7 +73,19 @@ const HELLO_FRAME_MAX = 2048;
 /** Close code for a refused session (RFC 6455 policy violation). */
 const CLOSE_POLICY = 1008;
 
-/** A device's token bucket for `put` (task 3 fills and drains it; it lives in the attachment). */
+/** One UTC day, in ms. The daily op count and the once-a-day activity write follow it. */
+const DAY_MS = 86_400_000;
+/** The longest base64url `env` a put can carry: the text of ENV_MAX bytes. */
+const ENV_B64_MAX = Math.ceil((ENV_MAX * 4) / 3);
+/** The longest text frame the relay parses as a put: the longest `env` and the JSON around it. */
+const PUT_FRAME_MAX = ENV_B64_MAX + 512;
+/** The longest string `id` a put may carry. */
+const PUT_ID_MAX = 64;
+/** JSON bytes around one item and around one `ops` frame, for the catch-up size cap. */
+const ITEM_OVERHEAD = 40;
+const FRAME_OVERHEAD = 32;
+
+/** A device's token bucket for `put`: it lives in the socket attachment, not in storage. */
 export interface Bucket {
   tokens: number;
   at: number;
@@ -76,6 +99,15 @@ export interface Bucket {
 export type Attachment =
   | { authed: false; nonce: string; deadline: number; host: string }
   | { authed: true; deviceId: string; bucket: Bucket };
+
+type AuthedAttachment = Extract<Attachment, { authed: true }>;
+
+/** The id of a put as the phone sent it, or undefined when it is not usable. */
+function putIdOf(value: unknown): string | number | undefined {
+  if (typeof value === 'string' && value.length > 0 && value.length <= PUT_ID_MAX) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  return undefined;
+}
 
 /** The Host the caller used: the header, else the request URL's host (which keeps a port). */
 export function hostOf(request: Request): string {
@@ -254,9 +286,10 @@ export class Space extends DurableObject {
       }
       return this.hello(ws, attachment, message);
     }
-    // Authenticated: later tasks add put, hint and the join messages. Binary frames and unknown
-    // `t` are ignored.
+    // Authenticated: later tasks add hint and the join messages. Binary frames and unknown `t`
+    // are ignored.
     if (typeof message !== 'string') return;
+    this.authedFrame(ws, attachment, message);
   }
 
   /** Verify the hello against the challenge and the registered device, then answer `ready`. */
@@ -327,21 +360,294 @@ export class Space extends DurableObject {
       const a = this.attachmentOf(other);
       return a !== null && a.authed && a.deviceId !== id;
     });
-    const head = this.sql('SELECT seq FROM ops ORDER BY seq DESC LIMIT 1')[0];
+    const t = now();
+    const head = this.headSeq();
+    // A replay of more than one batch is a "full" catch-up: one per device per minute, counted in
+    // SQLite so a reconnect loop cannot make the relay read the whole log again and again. The
+    // signature above is already verified, so only the device itself can spend its allowance.
+    if (since < BigInt(head) && head - Number(since) > CATCHUP_BATCH_OPS) {
+      const name = `last_catchup:${id}`;
+      const last = this.sql('SELECT value FROM counters WHERE name = ?', name)[0];
+      if (last && t - Number(last.value) < CATCHUP_MIN_INTERVAL) {
+        const wait = Math.min(CATCHUP_MIN_INTERVAL, Number(last.value) + CATCHUP_MIN_INTERVAL - t);
+        return this.reject(ws, 'rate_limited', { retry_after_ms: wait });
+      }
+      this.setCounter(name, t);
+    }
+
     ws.serializeAttachment({
       authed: true,
       deviceId: id,
-      bucket: { tokens: OPS_BURST, at: now() },
+      bucket: { tokens: OPS_BURST, at: t },
     } satisfies Attachment);
     ws.send(
       JSON.stringify({
         t: 'ready',
-        head_seq: String(head?.seq ?? 0),
+        head_seq: String(head),
         your_last_counter: String(device.last_counter),
         epoch: 1,
         expires_at: String(Number(space.last_activity) + INACTIVITY_TTL),
         partner_online: partnerOnline,
       }),
+    );
+    // Everything from `ready` to `caught_up` runs without yielding, so a live op cannot slip in
+    // between two catch-up batches: it follows `caught_up`, in seq order.
+    this.catchUp(ws, since, head);
+  }
+
+  /** The seq of the newest op, or 0 for an empty log. One row read. */
+  private headSeq(): number {
+    const row = this.sql('SELECT seq FROM ops ORDER BY seq DESC LIMIT 1')[0];
+    return Number(row?.seq ?? 0);
+  }
+
+  /**
+   * Send every op after `since` in `ops` frames of at most CATCHUP_BATCH_OPS items and
+   * CATCHUP_BATCH_BYTES of text, then `caught_up`. One cursor reads the log once, in order.
+   */
+  private catchUp(ws: WebSocket, since: bigint, head: number): void {
+    let items: Array<{ seq: string; env: string }> = [];
+    let size = FRAME_OVERHEAD;
+    const flush = (): void => {
+      if (items.length === 0) return;
+      ws.send(JSON.stringify({ t: 'ops', items }));
+      items = [];
+      size = FRAME_OVERHEAD;
+    };
+    if (since < BigInt(head)) {
+      const cursor = this.ctx.storage.sql.exec<Record<string, SqlValue>>(
+        'SELECT seq, env FROM ops WHERE seq > ? ORDER BY seq',
+        Number(since),
+      );
+      try {
+        for (const row of cursor) {
+          const env = b64u(bytesOf(row.env));
+          const cost = env.length + ITEM_OVERHEAD;
+          if (
+            items.length >= CATCHUP_BATCH_OPS ||
+            (items.length > 0 && size + cost > CATCHUP_BATCH_BYTES)
+          ) {
+            flush();
+          }
+          items.push({ seq: String(row.seq), env });
+          size += cost;
+        }
+      } finally {
+        this.rowsRead += cursor.rowsRead;
+        this.rowsWritten += cursor.rowsWritten;
+      }
+      flush();
+    }
+    ws.send(JSON.stringify({ t: 'caught_up', head_seq: String(head) }));
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // The operation log (spec 3.3, 3.4, 5.1). `put` is the only way an op enters it.
+  // ---------------------------------------------------------------------------------------
+
+  private nack(
+    ws: WebSocket,
+    id: string | number | undefined,
+    code: ErrorCode,
+    extra: ErrorExtra = {},
+  ): void {
+    ws.send(JSON.stringify({ t: 'nack', id, code, ...extra }));
+  }
+
+  /**
+   * Take one token from the socket's bucket (OPS_BURST tokens, OPS_REFILL a second). Returns null
+   * when a token was taken, else the ms until one is available. The bucket is written back to the
+   * attachment, which survives hibernation and costs no storage write.
+   */
+  private spend(ws: WebSocket, at: AuthedAttachment, t: number): number | null {
+    const elapsed = Math.max(0, t - at.bucket.at);
+    const tokens = Math.min(OPS_BURST, at.bucket.tokens + (elapsed * OPS_REFILL) / 1000);
+    if (tokens < 1) {
+      ws.serializeAttachment({ ...at, bucket: { tokens, at: t } } satisfies Attachment);
+      return Math.ceil(((1 - tokens) * 1000) / OPS_REFILL);
+    }
+    ws.serializeAttachment({ ...at, bucket: { tokens: tokens - 1, at: t } } satisfies Attachment);
+    return null;
+  }
+
+  /** A frame from an authenticated phone. Only `put` is handled here. */
+  private authedFrame(ws: WebSocket, at: AuthedAttachment, message: string): void {
+    const t = now();
+    // Junk costs a token like any put, so a phone cannot make the relay parse it for free.
+    const refuse = (id: string | number | undefined, code: ErrorCode): void => {
+      const wait = this.spend(ws, at, t);
+      if (wait !== null) this.nack(ws, id, 'rate_limited', { retry_after_ms: wait });
+      else this.nack(ws, id, code);
+    };
+    if (message.length > PUT_FRAME_MAX) {
+      // Too long to be a put and not worth parsing. The id, if the frame starts like a put, is
+      // within its first bytes.
+      const head = /"id"\s*:\s*("[^"\\]{1,64}"|[0-9]{1,15})/.exec(message.slice(0, 256));
+      let id: string | number | undefined;
+      try {
+        id = head ? putIdOf(JSON.parse(head[1]!)) : undefined;
+      } catch {
+        id = undefined;
+      }
+      return refuse(id, 'too_large');
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(message);
+    } catch {
+      return refuse(undefined, 'bad_request');
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return refuse(undefined, 'bad_request');
+    }
+    const frame = parsed as Record<string, unknown>;
+    if (frame.t !== 'put') return;
+
+    const id = putIdOf(frame.id);
+    const wait = this.spend(ws, at, t);
+    if (wait !== null) return this.nack(ws, id, 'rate_limited', { retry_after_ms: wait });
+    if (id === undefined || typeof frame.env !== 'string') {
+      return this.nack(ws, id, 'bad_request');
+    }
+    const result = this.put(frame.env, t);
+    if (!result.ok) return this.nack(ws, id, result.code, result.extra);
+    ws.send(JSON.stringify({ t: 'ack', id, seq: String(result.seq) }));
+    if (result.stored) {
+      this.broadcast(
+        JSON.stringify({ t: 'ops', items: [{ seq: String(result.seq), env: frame.env }] }),
+      );
+    }
+  }
+
+  /**
+   * Check and store one op. The checks run in this order, cheapest first, and the counter is
+   * read only after the signature has verified, so an unsigned frame learns nothing about it:
+   * size, header, couple, signer registered, strict SIG_OP, counter, quotas. No await from the
+   * first read to the last write, so two phones cannot interleave.
+   */
+  private put(
+    envText: string,
+    t: number,
+  ):
+    | { ok: true; seq: number; stored: boolean }
+    | { ok: false; code: ErrorCode; extra?: ErrorExtra } {
+    const fail = (code: ErrorCode, extra?: ErrorExtra) =>
+      extra ? ({ ok: false, code, extra } as const) : ({ ok: false, code } as const);
+    if (envText.length > ENV_B64_MAX) return fail('too_large');
+    const bytes = fromB64u(envText);
+    if (!bytes) return fail('bad_request');
+    if (bytes.length > ENV_MAX) return fail('too_large');
+    const envelope = parseEnvelope(bytes);
+    if (!envelope) return fail('bad_request');
+    const { hdr } = envelope;
+    // The relay checks the suite and kind it speaks, the reserved 1b fields and counter 0.
+    if (
+      hdr.v !== 1 ||
+      hdr.kind !== 1 ||
+      hdr.keyClass !== 0 ||
+      hdr.epoch !== 1 ||
+      hdr.counter === 0n
+    ) {
+      return fail('bad_request');
+    }
+
+    const space = this.sql('SELECT couple_id, paired_at, last_activity FROM space WHERE id = 1')[0];
+    if (!space) return fail('not_found');
+    if (!sameBytes(hdr.coupleId, bytesOf(space.couple_id))) return fail('bad_request');
+    // The signer is any registered device, not only the one on this socket: a phone may upload
+    // an op it holds that the relay lacks (a rolled back relay), whoever wrote it.
+    const device = this.sql(
+      'SELECT slot, sign_pk, last_counter, last_seq FROM devices WHERE device_id = ?',
+      ab(hdr.deviceId),
+    )[0];
+    if (!device) return fail('forbidden');
+    const input = sigOpInput(envelope.hdrBytes, envelope.nonce, envelope.ct);
+    if (!verifyStrict(envelope.sig, input, bytesOf(device.sign_pk))) return fail('unauthenticated');
+
+    const last = BigInt(Number(device.last_counter));
+    if (hdr.counter !== last + 1n) {
+      // The newest accepted op, sent again byte for byte, is acked with its original seq. Any
+      // other counter is a gap or an older duplicate; `expected > counter` tells a phone that
+      // it was already accepted.
+      if (hdr.counter === last) {
+        const seq = Number(device.last_seq);
+        const stored = this.sql('SELECT env FROM ops WHERE seq = ?', seq)[0];
+        if (stored && sameBytes(bytesOf(stored.env), bytes))
+          return { ok: true, seq, stored: false };
+      }
+      return fail('counter_gap', { expected: String(last + 1n) });
+    }
+
+    const today = Math.floor(t / DAY_MS);
+    const counters = new Map<string, number>();
+    for (const row of this.sql(
+      "SELECT name, value FROM counters WHERE name IN ('ops_day', 'ops_today', 'stored_bytes')",
+    )) {
+      counters.set(String(row.name), Number(row.value));
+    }
+    const sameDay = counters.get('ops_day') === today;
+    const opsToday = sameDay ? (counters.get('ops_today') ?? 0) : 0;
+    const storedBytes = counters.get('stored_bytes') ?? 0;
+    const head = this.headSeq();
+    const size = bytes.length;
+    if (opsToday >= OPS_PER_DAY) return fail('quota_full');
+    if (space.paired_at === null) {
+      // Before pairing is final nothing is uploaded, so the space is tiny. The log is never
+      // compacted in 1a, so its head seq is its op count.
+      if (head >= UNPAIRED_QUOTA_OPS || storedBytes + size > UNPAIRED_QUOTA_BYTES) {
+        return fail('quota_full');
+      }
+    } else if (storedBytes + size > SPACE_QUOTA) {
+      return fail('quota_full');
+    }
+
+    const seq = head + 1;
+    this.ctx.storage.transactionSync(() => {
+      this.sql(
+        'INSERT INTO ops (seq, device_id, counter, env, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        seq,
+        ab(hdr.deviceId),
+        Number(hdr.counter),
+        ab(bytes),
+        size,
+        t,
+      );
+      this.addToCounter('stored_bytes', size);
+      if (sameDay) {
+        this.addToCounter('ops_today', 1);
+      } else {
+        this.setCounter('ops_day', today);
+        this.setCounter('ops_today', 1);
+      }
+      this.sql(
+        'UPDATE devices SET last_counter = ?, last_seq = ? WHERE slot = ?',
+        Number(hdr.counter),
+        seq,
+        Number(device.slot),
+      );
+      // Activity is only ever compared with a day, so it is written at most once a day.
+      if (Math.floor(Number(space.last_activity) / DAY_MS) < today) {
+        this.sql('UPDATE space SET last_activity = ? WHERE id = 1', t);
+      }
+    });
+    return { ok: true, seq, stored: true };
+  }
+
+  /** Set a named counter. One row written. */
+  private setCounter(name: string, value: number): void {
+    this.sql(
+      'INSERT INTO counters (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value',
+      name,
+      value,
+    );
+  }
+
+  /** Add to a named counter, creating it at `by`. One row written. */
+  private addToCounter(name: string, by: number): void {
+    this.sql(
+      'INSERT INTO counters (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = value + excluded.value',
+      name,
+      by,
     );
   }
 
@@ -364,7 +670,7 @@ export class Space extends DurableObject {
 
   /**
    * Send a text frame to every authenticated socket, the sender's included. A socket that has
-   * not completed hello is skipped. `put` (task 3) and the other fan-outs go through here.
+   * not completed hello is skipped. `put` and the other fan-outs go through here.
    */
   broadcast(frame: string): void {
     for (const ws of this.ctx.getWebSockets()) {

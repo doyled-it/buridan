@@ -31,16 +31,20 @@ const STATEMENTS = [
     last_activity INTEGER NOT NULL
   )`,
   // One device per slot. last_counter makes the counter check O(1); no MAX() over the log.
+  // last_seq is the seq of that last accepted op, so an identical resend is answered without a
+  // second index on the log. Both change in the one UPDATE of a put.
   `CREATE TABLE devices (
     slot INTEGER PRIMARY KEY CHECK (slot IN (0, 1)),
     device_id BLOB NOT NULL UNIQUE,
     sign_pk BLOB NOT NULL,
     dr BLOB NOT NULL,
     last_counter INTEGER NOT NULL DEFAULT 0,
+    last_seq INTEGER NOT NULL DEFAULT 0,
     registered_at INTEGER NOT NULL
   )`,
   // The operation log. seq is the rowid (no AUTOINCREMENT, which would write a second row) and
-  // there is no secondary index, so one put writes one ops row plus its counter updates.
+  // there is no secondary index, so one put writes one ops row plus three counter updates: the
+  // stored bytes, the day's op count and the device's last counter. Four rows in all.
   `CREATE TABLE ops (
     seq INTEGER PRIMARY KEY,
     device_id BLOB NOT NULL,
@@ -81,7 +85,8 @@ const STATEMENTS = [
     last_hint_at INTEGER NOT NULL DEFAULT 0,
     pending INTEGER NOT NULL DEFAULT 0
   )`,
-  // Named counters: ops_day, ops_today, stored_bytes, push_window, push_count, last_catchup:<id>.
+  // Named counters: ops_day (UTC day number), ops_today, stored_bytes, push_window, push_count,
+  // last_catchup:<device id, base64url> (ms of that device's last full catch-up).
   `CREATE TABLE counters (
     name TEXT PRIMARY KEY,
     value INTEGER NOT NULL
