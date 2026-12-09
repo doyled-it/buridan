@@ -107,7 +107,7 @@
     {
       "id": "smoke-build",
       "title": "Prove push, sharing and keychain on both phones",
-      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Local simulator and emulator proof passed; the real phones and the first signed device build remain. APK installs by USB, a home-network link, or a hand-run workflow that attaches it to a draft release",
+      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Local simulator and emulator proof passed; the real phones and the first signed device build remain. APK installs by USB or a one-time home-network link; a hand-run workflow that attaches it to a draft release is approved and being built",
       "epic": "foundations",
       "status": "in_progress",
       "depends_on": [],
@@ -848,7 +848,7 @@
       "date": "Dec 9",
       "title": "Pairing designs approved",
       "author": "claude",
-      "text": "The owner approved the qr-pairing design and its sync-client addendum, both stress-tested. The sync client joins the qr-pairing issue and lands as a second pull request after the pairing code; the pairing screens become their own app issue, before decide-screens. A phone that joins with ideas of its own keeps them as a read-only copy. The owner also approved a hand-run workflow that puts the test APK on a draft release, and added Google Play's February 2027 memory and code-size requirements to the store launch."
+      "text": "The owner approved the qr-pairing design and its sync-client addendum, both stress-tested. The sync client joins the qr-pairing issue and lands as a second pull request after the pairing code; the pairing screens become their own app issue, before decide-screens. A phone that joins with ideas of its own keeps them as a read-only copy. The owner also approved a hand-run workflow (being built) that puts the test APK on a draft release, and Google Play's February 2027 memory and code-size requirements, from an email to the owner, are now part of the store launch."
     }
   ],
   "agreed_by": "the owner",
