@@ -6,6 +6,14 @@ const { PROBE_FILE_NAME } = require('../src/identity');
 
 const INFO_PLIST_KEY = 'BuridanKeychainGroup';
 
+/**
+ * expo-secure-store appends ":no-auth" (or ":auth") to kSecAttrService, depending on the
+ * requireAuthentication option (ios/SecureStoreModule.swift, query(with:)). The app writes with
+ * requireAuthentication unset (false), so the stored service is "<keychainService>:no-auth".
+ * plugins/patches.test.ts asserts this against the installed library source.
+ */
+const SECURE_STORE_NO_AUTH_SUFFIX = ':no-auth';
+
 /** @typedef {{ keychainService: string, secretKey: string }} ProbeConstants */
 
 const CALL_ANCHOR = '        saveToUserDefaults(payload)\n';
@@ -24,18 +32,17 @@ function patchExtensionSwift(source, constants) {
     CALL_ANCHOR,
     `${CALL_ANCHOR}        BuridanProbe.run(appGroupId: appGroupId, sharedCount: payload.count)\n`
   );
-  return `${withCall}\n${probeSwift(constants)}`;
+  // Imports belong at the top of the file.
+  return `import Security\n${withCall}\n${probeSwift(constants)}`;
 }
 
 /** @param {ProbeConstants} constants */
 function probeSwift({ keychainService, secretKey }) {
-  return `// Added by plugins/withShareExtensionExtras.ts (smoke build only).
+  return `// Added by plugins/withShareExtensionExtras.js (smoke build only).
 // Reads the shared keychain item the main app wrote with expo-secure-store and records the result
 // as a JSON file in the app group container, where the main app reads it with expo-file-system.
-import Security
-
 enum BuridanProbe {
-  static let service = "${keychainService}"
+  static let service = "${keychainService}${SECURE_STORE_NO_AUTH_SUFFIX}"
   static let account = "${secretKey}"
   static let fileName = "${PROBE_FILE_NAME}"
 
@@ -58,7 +65,8 @@ enum BuridanProbe {
     try? data.write(to: container.appendingPathComponent(fileName), options: .atomic)
   }
 
-  // Mirrors the query that expo-secure-store builds (service, generic and account as UTF-8 Data).
+  // Same query as expo-secure-store builds for a no-auth item: service with the ":no-auth" suffix,
+  // generic and account as UTF-8 Data, generic password class.
   private static func read(group: String?) -> [String: Any] {
     let key = Data(account.utf8)
     var query: [String: Any] = [
@@ -67,7 +75,7 @@ enum BuridanProbe {
       kSecAttrGeneric as String: key,
       kSecAttrAccount as String: key,
       kSecMatchLimit as String: kSecMatchLimitOne,
-      kSecReturnData as String: kCFBooleanTrue as Any,
+      kSecReturnData as String: true,
     ]
     if let group = group {
       query[kSecAttrAccessGroup as String] = group
@@ -100,6 +108,19 @@ function patchExtensionDeploymentTarget(pbxproj, from, to) {
 }
 
 /**
+ * The extension target is iPhone only, like the app (expo-sharing hardcodes "1,2").
+ * @param {string} pbxproj
+ * @returns {string}
+ */
+function patchExtensionDeviceFamily(pbxproj) {
+  const needle = 'TARGETED_DEVICE_FAMILY = "1,2";';
+  if (!pbxproj.includes(needle)) {
+    throw new Error(`withShareExtensionExtras: ${needle} not found in project.pbxproj`);
+  }
+  return pbxproj.split(needle).join('TARGETED_DEVICE_FAMILY = "1";');
+}
+
+/**
  * @param {unknown} list
  * @param {string} value
  * @returns {string[]}
@@ -109,4 +130,11 @@ function addUnique(list, value) {
   return arr.includes(value) ? arr : [...arr, value];
 }
 
-module.exports = { INFO_PLIST_KEY, patchExtensionSwift, patchExtensionDeploymentTarget, addUnique };
+module.exports = {
+  INFO_PLIST_KEY,
+  SECURE_STORE_NO_AUTH_SUFFIX,
+  patchExtensionSwift,
+  patchExtensionDeploymentTarget,
+  patchExtensionDeviceFamily,
+  addUnique,
+};

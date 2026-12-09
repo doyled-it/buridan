@@ -12,6 +12,7 @@ const {
   INFO_PLIST_KEY,
   addUnique,
   patchExtensionDeploymentTarget,
+  patchExtensionDeviceFamily,
   patchExtensionSwift,
 } = require('./patches');
 
@@ -25,6 +26,7 @@ const EXPO_SHARING_DEPLOYMENT_TARGET = '16.4'; // hardcoded by expo-sharing
  * @property {string} keychainService
  * @property {string} secretKey
  * @property {string} extensionDeploymentTarget
+ * @property {string} extensionDisplayName Name shown in the iOS share sheet.
  */
 
 /** @type {(config: import('expo/config').ExpoConfig, props: Props) => import('expo/config').ExpoConfig} */
@@ -55,6 +57,8 @@ function withShareExtensionExtras(config, props) {
       const infoPath = path.join(dir, 'Info.plist');
       const info = plist.parse(fs.readFileSync(infoPath, 'utf8'));
       info[INFO_PLIST_KEY] = props.keychainEntitlement;
+      // expo-sharing leaves this as $(PRODUCT_NAME), which is "expo-sharing-extension" in the share sheet.
+      info.CFBundleDisplayName = props.extensionDisplayName;
       fs.writeFileSync(infoPath, plist.build(info));
 
       const swiftPath = path.join(dir, 'ShareIntoViewController.swift');
@@ -71,10 +75,12 @@ function withShareExtensionExtras(config, props) {
       const pbxPath = path.join(root, xcodeproj, 'project.pbxproj');
       fs.writeFileSync(
         pbxPath,
-        patchExtensionDeploymentTarget(
-          fs.readFileSync(pbxPath, 'utf8'),
-          EXPO_SHARING_DEPLOYMENT_TARGET,
-          props.extensionDeploymentTarget
+        patchExtensionDeviceFamily(
+          patchExtensionDeploymentTarget(
+            fs.readFileSync(pbxPath, 'utf8'),
+            EXPO_SHARING_DEPLOYMENT_TARGET,
+            props.extensionDeploymentTarget
+          )
         )
       );
       return cfg;
