@@ -199,7 +199,10 @@ ciphertext stop a member re-signing another device's ciphertext.
 6. AEAD-open with AAD_OP. Failure with a valid signature: consume the counter,
    apply nothing, raise a local notice.
 7. Inner fields equal the header; padding zero; `hlc` at most `HLC_MAX_FUTURE`
-   24 h ahead of local time (else clamp and flag).
+   24 h ahead of local time (else clamp and flag). The clamp applies only to
+   the phone's own hybrid clock; the `hlc` kept with the op and used for
+   merging is always the author's value, so both phones order every op the
+   same way.
 8. Counter. `applied[d]` = highest counter applied or consumed for `d`.
    `<= applied[d]`: duplicate; identical ciphertext hash is ignored, different
    content is an **equivocation alarm** (stop that device, show a notice).
