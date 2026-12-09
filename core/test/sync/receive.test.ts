@@ -53,10 +53,15 @@ function fresh(roster: RosterEntry[] = [entry(A, 0), entry(B, 1)]): ReceiverStat
   return createReceiverState({ coupleId, selfDeviceId: B.id, roster });
 }
 
+// The filler op type is a data type: 0x0001 is device_add, which the reducer
+// now validates and applies to the roster.
+const FILLER = 0x0100;
+
 const ctx = (over: Partial<ReceiveContext> = {}): ReceiveContext => ({
   coupleKey,
   nowMs: NOW,
   highestSentCounter: 10n,
+  knownOpTypes: new Set([FILLER]),
   ...over,
 });
 
@@ -69,7 +74,7 @@ function op(w: Who, counter: bigint, over: OpOver = {}): Uint8Array {
     deviceId: w.id,
     counter,
     hlc: hlcAt(NOW),
-    opType: 0x0001,
+    opType: FILLER,
     flags: 0,
     vv: [],
     payload: Uint8Array.of(Number(counter & 255n)),
@@ -101,7 +106,7 @@ function custom(
     u64(counter),
     u32(hdr.epoch),
     u64(hlcAt(NOW)),
-    u16(0x0001),
+    u16(FILLER),
     u8(0),
     u8(0),
     u32(1),
@@ -237,7 +242,7 @@ describe('outcome table: counter position', () => {
       device: A.hex,
       counter: 1n,
       hlc: hlcAt(NOW),
-      opType: 1,
+      opType: FILLER,
       flags: 0,
       payload: Uint8Array.of(9, 9),
     });

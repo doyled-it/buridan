@@ -7,6 +7,7 @@ import type { Hdr, RosterEntry } from './layouts';
 import { ENV_MAX, MAX_PENDING } from './limits';
 import { OpenError, openInner, parseWire, verifyWireSig } from './seal';
 import type { ParsedWire, VvEntry } from './seal';
+import { addDevice, hasFreeSlot } from './roster';
 
 // The receiver reducer for rules 1 to 9 of section 3.3 of the sync protocol,
 // as the envelope design's "Outcome table" clarifies rules 6 to 8:
@@ -27,14 +28,18 @@ import type { ParsedWire, VvEntry } from './seal';
 // last position; bigint arithmetic cannot overflow, and after it every counter
 // is a duplicate.
 //
-// Pending policy: the buffer holds at most MAX_PENDING items in total. When it
-// is full the NEWEST arrival is dropped (`rejected pending_full`) and the older
-// buffered items stay. Dropped items are not lost: the relay still holds them
-// and the phone re-requests them once the hole is filled.
+// Pending policy: gap-buffered items and parked items share one bound,
+// MAX_PENDING in total. When it is full the NEWEST arrival is dropped
+// (`rejected pending_full`) and the older items stay. Dropped items are not
+// lost: the relay still holds them and the phone re-requests them once the
+// hole is filled or the roster has changed.
 //
-// Not here (task 6): deriving the roster from `device_add` ops and parking
-// items from unknown signers. Here an op from a signer outside the roster is
-// `rejected unknown_device`, and an applied `device_add` only reports `applied`.
+// The roster grows only from `device_add` ops (0x0001), validated in roster.ts
+// when the op is next in line. An invalid one is `rejected invalid_device_add`
+// and changes nothing. A signer outside the roster is `parked` (raw bytes kept,
+// signature unchecked, nothing applied) while a slot is still free, and is
+// retried after every roster change. With both slots held no unknown device
+// can ever become valid, so such an item is `rejected unknown_device`.
 
 const WIRE_V = 1;
 const KIND_OP = 1;
@@ -55,6 +60,7 @@ export type RejectReason =
   | 'malformed'
   | 'wrong_couple'
   | 'unknown_device'
+  | 'invalid_device_add'
   | 'counter_zero'
   | 'stream_stopped'
   | 'pending_full';
@@ -65,6 +71,13 @@ export type PendingItem = {
   readonly counter: bigint;
   /** Hex SHA-256 over nonce || ct. */
   readonly hash: string;
+  readonly wire: Uint8Array;
+};
+
+/** An item from a signer not on the roster yet. Unverified; applied nothing. */
+export type ParkedItem = {
+  readonly device: string;
+  readonly counter: bigint;
   readonly wire: Uint8Array;
 };
 
@@ -90,6 +103,8 @@ export type ReceiverState = {
    */
   readonly hashes: Readonly<Record<string, HashBuckets>>;
   readonly pending: readonly PendingItem[];
+  /** Items from unknown signers, in arrival order, retried after a roster change. */
+  readonly parked: readonly ParkedItem[];
   /** Hex device id to the reason its stream is stopped. */
   readonly stopped: Readonly<Record<string, StoppedStream>>;
 };
@@ -146,7 +161,10 @@ export type ReceiveResult = {
   state: ReceiverState;
   /** What happened to the item passed in. */
   outcome: ReceiveOutcome;
-  /** Buffered items that became next as a result, in the order they ran. */
+  /**
+   * Buffered items that became next as a result, then parked items retried
+   * after a roster change, in the order they ran.
+   */
   followUps: ReceiveOutcome[];
 };
 
@@ -173,6 +191,7 @@ export function createReceiverState(p: {
     applied: {},
     hashes: {},
     pending: [],
+    parked: [],
     stopped: {},
   };
 }
@@ -181,6 +200,11 @@ export function createReceiverState(p: {
 
 function appliedOf(state: ReceiverState, dev: string): bigint {
   return state.applied[dev] ?? 0n;
+}
+
+/** Gap-buffered and parked items share the MAX_PENDING bound. */
+function heldCount(state: ReceiverState): number {
+  return state.pending.length + state.parked.length;
 }
 
 function getHash(state: ReceiverState, dev: string, counter: bigint): string | undefined {
@@ -232,6 +256,28 @@ function findActive(state: ReceiverState, deviceId: Uint8Array): RosterEntry | u
     return e;
   }
   return undefined;
+}
+
+function rosterHas(state: ReceiverState, deviceId: Uint8Array): boolean {
+  return state.roster.some((e) => equalBytes(e.dr.deviceId, deviceId));
+}
+
+/**
+ * Rule 3 for an id not on the roster: keep the raw bytes. The signature
+ * cannot be checked without the key, so nothing here is trusted or applied.
+ */
+function park(state: ReceiverState, wire: Uint8Array, hdr: Hdr): ReceiveResult {
+  const dev = bytesToHex(hdr.deviceId);
+  if (hdr.counter === 0n) return rejected(state, 'counter_zero');
+  const outcome: ReceiveOutcome = { type: 'parked', device: dev };
+  // Compare whole wires: the signature is unchecked, so a junk copy with the
+  // same ciphertext must not shadow the genuine item.
+  if (state.parked.some((x) => equalBytes(x.wire, wire))) {
+    return { state, outcome, followUps: [] };
+  }
+  if (heldCount(state) >= MAX_PENDING) return rejected(state, 'pending_full');
+  const item: ParkedItem = { device: dev, counter: hdr.counter, wire: wire.slice() };
+  return { state: { ...state, parked: [...state.parked, item] }, outcome, followUps: [] };
 }
 
 function ciphertextHash(p: ParsedWire): string {
@@ -309,6 +355,17 @@ function processNext(
     };
   }
 
+  // A device_add must be valid against the roster now. Otherwise it is
+  // rejected and nothing changes (the counter does not move either).
+  let roster = state.roster;
+  if (inner.opType === OP_DEVICE_ADD) {
+    const added = addDevice(state.roster, hdr.deviceId, inner.payload);
+    if (!added.ok) {
+      return { state, outcome: { type: 'rejected', reason: 'invalid_device_add' } };
+    }
+    roster = added.roster;
+  }
+
   const fields: OpFields = {
     device: dev,
     counter,
@@ -321,7 +378,7 @@ function processNext(
   // Rule 7: too far ahead of local time is flagged; the stored hlc stays the author's.
   const flagged = hlcTooFarAhead(inner.hlc, ctx.nowMs);
   return {
-    state: advance(state, dev, counter, hash),
+    state: advance({ ...state, roster }, dev, counter, hash),
     outcome: flagged
       ? { type: 'hlc_flagged', flagged: true, ...fields }
       : { type: 'applied', ...fields },
@@ -355,18 +412,8 @@ function rejected(state: ReceiverState, reason: RejectReason): ReceiveResult {
   return { state, outcome: { type: 'rejected', reason }, followUps: [] };
 }
 
-/** Receives one wire envelope. Never mutates `state`. */
-export function receiveOp(
-  state: ReceiverState,
-  wire: Uint8Array,
-  ctx: ReceiveContext,
-): ReceiveResult {
-  if (!(ctx.coupleKey instanceof Uint8Array) || ctx.coupleKey.length !== KEY_LEN) {
-    throw new Error('coupleKey must be 32 bytes');
-  }
-  if (typeof ctx.nowMs !== 'bigint' || typeof ctx.highestSentCounter !== 'bigint') {
-    throw new Error('nowMs and highestSentCounter must be bigint');
-  }
+/** One wire envelope through rules 1 to 9, without the parked retry. */
+function receiveOne(state: ReceiverState, wire: Uint8Array, ctx: ReceiveContext): ReceiveResult {
   if (!(wire instanceof Uint8Array) || wire.length < HDR_LEN || wire.length > ENV_MAX) {
     return rejected(state, 'malformed');
   }
@@ -408,7 +455,13 @@ export function receiveOp(
 
   // Rule 3.
   const entry = findActive(state, hdr.deviceId);
-  if (entry === undefined) return rejected(state, 'unknown_device');
+  if (entry === undefined) {
+    // Revoked, or unknown with no free slot: it can never become valid.
+    if (rosterHas(state, hdr.deviceId) || !hasFreeSlot(state.roster)) {
+      return rejected(state, 'unknown_device');
+    }
+    return park(state, wire, hdr);
+  }
 
   // Rule 4: drop relay junk; the counter does not move.
   if (!verifyWireSig(parsed, entry.dr.signPk)) {
@@ -444,7 +497,7 @@ export function receiveOp(
 
   if (counter > applied + 1n) {
     if (buffered !== undefined) return duplicate();
-    if (state.pending.length >= MAX_PENDING) return rejected(state, 'pending_full');
+    if (heldCount(state) >= MAX_PENDING) return rejected(state, 'pending_full');
     const item: PendingItem = { device: dev, counter, hash, wire: wire.slice() };
     return {
       state: { ...state, pending: [...state.pending, item] },
@@ -461,4 +514,53 @@ export function receiveOp(
   const step = processNext(base, parsed, wire, hash, ctx);
   const rest = drain(step.state, dev, ctx);
   return { state: rest.state, outcome: step.outcome, followUps: rest.outcomes };
+}
+
+/**
+ * Retries every parked item after the roster changed, in arrival order. An
+ * item that is still unknown parks again. A device_add applied during the
+ * retry changes the roster once more, so the loop runs again; the roster has
+ * two slots, so it ends.
+ */
+function retryParked(
+  start: ReceiverState,
+  since: ReceiverState['roster'],
+  ctx: ReceiveContext,
+): { state: ReceiverState; outcomes: ReceiveOutcome[] } {
+  let state = start;
+  let seen = since;
+  const outcomes: ReceiveOutcome[] = [];
+  while (state.roster !== seen && state.parked.length > 0) {
+    seen = state.roster;
+    const items = state.parked;
+    state = { ...state, parked: [] };
+    for (const item of items) {
+      const r = receiveOne(state, item.wire, ctx);
+      state = r.state;
+      outcomes.push(r.outcome, ...r.followUps);
+    }
+  }
+  return { state, outcomes };
+}
+
+/** Receives one wire envelope. Never mutates `state`. */
+export function receiveOp(
+  state: ReceiverState,
+  wire: Uint8Array,
+  ctx: ReceiveContext,
+): ReceiveResult {
+  if (!(ctx.coupleKey instanceof Uint8Array) || ctx.coupleKey.length !== KEY_LEN) {
+    throw new Error('coupleKey must be 32 bytes');
+  }
+  if (typeof ctx.nowMs !== 'bigint' || typeof ctx.highestSentCounter !== 'bigint') {
+    throw new Error('nowMs and highestSentCounter must be bigint');
+  }
+  const first = receiveOne(state, wire, ctx);
+  if (first.state.roster === state.roster) return first;
+  const retry = retryParked(first.state, state.roster, ctx);
+  return {
+    state: retry.state,
+    outcome: first.outcome,
+    followUps: [...first.followUps, ...retry.outcomes],
+  };
 }
