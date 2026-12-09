@@ -1,8 +1,7 @@
 {
   "schema": "buridan-sync-1a-inputs/1",
   "note": "Fixed test-only inputs, never used for real keys. Bytes are lowercase hex and u64 values are decimal strings. Seeds, nonces and keys not taken from xwing-draft.json are the leading bytes of SHA-256 of 'buridan envelope test input: <label>' and carry no secrecy. See core/vectors-check/README.md for every field.",
-  "relay_host": "relay.buridan.test",
-  "relay_host_port": "relay.buridan.test:8443",
+  "relay_host": "Relay.Buridan.Test:8443",
   "creator": {
     "slot": 0,
     "display_name": "Alex",
@@ -70,7 +69,8 @@
   ],
   "ed25519": {
     "message": "4275726964616e2065643235353139206361736573",
-    "note": "message signed in every Ed25519 case"
+    "note": "message signed or checked in every Ed25519 case; r_scalar (big-endian, reduced mod L by the reader) is the nonce scalar of the non-canonical A case",
+    "r_scalar": "f51bf1938fdc32b18a3cd8886ca0d17ff6920c8ae90a39c4065635d246c5e0df"
   },
   "ops": [
     {

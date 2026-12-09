@@ -60,7 +60,7 @@ are the leading bytes of SHA-256 of `buridan envelope test input: <label>`.
 | Field                                                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `schema`                                                | `buridan-sync-1a-inputs/1`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `relay_host`, `relay_host_port`                         | lowercase `Host` for `origin` (`LEN16(host bytes)`); the port form is used by SIG_HTTP only                                                                                                                                                                                                                                                                                                                                                                                    |
+| `relay_host`                                            | the Host value as the relay sees it, mixed case on purpose and with a non-default port. `origin` is `LEN16` of its lowercase bytes, one rule for SIG_CREATE, SIG_HTTP and SIG_WS                                                                                                                                                                                                                                                                                               |
 | `creator`, `joiner`, `third`                            | a device each: `slot`, `display_name` (and `device_model` for joiner and third), `sign_seed` (Ed25519 seed, 32 bytes), `xwing_draft_index` and `xwing_seed` (a draft vector, whose `pk` is the device's `kem_pk`). Creator is the inviter (slot 0, draft vector 1), joiner is slot 1 (draft vector 0), third is a second slot 1 device (draft vector 2) for negatives                                                                                                          |
 | `couple_nonce`, `couple_nonce_other`                    | 32 bytes; the second is for the cross-couple negative                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ck_1`, `ck_1_other`                                    | the couple key and a wrong key for the wrong-key negative                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -75,6 +75,7 @@ are the leading bytes of SHA-256 of `buridan envelope test input: <label>`.
 | `leave.deleted_at`                                      | ms timestamp for SIG_LEAVE                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `h_list_items`                                          | two items for `H_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `ed25519.message`                                       | the message signed or checked in every Ed25519 case                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `ed25519.r_scalar`                                      | 32 bytes, big-endian, reduced mod L by the reader: the nonce scalar of the non-canonical A case (the cases are fixed bytes in the vector file, so the TypeScript side never uses it)                                                                                                                                                                                                                                                                                           |
 | `ops[]`                                                 | the sealed ops, in order. `id`, `author` (`creator`, `joiner`), `counter`, `hlc` (decimal, `unix_ms << 16 \| logical`), `op_type`, `flags`, `vv` (list of `{device, counter}` in the order written to the wire), `nonce` (24 bytes) and `payload`, one of `{hex}`, `{utf8}`, `{utf8_repeat: {unit, bytes}}` (the unit repeated and cut to `bytes` bytes) or `{device_add_for: "joiner"}` (the 0x0001 payload `DR \|\| authority 1 \|\| req_id zero b16 \|\| rec_sig zero b64`) |
 
 The ops are chosen to hit the padding edges: `empty` (inner 61 bytes, padded
@@ -118,6 +119,7 @@ the joiner. Field names below are the exact keys.
 
 | id                                                                                              | fields (all hex unless noted)                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `origin`                                                                                        | `host_text` (`relay_host` as given, a `_text` field), `origin` = `LEN16(lowercase host bytes)`, which includes the port                                                                                                                                                                                                                                                                                                                                                                                 |
 | `id.couple`                                                                                     | `couple_nonce`, `couple_id` = SHA-256(`Z("couple-id") \|\| couple_nonce`)[0..16]                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `id.couple_other`                                                                               | same, for `couple_nonce_other`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `id.device.creator`, `.joiner`, `.third`                                                        | `sign_seed`, `sign_pk`, `device_id` = SHA-256(`Z("device-id") \|\| sign_pk`)[0..16]                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -130,7 +132,7 @@ the joiner. Field names below are the exact keys.
 | `op.<id>` for `device-add`, `idea-add`, `empty`, `exact-block`, `block-plus-one`                | `key` (`ck_1`), `author_device_id`, `counter` (u64), `hlc` (u64), `op_type` (u16), `flags` (u8), `vv` (entries concatenated), `payload`, `hdr` (47), `aad_op` = `Z("op-aad") \|\| hdr`, `inner` (3.2 layout before padding), `padded_plaintext` (zero padded to a multiple of 256), `nonce`, `ct` (AEAD output with the 16 byte tag), `ct_sha256`, `sig_op_input` = `Z("sig/op") \|\| hdr \|\| nonce \|\| LEN32(ct)`, `sig` (64), `wire` = `hdr \|\| nonce \|\| LEN32(ct) \|\| sig`, `wire_b64url_text` |
 | `hybrid.standalone`                                                                             | `kem_pk`, `msg_rand` (draft `eseed`), `kct` (draft `ct`, 1120), `ss` (draft `ss`), `extra`, `aad`, `aad_sha256`, `key` = `KDF(ss \|\| extra, "", "hseal", SHA-256(aad), 32)`, `nonce`, `pt`, `aead` (ciphertext and tag), `sealed` = `kct \|\| nonce \|\| aead`                                                                                                                                                                                                                                         |
 | `sig.create`                                                                                    | `couple_id`, `couple_nonce`, `dr` (creator), `ts`, `origin`, `input`, `sig` (creator key)                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `sig.http`                                                                                      | `origin` (from `relay_host_port`), `method`, `path` (ASCII bytes), `ts`, `body`, `body_sha256`, `input`, `sig` (creator key)                                                                                                                                                                                                                                                                                                                                                                            |
+| `sig.http`                                                                                      | `origin`, `method`, `path` (ASCII bytes), `ts`, `body`, `body_sha256`, `input`, `sig` (creator key)                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `sig.ws`                                                                                        | `couple_id`, `origin`, `nonce`, `device_id` (creator), `proto` (u8), `epoch` (u32), `since` (u64), `input`, `sig` (creator key)                                                                                                                                                                                                                                                                                                                                                                         |
 | `sig.leave`                                                                                     | `couple_id`, `deleted_at`, `input`, `sig` (creator key)                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `pair.derive`                                                                                   | `s`, `couple_id`, `jt`, `sk`, `kn`, `mk` (32 each), `pair_id` (16)                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -144,52 +146,62 @@ the joiner. Field names below are the exact keys.
 
 ### `ed25519`
 
-Every id has the same fields: `pk`, `msg` (`inputs.ed25519.message`), `sig`
-(64) and `accept` (`01` or `00`), where `accept` is the **Buridan policy**
-result: strict RFC 8032 verification (canonical A and R, S < L, cofactorless
-equation) plus rejection of a small-order public key. The TypeScript side
-reports what noble `ed25519.verify(..., {zip215: false})` returns for the same
-bytes (a thrown decode error counts as `00`).
+Every id has the fields `pk`, `msg` (`inputs.ed25519.message`), `sig` (64) and
+`accept` (`01` or `00`). `accept` is the result of strict RFC 8032 verification:
+A and R must be canonical encodings of curve points, `S < L`, and the
+cofactorless equation must hold. The TypeScript side writes what noble
+`ed25519.verify(..., {zip215: false})` returns for the same bytes (a thrown
+decode error counts as `00`). Each negative breaks exactly one rule and has a
+twin that verifies (the unit tests build the twins):
 
-| id                             | construction                                                            | `accept` |
-| ------------------------------ | ----------------------------------------------------------------------- | -------- |
-| `ed25519.valid`                | an honest signature by the creator key                                  | `01`     |
-| `ed25519.s_ge_l`               | the honest signature with `S` replaced by `S + L` (same value mod L)    | `00`     |
-| `ed25519.a_noncanonical`       | `A` is the identity written with `y = p + 1`; `R` = base point, `S = 1` | `00`     |
-| `ed25519.r_noncanonical`       | `A` = identity, `R` is the identity written with `y = p + 1`, `S = 0`   | `00`     |
-| `ed25519.small_order_identity` | `A` = `R` = identity (canonical), `S = 0`                               | `00`     |
+| id                             | construction                                                                                                                                                                                                                               | `accept` |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `ed25519.valid`                | an honest signature by the creator key                                                                                                                                                                                                     | `01`     |
+| `ed25519.s_ge_l`               | honest key, canonical R, `S` replaced by `S + L` (same value mod L). Only the range check fails                                                                                                                                            | `00`     |
+| `ed25519.a_noncanonical`       | `A` is the identity written with `y = p + 1`; `R = [r]B` (full order, canonical) and `S = r`, with `r` from `inputs.ed25519.r_scalar`. The signature is valid for the equation; the same `R` and `S` under `A` written with `y = 1` verify | `00`     |
+| `ed25519.r_noncanonical`       | honest creator key; `R` is the identity written with `y = p + 1` and `S = k * a mod L`, where `k` hashes those bytes. The same construction with `R` written with `y = 1` verifies                                                         | `00`     |
+| `ed25519.small_order_identity` | `A` = `R` = identity (canonical), `S = 0`. **Informational** (`"informational": true`)                                                                                                                                                     | `01`     |
 
-A non-canonical `A` or `R` cannot be built with an honest key (the encoding
-needs `y < 19`, and the hash `k` depends on the bytes), so the two non-canonical
-cases use the identity point. They are therefore also small-order cases; the
-`accept` bit does not say which rule rejected them. `--emit` records the reason
-per case in `openssl_differences`.
+Why the identity: a non-canonical encoding needs `y < 19` (so that `y + p`
+fits in 255 bits). The curve points with `y` in 0 to 18 are `y = 0` (order 4),
+`y = 1` (the identity) and ten points that are not small-order and whose
+discrete logs are not known. A signature under a key needs that discrete log (the hash `k` depends on
+the encoding, so `[k]A` cannot be cancelled), so the only usable non-canonical
+`A` is the identity, where `[k]A` vanishes. For `R` the equation needs `[S]B = R + [k]A`, so `R` needs a known discrete log
+too, which again leaves only the identity. `R` is therefore the identity and
+`S = k * a` uses the honest secret scalar. The non-canonical points are therefore small-order points, but
+the strict verifier does not reject small-order points, so the rejection is
+caused by the encoding alone (the canonical twins verify).
+
+**Informational vectors.** A case with `"informational": true` records how a
+verifier behaves where the spec text does not decide. `--check` compares only
+its `pk`, `msg` and `sig` (the construction), requires the flag, and ignores
+`accept` and any extra field. The TypeScript side writes noble's answer in
+`accept`.
 
 ## Where OpenSSL (the `cryptography` library) disagrees
 
 Observed with `cryptography` 50.0.2, which bundles OpenSSL 4.0.3:
 
-| case                           | strict RFC 8032 | Buridan policy | OpenSSL                                                        |
-| ------------------------------ | --------------- | -------------- | -------------------------------------------------------------- |
-| `ed25519.valid`                | accept          | accept         | accept                                                         |
-| `ed25519.s_ge_l`               | reject          | reject         | reject                                                         |
-| `ed25519.a_noncanonical`       | reject          | reject         | **accept** (reduces `y` mod `p`, so a non-canonical A decodes) |
-| `ed25519.r_noncanonical`       | reject          | reject         | reject (it compares the re-encoded `R` bytes, which differ)    |
-| `ed25519.small_order_identity` | accept          | reject         | **accept** (no small-order key check)                          |
+| case                           | strict RFC 8032 | OpenSSL                                                           |
+| ------------------------------ | --------------- | ----------------------------------------------------------------- |
+| `ed25519.valid`                | accept          | accept                                                            |
+| `ed25519.s_ge_l`               | reject          | reject                                                            |
+| `ed25519.a_noncanonical`       | reject          | **accept** (it reduces `y` mod `p`, so a non-canonical A decodes) |
+| `ed25519.r_noncanonical`       | reject          | reject (it compares the re-encoded `R` bytes, which differ)       |
+| `ed25519.small_order_identity` | accept          | accept (informational)                                            |
 
-So a verifier that only calls OpenSSL would accept a non-canonical A and a
-small-order key. That is why the policy verifier is hand-written here, and why
-`zip215: false` matters on the TypeScript side. Signing through the library is
-unaffected (Ed25519 signatures are deterministic, so they match byte for byte).
+So a verifier that only calls OpenSSL would accept a non-canonical A. That is
+why the strict verifier is hand-written here, and why `zip215: false` matters on
+the TypeScript side. Signing through the library is unaffected (Ed25519
+signatures are deterministic, so they match byte for byte).
 
 ## Spec ambiguities and how they are read
 
 1. **Small-order public keys.** Section 1 says `zip215: false` rejects S >= L
-   and non-canonical A and R. It does not mention small-order keys, but the
-   task list names a small-order identity negative. Read: the policy rejects a
-   small-order A. If noble's `zip215: false` accepts it, the TypeScript worker
-   reports that against this reading; it is a spec decision, not a script
-   change.
+   and non-canonical A and R. It does not mention small-order keys, and bare
+   RFC 8032 accepts them. Read: not mandated, so the small-order identity is an
+   informational vector and no strict-policy rejection is built on it.
 2. **Padding at an exact multiple.** "Zero padding to a multiple of PAD_BLOCK":
    an inner plaintext that is already a multiple of 256 gets no padding
    (vector `op.exact-block`).
@@ -202,8 +214,10 @@ unaffected (Ed25519 signatures are deterministic, so they match byte for byte).
    (no `Z()` prefix). Likewise `H_list` has no domain prefix.
 6. **Empty KDF salt** is RFC 5869's default, a string of zero bytes.
 7. **Method and path in SIG_HTTP** are ASCII; the method is upper case. The
-   path excludes the query string (design file). `origin` is the lowercase host
-   with a non-default port.
+   path excludes the query string (design file). `origin` is one rule for
+   SIG_CREATE, SIG_HTTP and SIG_WS: `LEN16` of the lowercase Host value including
+   a non-default port (design, "Calls the spec leaves open"). The spec's "relay
+   host" in SIG_CREATE and SIG_WS is read as that same value.
 8. **`device_add` flags.** The spec does not set CRITICAL for 0x0001. The vector
    uses `flags = 01`; the choice is test input only.
 9. **Welcome roster slot of the inviter** is `authority 0`, `final_counter 0`,

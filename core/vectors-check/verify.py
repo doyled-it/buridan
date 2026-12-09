@@ -98,6 +98,12 @@ def KDF(ikm, salt, label, ctx, n):
     ).derive(ikm)
 
 
+def origin_of(host):
+    """`origin` is LEN16 of the lowercase Host value, including any non-default
+    port. One rule for SIG_CREATE, SIG_HTTP and SIG_WS."""
+    return LEN16(host.lower().encode("ascii"))
+
+
 def device_id(sign_pk):
     return sha256(Z("device-id"), sign_pk)[:16]
 
@@ -280,8 +286,8 @@ def strict_verify(pk, msg, sig):
 
     Rejects: wrong lengths, S >= L, A or R that is not a canonical encoding of a
     curve point (y >= p, off curve, or x = 0 with the sign bit set). Returns
-    (accepted, reason). It does NOT reject small-order keys; see
-    `policy_verify`."""
+    (accepted, reason). It does NOT reject small-order keys: the spec does not
+    ask for it, so those cases are informational vectors."""
     if len(pk) != 32 or len(sig) != 64:
         return False, "bad length"
     s = int.from_bytes(sig[32:], "little")
@@ -297,18 +303,6 @@ def strict_verify(pk, msg, sig):
     if _eq(_mul(s, BASE), _add(r_pt, _mul(k, a_pt))):
         return True, "ok"
     return False, "equation fails"
-
-
-def policy_verify(pk, msg, sig):
-    """The Buridan acceptance policy used for the vectors: strict RFC 8032 plus
-    rejection of a small-order public key. (Spec 1 lists S >= L and non-canonical
-    A and R; the small-order key is this worker's reading, see the README.)"""
-    ok, why = strict_verify(pk, msg, sig)
-    if not ok:
-        return False, why
-    if is_small_order(_decode_point(pk, True)):
-        return False, "small-order A"
-    return True, "ok"
 
 
 def ed_pub(seed):
@@ -352,7 +346,10 @@ class Out:
     def _fields(fields):
         out = {}
         for k, v in fields.items():
-            if k.endswith("_text"):
+            if k == "informational":
+                assert v is True
+                out[k] = True
+            elif k.endswith("_text"):
                 assert isinstance(v, str), k
                 out[k] = v
             else:
@@ -397,9 +394,7 @@ def resolve_payload(spec, parties):
 def compute(inputs, draft):
     out = Out()
     dv = draft["vectors"]
-    host = inputs["relay_host"].encode("utf-8")
-    host_port = inputs["relay_host_port"].encode("utf-8")
-    origin = LEN16(host)
+    origin = origin_of(inputs["relay_host"])
 
     # --- parties --------------------------------------------------------
     parties = {}
@@ -433,6 +428,7 @@ def compute(inputs, draft):
     ck = hx(inputs["ck_1"])
     s = hx(inputs["s"])
 
+    out.add("origin", host_text=inputs["relay_host"], origin=origin)
     out.add("id.couple", couple_nonce=couple_nonce, couple_id=cid)
     out.add(
         "id.couple_other",
@@ -620,15 +616,14 @@ def compute(inputs, draft):
     )
     http = inputs["http"]
     body = hx(http["body"])
-    http_origin = LEN16(host_port)
     sig_http_in = (
-        Z("sig/http") + http_origin
+        Z("sig/http") + origin
         + LEN16(http["method"].encode("ascii")) + LEN16(http["path"].encode("ascii"))
         + u64(int(http["ts"])) + sha256(body)
     )
     out.add(
         "sig.http",
-        origin=http_origin,
+        origin=origin,
         method=http["method"].encode("ascii"),
         path=http["path"].encode("ascii"),
         ts=u64(int(http["ts"])),
@@ -782,66 +777,107 @@ def compute(inputs, draft):
     return out
 
 
+def clamped_scalar(seed):
+    """The secret scalar a of an Ed25519 seed (RFC 8032 5.1.5)."""
+    a = bytearray(hashlib.sha512(seed).digest()[:32])
+    a[0] &= 248
+    a[31] &= 127
+    a[31] |= 64
+    return int.from_bytes(a, "little")
+
+
+def sign_with_identity_r(seed, msg, r_bytes):
+    """A valid signature (honest key) whose R is the identity point written as
+    `r_bytes` (canonical or not). With R = identity the equation reads
+    [S]B = [k]A, so S = k * a mod L, where k hashes the bytes as written."""
+    pk = ed_pub(seed)
+    k = int.from_bytes(hashlib.sha512(r_bytes + pk + msg).digest(), "little") % L
+    return r_bytes + ((k * clamped_scalar(seed)) % L).to_bytes(32, "little")
+
+
+def sign_with_identity_a(r_scalar):
+    """A signature under the identity point written as `a_bytes`. With A = the
+    identity, [k]A vanishes for every k, so any (R = [r]B, S = r) verifies."""
+    r = r_scalar % L
+    return _encode(_mul(r, BASE)) + r.to_bytes(32, "little")
+
+
+IDENTITY_CANONICAL = (1).to_bytes(32, "little")  # y = 1, sign 0
+IDENTITY_NONCANONICAL = (P + 1).to_bytes(32, "little")  # y = p + 1 reduces to 1
+
+
 def ed_cases(out, inputs, parties):
     msg = hx(inputs["ed25519"]["message"])
+    r_scalar = int.from_bytes(hx(inputs["ed25519"]["r_scalar"]), "big")
     A = parties["creator"]
 
-    def case(cid_, why, pk, sig):
-        policy_ok, policy_why = policy_verify(pk, msg, sig)
-        strict_ok, strict_why = strict_verify(pk, msg, sig)
+    def case(cid_, why, pk, sig, informational=False):
+        strict_ok, strict_detail = strict_verify(pk, msg, sig)
         ssl_ok, ssl_detail = openssl_verify(pk, msg, sig)
-        out.add_ed(cid_, pk=pk, msg=msg, sig=sig, accept=u8(1 if policy_ok else 0))
+        fields = dict(pk=pk, msg=msg, sig=sig, accept=u8(1 if strict_ok else 0))
+        if informational:
+            fields["informational"] = True
+        out.add_ed(cid_, **fields)
         out.openssl[cid_] = {
             "reason": why,
-            "policy_accepts": policy_ok,
-            "policy_detail": policy_why,
-            "strict_rfc8032_accepts": strict_ok,
-            "strict_detail": strict_why,
+            "informational": informational,
+            "strict_accepts": strict_ok,
+            "strict_detail": strict_detail,
             "small_order_pk": is_small_order_safe(pk),
             "openssl_accepts": ssl_ok,
             "openssl_detail": ssl_detail,
-            "differs_from_policy": ssl_ok != policy_ok,
+            "differs_from_strict": ssl_ok != strict_ok,
         }
 
-    # control: a real signature
+    # Control: an honest signature.
     good = ed_sign(A["seed"], msg)
     case("ed25519.valid", "control: honest signature by the creator key", A["sign_pk"], good)
 
-    # S >= L: add L to S. The group equation still holds, only the range check fails.
-    s_val = int.from_bytes(good[32:], "little")
-    s_plus_l = s_val + L
+    # (a) S >= L, everything else valid: add L to S (same value mod L).
+    s_plus_l = int.from_bytes(good[32:], "little") + L
     assert s_plus_l < 2**256
     case(
         "ed25519.s_ge_l",
-        "S replaced by S + L (same signature mod L, S >= L)",
+        "honest key, canonical R, S replaced by S + L",
         A["sign_pk"],
         good[:32] + s_plus_l.to_bytes(32, "little"),
     )
 
-    base_enc = _encode(BASE)
-    ident = (1).to_bytes(32, "little")  # y = 1, sign 0: the identity point
-    ident_noncanon = (P + 1).to_bytes(32, "little")  # y = p + 1 reduces to 1
-    # A non-canonical, small order. R = [1]B, S = 1 satisfies [S]B = R + [k]A
-    # because [k]A is the identity for every k.
+    # (b) Non-canonical A, everything else valid. A non-canonical encoding needs
+    # y < 19, and no signature can be built for such a point unless its discrete
+    # log is known, which holds only for the identity. So A is the identity
+    # written with y = p + 1, and R = [r]B (a full-order point), S = r form a
+    # valid signature under the equation. The canonical twin (A written with
+    # y = 1) with the same R and S verifies under strict RFC 8032, so the only
+    # fault is the encoding of A.
+    sig_a = sign_with_identity_a(r_scalar)
     case(
         "ed25519.a_noncanonical",
-        "A is the identity written with y = p + 1; R = B, S = 1",
-        ident_noncanon,
-        base_enc + (1).to_bytes(32, "little"),
+        "A is the identity written with y = p + 1; R = [r]B canonical, S = r",
+        IDENTITY_NONCANONICAL,
+        sig_a,
     )
-    # R non-canonical (identity, y = p + 1), A = identity, S = 0.
+
+    # (c) Non-canonical R, everything else valid: an honest key and an honest S.
+    # R is the identity written with y = p + 1 and S = k * a mod L with k hashed
+    # over those bytes. The twin with R written canonically (y = 1) and its own S
+    # verifies, so the only fault is the encoding of R.
     case(
         "ed25519.r_noncanonical",
-        "R is the identity written with y = p + 1; A = identity, S = 0",
-        ident,
-        ident_noncanon + (0).to_bytes(32, "little"),
+        "honest key; R is the identity written with y = p + 1; S = k * a mod L",
+        A["sign_pk"],
+        sign_with_identity_r(A["seed"], msg, IDENTITY_NONCANONICAL),
     )
-    # Small-order identity with everything canonical.
+
+    # Informational: a small-order key with everything canonical. Bare RFC 8032
+    # accepts it; the spec text does not say to reject it. Records noble's and
+    # OpenSSL's behaviour only.
     case(
         "ed25519.small_order_identity",
         "A = R = identity (canonical), S = 0: valid under the bare RFC 8032 equation",
-        ident,
-        ident + (0).to_bytes(32, "little"),
+        IDENTITY_CANONICAL,
+        IDENTITY_CANONICAL + (0).to_bytes(32, "little"),
+        informational=True,
     )
 
 
@@ -894,6 +930,20 @@ def compare(expected, got):
                 bad += 1
                 continue
             g = got_sec[vid]
+            if exp.get("informational") is True:
+                # Records a verifier's behaviour: only the construction is
+                # compared, never `accept` or any note the writer adds.
+                if g.get("informational") is not True:
+                    print("MISMATCH %s: informational must be true" % vid)
+                    bad += 1
+                for field in ("pk", "msg", "sig"):
+                    if g.get(field) != exp[field]:
+                        print(
+                            "MISMATCH %s: %s\n    python: %s\n    file:   %s"
+                            % (vid, field, short(exp[field]), short(str(g.get(field))))
+                        )
+                        bad += 1
+                continue
             for field, ev in exp.items():
                 if field not in g:
                     print("MISSING %s: field %s" % (vid, field))
@@ -933,8 +983,8 @@ def main(argv=None):
             f.write("\n")
         n = len(doc["vectors"]) + len(doc["ed25519"])
         print("wrote %d vectors to %s" % (n, args.emit))
-        diff = [k for k, v in doc["openssl_differences"].items() if v["differs_from_policy"]]
-        print("OpenSSL disagrees with the policy on: %s" % (", ".join(diff) or "nothing"))
+        diff = [k for k, v in doc["openssl_differences"].items() if v["differs_from_strict"]]
+        print("OpenSSL disagrees with strict RFC 8032 on: %s" % (", ".join(diff) or "nothing"))
         return 0
 
     got = load_json(args.check)

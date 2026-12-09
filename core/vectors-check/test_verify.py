@@ -178,26 +178,75 @@ class Primitives(unittest.TestCase):
             pk = v.ed_pub(seed)
             msg = b"message %d" % i
             sig = v.ed_sign(seed, msg)
-            self.assertTrue(v.policy_verify(pk, msg, sig)[0])
+            self.assertTrue(v.strict_verify(pk, msg, sig)[0])
             self.assertTrue(v.openssl_verify(pk, msg, sig)[0])
             bad = bytearray(sig)
             bad[40] ^= 1
-            self.assertFalse(v.policy_verify(pk, msg, bytes(bad))[0])
+            self.assertFalse(v.strict_verify(pk, msg, bytes(bad))[0])
             self.assertFalse(v.openssl_verify(pk, msg, bytes(bad))[0])
 
     def test_ed25519_cases(self):
         out = v.compute(INPUTS, DRAFT)
         accept = {k: c["accept"] for k, c in out.ed25519.items()}
         self.assertEqual(accept["ed25519.valid"], "01")
-        for k in (
-            "ed25519.s_ge_l",
-            "ed25519.a_noncanonical",
-            "ed25519.r_noncanonical",
-            "ed25519.small_order_identity",
-        ):
+        for k in ("ed25519.s_ge_l", "ed25519.a_noncanonical", "ed25519.r_noncanonical"):
             self.assertEqual(accept[k], "00", k)
-        # the bare RFC 8032 equation accepts the small-order identity case
-        self.assertTrue(out.openssl["ed25519.small_order_identity"]["strict_rfc8032_accepts"])
+            self.assertNotIn("informational", out.ed25519[k])
+        # the small-order identity is informational and valid under bare RFC 8032
+        info = out.ed25519["ed25519.small_order_identity"]
+        self.assertIs(info["informational"], True)
+        self.assertEqual(info["accept"], "01")
+
+    def test_each_negative_isolates_one_rule(self):
+        msg = bytes.fromhex(INPUTS["ed25519"]["message"])
+        creator = v.ed_pub(bytes.fromhex(INPUTS["creator"]["sign_seed"]))
+        seed = bytes.fromhex(INPUTS["creator"]["sign_seed"])
+        out = v.compute(INPUTS, DRAFT)
+
+        def parts(cid):
+            c = out.ed25519[cid]
+            return bytes.fromhex(c["pk"]), bytes.fromhex(c["sig"])
+
+        # S >= L: only the range check fails; reducing S restores validity
+        pk, sig = parts("ed25519.s_ge_l")
+        self.assertEqual(v.strict_verify(pk, msg, sig), (False, "S >= L"))
+        s = int.from_bytes(sig[32:], "little") - v.L
+        self.assertTrue(v.strict_verify(pk, msg, sig[:32] + s.to_bytes(32, "little"))[0])
+        # non-canonical A: the same R and S verify with A written canonically
+        pk, sig = parts("ed25519.a_noncanonical")
+        self.assertEqual(pk, v.IDENTITY_NONCANONICAL)
+        self.assertEqual(v.strict_verify(pk, msg, sig)[1], "A not a canonical point encoding")
+        self.assertTrue(v.strict_verify(v.IDENTITY_CANONICAL, msg, sig)[0])
+        self.assertFalse(v.is_small_order(v._decode_point(sig[:32], True)))  # R is full order
+        # non-canonical R: honest key, and the canonical twin with its own S verifies
+        pk, sig = parts("ed25519.r_noncanonical")
+        self.assertEqual(pk, creator)
+        self.assertEqual(sig[:32], v.IDENTITY_NONCANONICAL)
+        self.assertEqual(v.strict_verify(pk, msg, sig)[1], "R not a canonical point encoding")
+        twin = v.sign_with_identity_r(seed, msg, v.IDENTITY_CANONICAL)
+        self.assertTrue(v.strict_verify(pk, msg, twin)[0])
+        # the equation itself holds for the non-canonical R once decoded leniently
+        k = int.from_bytes(hashlib.sha512(sig[:32] + pk + msg).digest(), "little") % v.L
+        a_pt = v._decode_point(pk, True)
+        self.assertTrue(
+            v._eq(
+                v._mul(int.from_bytes(sig[32:], "little"), v.BASE),
+                v._add(v._decode_point(sig[:32], False), v._mul(k, a_pt)),
+            )
+        )
+
+    def test_origin_is_one_rule(self):
+        self.assertEqual(
+            v.origin_of("Relay.Example:8787"), b"\x00\x12relay.example:8787"
+        )
+        out = v.compute(INPUTS, DRAFT)
+        host = INPUTS["relay_host"].lower()
+        self.assertIn(":", host)  # a non-default port is exercised
+        origin = out.vectors["origin"]["origin"]
+        self.assertEqual(bytes.fromhex(origin), v.LEN16(host.encode()))
+        for vid in ("sig.create", "sig.http", "sig.ws"):
+            self.assertEqual(out.vectors[vid]["origin"], origin, vid)
+            self.assertIn(origin, out.vectors[vid]["input"], vid)
 
 
 class XWingDraft(unittest.TestCase):
@@ -275,6 +324,24 @@ class EmitAndCheck(unittest.TestCase):
             self.assertEqual(read_text(a), read_text(b))
             code, text = self.run_main("--check", a)
             self.assertEqual(code, 0, text)
+
+    def test_informational_case_ignores_behaviour_not_construction(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = os.path.join(d, "a.json")
+            self.run_main("--emit", a)
+            doc = v.load_json(a)
+            case = doc["ed25519"]["ed25519.small_order_identity"]
+            case["accept"] = "00"
+            case["noble_note"] = "rejected"
+            with open(a, "w", encoding="utf-8") as f:
+                json.dump(doc, f)
+            self.assertEqual(self.run_main("--check", a)[0], 0)
+            case["sig"] = "00" * 64
+            with open(a, "w", encoding="utf-8") as f:
+                json.dump(doc, f)
+            code, text = self.run_main("--check", a)
+            self.assertEqual(code, 1)
+            self.assertIn("MISMATCH ed25519.small_order_identity: sig", text)
 
     def test_check_reports_a_flipped_byte_by_id(self):
         with tempfile.TemporaryDirectory() as d:
