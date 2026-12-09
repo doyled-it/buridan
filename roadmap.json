@@ -322,7 +322,7 @@
       "title": "Run the couple relay on Cloudflare",
       "detail": "One Durable Object per couple: operation log, WebSocket, device sign-in, push trigger, quota for unpaired spaces",
       "epic": "sync",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "protocol-spec",
         "repo-setup"
@@ -334,16 +334,28 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         },
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/14"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48411665702"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/14"
+        }
       ],
       "merge_requests": [
         {
           "ref": "doyled-it/buridan#14",
           "url": "https://github.com/doyled-it/buridan/pull/14",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
       ]
     },
@@ -801,6 +813,12 @@
       "title": "No hyphens in app ids",
       "author": "claude",
       "text": "The owner chose one id form everywhere: com.doyledit.buridan on iOS as on Android, with matching App Group and keychain group ids. The smoke build passed its simulator and emulator checks and moves to the real phones: the owner approved the first signed device build, Expo push first with a direct APNs fallback, USB installs at the desk plus a way to install away from it, and the local Xcode route when the partner's iPhone is at the Mac Mini, with the cloud route as fallback."
+    },
+    {
+      "date": "Dec 9",
+      "title": "Relay merged",
+      "author": "claude",
+      "text": "The couple relay is on main (#14): one Durable Object per couple holding the sealed change log, sign-in, push hints and quotas, built and tested locally only with no Cloudflare account. Its conformance test reads the shared protocol vectors and agrees with core. A one-line fix for a flaky core test timeout also merged (#16). qr-pairing design is next, for the owner's approval."
     }
   ],
   "agreed_by": "the owner",
