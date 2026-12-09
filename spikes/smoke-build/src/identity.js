@@ -8,8 +8,6 @@
 const PLACEHOLDER_BUNDLE_ID = 'com.example.buridan.smoke';
 /** Placeholder Apple team id. A real one is 10 upper-case letters or digits. */
 const PLACEHOLDER_TEAM_ID = 'TEAMID0000';
-/** Placeholder EAS project id. A real one is a UUID created by `eas init`. */
-const PLACEHOLDER_EAS_PROJECT_ID = '00000000-0000-0000-0000-000000000000';
 
 const URL_SCHEME = 'buridan-smoke';
 /** Suffix of the shared keychain group, after the team id prefix. */
@@ -30,7 +28,7 @@ const SECRET_VALUE = 'buridan-smoke-secret-v1';
  * @property {string} bundleId
  * @property {string} androidPackage
  * @property {string} appleTeamId
- * @property {string} easProjectId
+ * @property {string | undefined} easProjectId Undefined until the EAS project exists: a made-up id breaks every eas command.
  * @property {string} appGroupId
  * @property {string} extensionBundleId
  * @property {string} keychainEntitlement Entitlement value, expanded by Xcode at build time.
@@ -57,12 +55,12 @@ function buildIdentity(env) {
   const bundleId = clean(env.BURIDAN_BUNDLE_ID) ?? PLACEHOLDER_BUNDLE_ID;
   const androidPackage = clean(env.BURIDAN_ANDROID_PACKAGE) ?? bundleId;
   const appleTeamId = clean(env.APPLE_TEAM_ID) ?? PLACEHOLDER_TEAM_ID;
-  const easProjectId = clean(env.EAS_PROJECT_ID) ?? PLACEHOLDER_EAS_PROJECT_ID;
+  const easProjectId = clean(env.EAS_PROJECT_ID);
 
   if (!BUNDLE_ID_RE.test(bundleId)) throw new Error(`Invalid bundle id: ${bundleId}`);
   if (!BUNDLE_ID_RE.test(androidPackage)) throw new Error(`Invalid Android package: ${androidPackage}`);
   if (!TEAM_ID_RE.test(appleTeamId)) throw new Error(`Invalid Apple team id: ${appleTeamId}`);
-  if (!UUID_RE.test(easProjectId)) throw new Error(`Invalid EAS project id: ${easProjectId}`);
+  if (easProjectId !== undefined && !UUID_RE.test(easProjectId)) throw new Error(`Invalid EAS project id: ${easProjectId}`);
 
   const suffix = `${bundleId}.${KEYCHAIN_GROUP_SUFFIX_NAME}`;
   return {
@@ -78,7 +76,7 @@ function buildIdentity(env) {
     placeholders: {
       bundleId: bundleId === PLACEHOLDER_BUNDLE_ID,
       appleTeamId: appleTeamId === PLACEHOLDER_TEAM_ID,
-      easProjectId: easProjectId === PLACEHOLDER_EAS_PROJECT_ID,
+      easProjectId: easProjectId === undefined,
     },
   };
 }
@@ -86,7 +84,6 @@ function buildIdentity(env) {
 module.exports = {
   PLACEHOLDER_BUNDLE_ID,
   PLACEHOLDER_TEAM_ID,
-  PLACEHOLDER_EAS_PROJECT_ID,
   URL_SCHEME,
   KEYCHAIN_SERVICE,
   SECRET_KEY,

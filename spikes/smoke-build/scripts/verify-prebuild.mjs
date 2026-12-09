@@ -41,10 +41,14 @@ check('extension Info.plist: share-services point', has(extInfo, 'com.apple.shar
 check('extension Info.plist: activation rule text and URL', has(extInfo, 'NSExtensionActivationSupportsText', 'NSExtensionActivationSupportsWebURLWithMaxCount'));
 check('extension Info.plist: keychain group key', has(extInfo, 'BuridanKeychainGroup', keychain));
 check('extension Info.plist: app group id', has(extInfo, '<key>AppGroupId</key>', group));
+check('extension Info.plist: share sheet name', has(extInfo, '<key>CFBundleDisplayName</key>', '<string>Buridan Smoke</string>'));
+check('extension Swift: probe queries the :no-auth service', has(swift, 'static let service = "buridan-smoke:no-auth"'));
+check('extension Swift: import Security at top', swift.startsWith('import Security\n'));
 check('extension Swift: probe patched in', has(swift, 'enum BuridanProbe', 'BuridanProbe.run(appGroupId'));
 check('xcode: extension target exists as app-extension', has(pbx, 'name = expo-sharing-extension;', 'com.apple.product-type.app-extension'));
 check('xcode: extension bundle id', pbx.includes(`PRODUCT_BUNDLE_IDENTIFIER = "${bundle}.ShareExtension";`));
 check('xcode: extension deployment target 18.0', pbx.includes('IPHONEOS_DEPLOYMENT_TARGET = "18.0";') && !pbx.includes('IPHONEOS_DEPLOYMENT_TARGET = "16.4";'));
+check('xcode: extension is iPhone only like the app', !pbx.includes('TARGETED_DEVICE_FAMILY = "1,2";'));
 check('xcode: app deployment target 18.0', pbx.includes('IPHONEOS_DEPLOYMENT_TARGET = 18.0;'));
 check('xcode: extension embedded in app', has(pbx, 'expo-sharing-extension.appex in Embed Foundation Extensions'));
 check('xcode: extension has its entitlements file', pbx.includes('CODE_SIGN_ENTITLEMENTS = "expo-sharing-extension/expo-sharing-extension.entitlements"'));

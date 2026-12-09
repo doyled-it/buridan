@@ -7,6 +7,7 @@ test('defaults to placeholders and flags them', () => {
   const id = buildIdentity({});
   assert.equal(id.bundleId, PLACEHOLDER_BUNDLE_ID);
   assert.deepEqual(id.placeholders, { bundleId: true, appleTeamId: true, easProjectId: true });
+  assert.equal(id.easProjectId, undefined, 'no made-up project id: it would break every eas command');
 });
 
 test('derives group ids from the one bundle id', () => {
@@ -25,6 +26,12 @@ test('android package can differ from the bundle id', () => {
 
 test('blank env values fall back to placeholders', () => {
   assert.equal(buildIdentity({ BURIDAN_BUNDLE_ID: '  ' }).bundleId, PLACEHOLDER_BUNDLE_ID);
+});
+
+test('accepts a real project id', () => {
+  const id = buildIdentity({ EAS_PROJECT_ID: '11111111-2222-3333-4444-555555555555' });
+  assert.equal(id.easProjectId, '11111111-2222-3333-4444-555555555555');
+  assert.equal(id.placeholders.easProjectId, false);
 });
 
 test('rejects malformed ids', () => {

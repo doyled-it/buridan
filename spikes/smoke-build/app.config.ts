@@ -17,11 +17,13 @@ const googleServicesFile =
 // 'development' or 'production' APNs environment for the aps-environment entitlement.
 const apsMode = process.env.APS_ENVIRONMENT === 'production' ? 'production' : 'development';
 
+// Also the name shown for the share extension in the iOS share sheet.
+const APP_NAME = 'Buridan Smoke';
 const IOS_DEPLOYMENT_TARGET = '18.0';
 const ANDROID_MIN_SDK = 29;
 
 const config: ExpoConfig = {
-  name: 'Buridan Smoke',
+  name: APP_NAME,
   slug: 'buridan-smoke',
   version: '0.0.1',
   scheme: id.scheme,
@@ -34,7 +36,7 @@ const config: ExpoConfig = {
     buildNumber: '1',
     infoPlist: { ITSAppUsesNonExemptEncryption: false },
     entitlements: {
-      // Shared keychain group, shared with the share extension (see plugins/withShareExtensionExtras.ts).
+      // Shared keychain group, shared with the share extension (see plugins/withShareExtensionExtras.js).
       // $(AppIdentifierPrefix) is expanded by Xcode to "<TEAMID>." at build time.
       'keychain-access-groups': [id.keychainEntitlement],
     },
@@ -69,7 +71,7 @@ const config: ExpoConfig = {
         android: { enabled: true, singleShareMimeTypes: ['text/plain'] },
       },
     ],
-    // Must stay AFTER expo-sharing.
+    // Must stay AFTER expo-sharing (the plugin throws otherwise).
     [
       withShareExtensionExtras,
       {
@@ -77,11 +79,15 @@ const config: ExpoConfig = {
         keychainService: KEYCHAIN_SERVICE,
         secretKey: SECRET_KEY,
         extensionDeploymentTarget: IOS_DEPLOYMENT_TARGET,
+        extensionDisplayName: APP_NAME,
       },
     ],
   ] as unknown as ExpoConfig['plugins'],
   extra: {
-    eas: { projectId: id.easProjectId },
+    // Only set once the EAS project exists. A placeholder id makes every eas command fail.
+    ...(id.easProjectId ? { eas: { projectId: id.easProjectId } } : {}),
+    // Lets the app tell results of an older build from this one.
+    builtAt: new Date().toISOString(),
     identity: {
       bundleId: id.bundleId,
       androidPackage: id.androidPackage,
