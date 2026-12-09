@@ -8,10 +8,35 @@ decider. End-to-end encrypted: nobody but the couple can read their data.
 The name comes from Buridan's donkey, which starved between two equally good
 haystacks because it could not choose.
 
-**Status:** design. Nothing is built yet.
+**Status:** design approved. The repository skeleton (workspace, strict
+TypeScript, lint, tests and CI) is in place; no product features exist yet.
 
 - [Design](docs/superpowers/specs/2026-12-09-buridan-design.md)
 - [Research](docs/research/00-synthesis.md)
+
+## Develop
+
+Prerequisites: Node 22 (see `.nvmrc`) and pnpm (the version is pinned in
+`package.json` under `packageManager`; `corepack enable` picks it up).
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check          # typecheck, lint, format:check and test
+```
+
+Single steps: `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`.
+Each also runs inside one package with `pnpm --filter @buridan/core test`
+(and so on), or in all of them with `pnpm -r <script>`. `pnpm format` rewrites
+files with Prettier.
+
+Layout:
+
+- `core/`: pure TypeScript (no React Native), tested with Vitest and fast-check.
+- `app/`: Expo (React Native New Architecture) with Expo Router, tested with
+  Jest and React Native Testing Library. Native `ios/` and `android/` folders
+  are generated and never committed.
+- `relay/`: Cloudflare Worker, tested with Vitest in the Workers runtime.
+- `docs/`: research and design.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
