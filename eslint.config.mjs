@@ -55,6 +55,17 @@ const clockRules = [
     selector: "MemberExpression[object.name='performance'][property.name='now']",
     message: clockMessage,
   },
+  {
+    selector: "MemberExpression[object.name='performance'][property.value='now']",
+    message: clockMessage,
+  },
+  { selector: "MemberExpression[property.value='randomUUID']", message: clockMessage },
+  { selector: "MemberExpression[property.value='getRandomValues']", message: clockMessage },
+  {
+    selector:
+      "MemberExpression[object.name='globalThis'][property.name=/^(Date|performance|crypto)$/]",
+    message: clockMessage,
+  },
 ];
 const reactionRules = [
   {
@@ -64,6 +75,25 @@ const reactionRules = [
   {
     selector: "MemberExpression[property.name='reactionsForDrawing']",
     message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "MemberExpression[property.value='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "Property[key.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "ExportSpecifier[local.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+];
+// Screens must not read the partner's raw reaction from the state map either.
+const rawReactionRule = [
+  {
+    selector: "MemberExpression[property.name='reactions']",
+    message: "Use reactionView: the raw reactions map holds the partner's single answer.",
   },
 ];
 
@@ -173,6 +203,6 @@ export default tseslint.config(
   },
   {
     files: ['app/**/*.{ts,tsx,js,jsx}'],
-    rules: { 'no-restricted-syntax': ['error', ...reactionRules] },
+    rules: { 'no-restricted-syntax': ['error', ...reactionRules, ...rawReactionRule] },
   },
 );

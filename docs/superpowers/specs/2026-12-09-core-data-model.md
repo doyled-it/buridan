@@ -95,3 +95,8 @@ ESLint stops `core/src` from reading the clock or random numbers (`Date.now`,
 `crypto.randomUUID`, `performance.now`), and stops `core/src` and `app/` from
 using `reactionsForDrawing` except in the drawing code. One-line text also
 refuses U+2028 and U+2029, and a clock value outside the u64 is refused.
+
+These are guard rails against accidents, not a security boundary: a deliberate
+alias (`const D = Date`) or `Reflect.construct` gets past a lint rule. Screens
+read reactions only through `reactionView`, and `app/` may not touch the raw
+`reactions` map.
