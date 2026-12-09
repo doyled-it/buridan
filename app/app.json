@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Buridan",
+    "slug": "buridan",
+    "version": "0.0.0",
+    "scheme": "buridan",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": ["expo-router"],
+    "ios": {
+      "bundleIdentifier": "app.buridan.placeholder"
+    },
+    "android": {
+      "package": "app.buridan.placeholder"
+    }
+  }
+}

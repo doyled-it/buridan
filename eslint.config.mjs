@@ -19,6 +19,7 @@ export default tseslint.config(
       '**/.wrangler/**',
       'app/ios/**',
       'app/android/**',
+      'app/expo-env.d.ts',
       'relay/worker-configuration.d.ts',
     ],
   },
@@ -27,6 +28,7 @@ export default tseslint.config(
   {
     files: ['*.{js,mjs,cjs}', '**/*.config.{js,mjs,cjs}'],
     languageOptions: { globals: globals.node },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
     files: ['core/**/*.ts'],

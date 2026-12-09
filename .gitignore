@@ -14,6 +14,7 @@ coverage/
 .expo/
 app/ios/
 app/android/
+app/expo-env.d.ts
 
 # Cloudflare
 .wrangler/
