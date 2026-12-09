@@ -32,7 +32,9 @@ the in-person optical channel and a person who photographed the first QR plus a
 hostile relay cannot slip in. The couple key travels under `s` and also under
 a hybrid X25519 + ML-KEM-768 encapsulation to the joiner's key. A reinstalled or
 replaced phone joins the same way from the remaining phone, which removes the
-old phone and starts a new key epoch (stage 1a).
+old phone and starts a new key epoch (stage 1a). Every key change is a signed
+record that a phone verifies against its own roster, and opens only after the
+remover-signed `epoch_start` proves the new key, before it seals anything under it.
 
 From stage 1b: a **recovery key** (24 words) lets a new phone restore with the
 partner's confirmation; **snapshots** let the relay drop old shared operations
@@ -92,8 +94,8 @@ from the JSON text. A list in a signed layout is hashed as
 
 | Name | Size, how made | Lives | Sent to relay? |
 | --- | --- | --- | --- |
-| `couple_nonce` | b(32) random, by the creating phone | Keychain/Keystore | At creation only (proves who may use the id) |
-| `couple_id` | `SHA-256(Z("couple-id") \|\| creator_sign_pk \|\| couple_nonce)[0..16]` | local DB | Yes (address) |
+| `couple_nonce` | b(32) random, by the creating phone; both phones keep it (carried in the welcome and in every snapshot) | Keychain/Keystore | At each `create` only (proves who may use the id) |
+| `couple_id` | `SHA-256(Z("couple-id") \|\| couple_nonce)[0..16]` | local DB | Yes (address) |
 | Device signing key | Ed25519, made on first launch | Keychain/Keystore, device-only | Public key only |
 | Device KEM key | X-Wing pair, made on first launch | same | Public key only |
 | `device_id` | `SHA-256(Z("device-id") \|\| sign_pk)[0..16]`, always re-derived and checked | derived | Yes |
@@ -103,17 +105,19 @@ from the JSON text. A list in a signed layout is hashed as
 | `bk`, `rkem` seed | derived from RK (section 9) | Keychain/Keystore on that partner's phones (D14) | Never |
 | Pairing secret `s` | b(32) random per invite | QR image on the inviter's screen; zeroed at expiry, decision or use | Never; derived verifier only |
 
-Why `couple_id` is derived: anyone who saw a QR knows `couple_id` but not
-`couple_nonce` or the creator's key, so after a space is deleted nobody else can
-re-create that id (the relay checks the derivation on `create`).
+Why `couple_id` is derived: the QR carries `couple_id` but not `couple_nonce`,
+so after a space is deleted or expires nobody who only saw a QR can re-create
+that id (the relay checks the derivation on `create`). Because the nonce is
+shared with the partner's phone, either phone can re-create the space after
+relay data loss, even after the creator's phone was replaced.
 
 All keys are stored "this device only, no backup" (iOS
 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, Android Keystore not backed up), so a restored
 OS backup has no keys and cannot reuse counters (D8). A device's **slot** is 0
 (creator) or 1 (joiner); one active device per slot in stage 1. Epochs are u32
 from 1. Personal-class ops use epoch 1 until a later version rotates personal
-keys (W4). A phone's initial roster is its own DR (creator) or the inviter's DR
-from the welcome (joiner); every later change is a signed op (4.1).
+keys (W4). A phone's initial roster is its own DR (creator) or the full
+ROSTER in the welcome (joiner, 8.2); every later change is a signed op (4.1).
 
 KDF labels: `hseal`, `pair-join`, `pair-seal`, `pair-name`, `pair-mac`,
 `rec-prk`, `rec-rid`, `rec-bundle`, `rec-auth`, `rec-kem` (stage 2: `sas`).
@@ -132,11 +136,12 @@ KDF labels: `hseal`, `pair-join`, `pair-seal`, `pair-name`, `pair-mac`,
 | SIG_SNAP (uploader) | `Z("sig/snap") \|\| HDR \|\| snap_id \|\| cover_seq \|\| nonce \|\| LEN32(ct)` | snapshot |
 | SIG_CREATE (new device) | `Z("sig/create") \|\| couple_id \|\| couple_nonce b32 \|\| DR \|\| ts u64 \|\| origin` | `POST /spaces` |
 | SIG_HTTP (device) | `Z("sig/http") \|\| origin \|\| LEN16(method) \|\| LEN16(path) \|\| ts u64 \|\| SHA-256(body)` | every authenticated HTTP call |
-| SIG_WS (device) | `Z("sig/ws") \|\| couple_id \|\| origin \|\| nonce b32 \|\| device_id \|\| proto u8 \|\| since u64` | WebSocket hello |
+| SIG_WS (device) | `Z("sig/ws") \|\| couple_id \|\| origin \|\| nonce b32 \|\| device_id \|\| proto u8 \|\| epoch u32 \|\| since u64` | WebSocket hello |
 | VERIFIER | `SHA-256(Z("pair-verifier") \|\| jt)` | invite |
 | AAD_NAME | `Z("join-name-aad") \|\| couple_id \|\| device_id` | joiner name AEAD (key `kn`, nonce `name_nonce b24`) |
 | JOIN_MAC | `HMAC-SHA-256(mk, Z("join-mac") \|\| couple_id \|\| DR_joiner \|\| name_nonce \|\| LEN32(name_ct))` | join request |
-| WELCOME_PT | `epoch u32 \|\| CK b32 \|\| inviter DR` (1301 bytes) | welcome |
+| ROSTER | `count u16 \|\| count x (DR \|\| status u8 (0 active, 1 revoked) \|\| final_counter u64 \|\| authority u8) \|\| reg_count u8 \|\| reg_count x (slot u8 \|\| rid b16 \|\| rsig_pk b32 \|\| rkem_pk b1216 \|\| pop b64)` (1275 bytes per entry, 1329 per registration) | welcome, snapshot |
+| WELCOME_PT | `epoch u32 \|\| CK b32 \|\| couple_nonce b32 \|\| LEN32(ROSTER)` (2625 bytes with two entries and no registration) | welcome |
 | AAD_WELCOME | `Z("welcome-aad") \|\| couple_id \|\| inviter_id \|\| joiner_id` | welcome HybridSeal |
 | SIG_WELCOME (inviter) | `Z("sig/welcome") \|\| couple_id \|\| inviter_id \|\| joiner_id \|\| SHA-256(welcome blob)` | decision, rotate |
 | GRANT_PT | `CK_new b32 \|\| epoch u32` | key grant |
@@ -149,14 +154,18 @@ KDF labels: `hseal`, `pair-join`, `pair-seal`, `pair-name`, `pair-mac`,
 | SIG_RFETCH (rsig) | `Z("sig/recovery-fetch") \|\| rid \|\| nonce b32` | recovery fetch |
 | SIG_RESTORE (rsig) | `Z("sig/restore") \|\| couple_id \|\| slot u8 \|\| req_id b16 \|\| sign_pk \|\| kem_pk \|\| created_at u64` | restore request |
 | SIG_RPOP (new device) | `Z("sig/restore-pop") \|\| rid \|\| req_id \|\| DR` | restore request |
-| SIG_RADD (rsig, authority 3) | `Z("sig/restore-add") \|\| couple_id \|\| DR \|\| request_id` | `rec_sig` in `device_add` |
+| SIG_RADD (rsig, authority 3) | `Z("sig/restore-add") \|\| couple_id \|\| DR \|\| req_id` | `rec_sig` in `device_add` |
+| SIG_RCOMPLETE (rsig) | `Z("sig/restore-complete") \|\| couple_id \|\| slot u8 \|\| req_id \|\| ts u64` (relay accepts `\|ts - now\| <= 300 s`, once per `req_id`) | restore complete |
+| SIG_REGPOP (rsig) | `Z("sig/rec-reg") \|\| couple_id \|\| slot u8 \|\| rid \|\| rsig_pk \|\| rkem_pk \|\| device_id` (device_id of the registering phone) | `recovery_register` proof of possession |
+| SIG_FREEZE (remover) | `Z("sig/freeze") \|\| couple_id \|\| target_device_id \|\| remover_id \|\| ts u64 \|\| ttl_ms u32` | freeze |
 
 Lists in `rotate`: `grants` items are `recipient_id b16 || blob`;
 `recovery_grants` items are `slot u8 || blob`; `ops` items are whole envelopes.
-`add_hash = SHA-256(DR || authority u8 || request_id b16 || rec_sig b64 ||
+`add_hash = SHA-256(DR || authority u8 || req_id b16 || rec_sig b64 ||
 join_id b16 || SHA-256(welcome blob))`, or 32 zero bytes when `has_add = 0`.
-`mode` 1 = remove `revoke_device_id`; 2 = key refresh (`revoke_device_id` and
-`final_counter` all zero).
+`mode` 1 = remove `revoke_device_id` (`ops` = `device_revoke`, `epoch_start`);
+2 = key refresh (`revoke_device_id` and `final_counter` all zero; `ops` =
+`epoch_start` only).
 
 ## 3. The envelope
 
@@ -196,8 +205,10 @@ phone verify an operation it cannot decrypt (the partner's personal-class ops).
 4. Verify `sig` strictly. A bad signature means "not from that device" (relay
    junk): drop it and do not advance that device's counter.
 5. If `key_class = 1` and the author is not one of our own slot's devices
-   (a **foreign** personal op): consume the counter, store the raw op, skip
-   rules 6 to 9, go to 10 without applying. (We cannot and must not decrypt it.)
+   (a **foreign** personal op): mark it opaque, skip rules 6 to 8 and the `vv`
+   check, but **keep rule 9** (counter and gap handling), where "apply" means
+   store the raw op, and skip rule 10's type check. (We cannot and must not
+   decrypt it; the signature and the counter chain are still enforced.)
 6. Epoch key known? Else hold the item (waiting for a grant). **If the item is
    validly signed by an active device and its epoch is higher than ours, also
    stop sealing under our epoch, show "waiting for the new key", and resume only
@@ -214,7 +225,9 @@ phone verify an operation it cannot decrypt (the partner's personal-class ops).
    `MAX_PENDING` = 500), re-request from the last contiguous relay seq, apply
    nothing from that device past the gap; after `GAP_TIMEOUT` = 60 s connected
    show "sync problem". Our own entry in `vv` must be `<=` our highest sent
-   counter, else reject.
+   counter, else reject. Items marked `kept` by the relay after a snapshot
+   (section 7) skip the duplicate-content and gap tests and are applied (own
+   personal ops) or stored (foreign personal ops) idempotently by (device, counter).
 10. Type known? Else section 10. Otherwise apply, idempotent by (device, counter).
 
 ### 3.4 Counters, replay, withholding
@@ -253,10 +266,10 @@ phone verify an operation it cannot decrypt (the partner's personal-class ops).
 
 | Range | Meaning, payload layout | Stage |
 | --- | --- | --- |
-| 0x0001 `device_add` | `DR \|\| authority u8 \|\| request_id b16 \|\| rec_sig b64` (rec_sig all zero unless authority 3). Authority: 1 an active device of the other slot; 2 an active same-slot device that is revoked by the same rotate; 3 recovery key (9.4) | 1a |
+| 0x0001 `device_add` | `DR \|\| authority u8 \|\| req_id b16 \|\| rec_sig b64` (`req_id` and `rec_sig` all zero unless authority 3). Authority: 1 an active device of the **other** slot than the added DR (the relay checks this too); 3 recovery key (9.4, 9.6). There is no authority 2 | 1a |
 | 0x0002 `device_revoke` | `device_id b16 \|\| final_counter u64 \|\| new_epoch u32` | 1a (replacement) |
 | 0x0003 `epoch_start` | `new_epoch u32 \|\| prev_key b32` (previous couple key, sealed under the new one: the backward chain) | 1a |
-| 0x0004 `recovery_register` | `slot u8 \|\| rid b16 \|\| rsig_pk b32 \|\| rkem_pk b1216` | 1b |
+| 0x0004 `recovery_register` | `slot u8 \|\| rid b16 \|\| rsig_pk b32 \|\| rkem_pk b1216 \|\| pop b64` (`pop` = SIG_REGPOP by `rsig`). Valid only if authored by an active device **of that slot**; later valid registrations for the slot replace earlier ones | 1b |
 | 0x0005 to 0x00FF | reserved system | |
 | 0x0100 to 0x7FFF | data-model operations | 1a on |
 | 0x8000 to 0xFFFF | reserved (stage 2 commit and reveal, CRITICAL) | 2 |
@@ -270,10 +283,14 @@ recompute it excluding ops later disqualified (6.3).
 
 **4.1 Roster rules.** Active devices at most `MAX_ACTIVE` = 2 in stage 1 (one
 per slot); revoked entries stay in the roster (they carry `final_counter`) up to
-`MAX_ROSTER` = 64 entries, and rotations are limited to `ROTATE_PER_DAY` = 5.
+`MAX_ROSTER` = 64 entries. To stop a hostile partner exhausting the roster, the
+relay allows at most `ROTATE_PER_DAY` = 2 rotations and `FREEZE_PER_DAY` = 5
+freezes per space, every add and revoke notifies the other phone, and snapshots
+(7) drop revoked entries whose ops are all compacted; before 1b the bound is
+32 days of daily abuse, visible to the victim, who can leave (W6).
 `device_add` is valid only with the authority in section 4's table.
-`device_revoke` is valid from any active device other than the target, or from
-the target itself. A device's `device_id` must equal the derivation from its
+`device_revoke` is valid from any active device **other than the target** (there
+is no self-revocation, 6.1). `recovery_register` follows its row above. A device's `device_id` must equal the derivation from its
 `sign_pk`.
 
 **Limits (named, starting values).**
@@ -284,7 +301,9 @@ the target itself. A device's `device_id` must equal the derivation from its
 | `PAD_BLOCK` | 256 B | plaintext padding unit |
 | `OPS_BURST` / `OPS_REFILL` | 300 / 2 per s | token bucket per device |
 | `OPS_PER_DAY` | 5000 | per space |
-| `SPACE_QUOTA` | 25 MiB | per paired space (design 8.5); counts personal ops |
+| `SPACE_QUOTA` | 25 MiB | per paired space (design 8.5) |
+| `PERSONAL_QUOTA` | 2 MiB per slot | personal-class (key class 1) ops of one slot; reserved inside `SPACE_QUOTA`, so class-0 ops are limited to 21 MiB and can never starve a private list, and a full private list fails alone (`personal_full`) |
+| `FREEZE_TTL` / `FREEZE_PER_DAY` / `ROTATE_PER_DAY` | 10 min / 5 / 2 | 6.3, 4.1 |
 | `UNPAIRED_QUOTA` / `UNPAIRED_TTL` | 1 MiB, 500 ops / 24 h | one-device space |
 | `MAX_PENDING` | 500 | buffered out-of-order ops per device |
 | `CATCHUP_BATCH` | 200 ops or 1 MiB | per `ops` message |
@@ -295,7 +314,9 @@ the target itself. A device's `device_id` must equal the derivation from its
 
 **Catch-up.** After `ready` the relay streams every op with `seq > since` in
 order, then `caught_up`. If `since` is below the compaction point the reply is
-`need_snapshot` (1b). Stage 1a never compacts. A phone keeps its full local log
+`need_snapshot` (1b), which the relay follows with every **kept** personal-class
+op (items flagged `kept`, in seq order, including those below `cover_seq`),
+then all ops above `cover_seq`. Stage 1a never compacts. A phone keeps its full local log
 (with the relay `seq` of each op), so it can re-upload after relay loss.
 
 ## 5. Relay messages
@@ -303,8 +324,8 @@ order, then `caught_up`. If `since` is below the compaction point the reply is
 Errors have one shape `{"error": code, "retry_after_ms"?, "min"?, "max"?, "expected"?}`.
 Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `exists`,
 `gone`, `expired`, `used`, `rate_limited`, `quota_full`, `too_large`,
-`counter_gap`, `stale_epoch`, `epoch_conflict`, `final_counter_stale`,
-`revoked`, `unsupported_version`, `not_confirmed`. A repeated accepted op
+`counter_gap`, `stale_epoch`, `future_epoch`, `epoch_conflict`,
+`final_counter_stale`, `frozen`, `personal_full`, `revoked`, `unsupported_version`, `not_confirmed`. A repeated accepted op
 returns `ack` with its original `seq`. Every state-changing call is idempotent
 by design (a replayed signed call inside the 300 s window repeats its effect or
 fails with `exists`, `used` or `epoch_conflict`); there is no request nonce.
@@ -313,19 +334,25 @@ fails with `exists`, `used` or `epoch_conflict`); there is no request nonce.
 
 Handshake (device authentication; no passwords or accounts):
 1. Relay: `{"t":"challenge","nonce":b32,"time":"ms","proto_min":1,"proto_max":1}`.
-2. Phone: `{"t":"hello","device_id","proto":1,"since":"seq","sig"}` with SIG_WS.
+2. Phone: `{"t":"hello","device_id","proto":1,"epoch":n,"since":"seq","sig"}` with SIG_WS.
 3. Relay verifies against the registered key, then
-   `{"t":"ready","head_seq","your_last_counter","epoch","min_epoch","expires_at","devices":[{device_id,slot,status}],"partner_online":bool,"grant"?:b64,"restore"?:{...}}`
-   or an error and close. `devices` and `partner_online` are advisory.
+   `{"t":"ready","head_seq","your_last_counter","epoch","min_epoch","expires_at","devices":[{device_id,slot,status}],"partner_online":bool,"rotates":[...],"freezes":[...],"recovery":[...],"restore"?:{...}}`
+   or an error and close. `rotates` are the **full signed rotate records**
+   (the `POST /rotate` body as stored) for every epoch above the `epoch` the
+   phone sent, in order; `freezes` are the signed freeze records of the last
+   `FREEZE_TTL`; `recovery` is the relay's registry (`slot, rid, rsig_pk,
+   rkem_pk, pop, device_id`). `devices`, `partner_online` and `recovery` are
+   advisory: a phone uses only what it verifies against its own roster and log.
 
 | Direction, `t` | Fields | Reply or effect |
 | --- | --- | --- |
-| phone `put` | `id`, `env` | `ack {id, seq}` or `nack {id, code}`. Relay checks: header parse, signer registered and active, signature, `epoch >= min_epoch` for key class 0 else `stale_epoch`, `counter == last+1` else `counter_gap` (with `expected`), size, rate, quota; then stores and broadcasts |
+| phone `put` | `id`, `env` | `ack {id, seq}` or `nack {id, code}`. Relay checks: header parse, signer registered and active, signature, key class 0 requires `epoch == current` (`stale_epoch` below, `future_epoch` above; class 1 is exempt), sender not frozen (`frozen`), class-1 over `PERSONAL_QUOTA` is `personal_full`, `counter == last+1` else `counter_gap` (with `expected`), size, rate, quota; then stores and broadcasts |
 | relay `ops` | `items:[{seq, env}]` | catch-up and live; includes own ops |
 | relay `caught_up` | `head_seq` | end of catch-up |
 | relay `need_snapshot` | `snap_id`, `cover_seq` | 1b |
 | phone `hint` | none | Plain "partner's move" hint (design 8.6). Relay forwards `{"t":"hint","ts"}` to the other device if connected, else one generic push, fixed text "Your move in Buridan". `HINT_MIN_INTERVAL` 5 s per device; `PUSH_BUDGET` 30 pushes per 24 h per space; excess dropped silently |
-| relay `epoch` | `epoch`, `grant`? | a rotation happened |
+| relay `epoch` | the full signed rotate record | a rotation happened; processed as in 6.3 |
+| relay `freeze` | the signed freeze record | a device is frozen (6.3) |
 | relay `snap_available` | `snap_id, bytes, cover_seq, uploader` | 1b |
 | phone `snap_confirm` | `snap_id`, `snap_sha256`, `sig` (SIG_SNAPCONF) | 1b, relay replies `snap_ack` |
 | relay `join_request` | `join_id, DR_joiner, name_nonce, name_ct, mac` | inviter only |
@@ -351,14 +378,15 @@ relay accepts `|ts - now| <= 300 s`.
 | `DELETE /spaces/{c}/devices/me/push` | device | none | 200 | |
 | `DELETE /spaces/{c}` (leave) | device | `{deleted_at, leave_sig}` (SIG_LEAVE) | 200; deletes space, ops, snapshots, bundles, grants, tokens, invite; keeps a tombstone `{couple_id, deleted_at, device_id, leave_sig}` | `forbidden` |
 | `GET /spaces/{c}/tombstone` | none | | 200 tombstone | `not_found` |
-| `POST /spaces/{c}/rotate` | device | 6.3 | 200 `{epoch, seqs}` | `epoch_conflict`, `final_counter_stale` (with `expected`), `forbidden`, `bad_request`, `rate_limited` |
+| `POST /spaces/{c}/freeze` | remover device | `{target_device_id, ts, ttl_ms, sig}` (SIG_FREEZE) | 200 `{last_counter, until}`; the relay suspends the target's `put`s (`frozen`) until `until` (at most `FREEZE_TTL`), stores the signed record and pushes it to every device | `forbidden`, `rate_limited` |
+| `POST /spaces/{c}/rotate` | device | 6.3 | 200 `{epoch, seqs}`; the relay stores the whole body as the rotate record | `epoch_conflict`, `final_counter_stale` (with `expected`), `forbidden`, `bad_request`, `rate_limited` |
 | `PUT /spaces/{c}/snapshots/{snap}/chunks/{i}`, `POST .../finalize` | device | chunk at most 1 MiB, `SNAPSHOT_MAX` 8 MiB; finalize `{chunks, bytes, sha256, cover_seq}` | 200 | `too_large`, `quota_full` |
 | `GET /spaces/{c}/snapshots/latest` | device | | 200 stream | `not_found` |
-| `PUT /spaces/{c}/recovery/{slot}` | device | `{rid, rsig_pk, rkem_pk, recovery_grant, personal_blob, epoch}` | 200 | `forbidden` |
+| `PUT /spaces/{c}/recovery/{slot}` | device of that slot only | `{rid, rsig_pk, rkem_pk, pop, recovery_grant, personal_blob, epoch}`; relay verifies `pop` (SIG_REGPOP) and that the caller's slot equals `{slot}` | 200 | `forbidden`, `bad_request` |
 | `POST /recovery/{rid}/challenge` | none | | 200 `{nonce}` | `rate_limited` (5 failures per hour per rid) |
 | `POST /recovery/{rid}/fetch` | SIG_RFETCH | `{nonce, sig}` | 200 `{couple_id, epoch, recovery_grant, personal_blob, partner_active}` | `unauthenticated`, `not_found` |
 | `POST /recovery/{rid}/restore` | SIG_RESTORE and SIG_RPOP | `{req_id, DR, created_at, rsig_sig, dev_sig}` | 202 `{req_id, earliest_complete_at}` | `rate_limited`, `exists` |
-| `POST /recovery/{rid}/restores/{req}/complete` | SIG_RESTORE and SIG_RPOP freshly signed | `{ts, rsig_sig, dev_sig}` | 200 `{last_counter_of_replaced}`; only after `RESTORE_WAIT` and only when the partner is not active (9.4) | `not_confirmed`, `expired` |
+| `POST /recovery/{rid}/restores/{req}/complete` | SIG_RCOMPLETE (rsig) and SIG_HTTP (new device) | `{ts, rsig_sig, dev_sig}` | 200 `{last_counter_of_replaced, epoch, head_seq}`; only after `RESTORE_WAIT` and only when the partner is not active (9.6) | `not_confirmed`, `expired` |
 | `POST /spaces/{c}/restores/{req}/deny` | device | none | 200; request dies | `not_found` |
 
 **Expiry and deletion.** An unpaired space is deleted after `UNPAIRED_TTL`; the
@@ -389,44 +417,72 @@ an Expo `DeviceNotRegistered` receipt.
 
 ## 6. Key epochs, revocation and rotation
 
-Stage 1a includes everything in 6 that replacement-join needs (6.1 to 6.6) with
-no recovery grants (none are registered yet); 1b adds recovery grants and 6.7.
+Stage 1a includes 6.1 to 6.6 (needed by replacement-join), with no recovery
+grants; 1b adds recovery grants and 6.7. This is the largest part of D11.
 
-**6.1 Who may revoke.** Any active device may revoke any other device, or
-itself. A hostile partner can therefore lock the other out; that equals their
-power to leave and delete (D4, W6).
+**6.1 Who may revoke.** Any active device may revoke any **other** device; the
+remover is never the target. There is no self-revocation: it would make the
+remover's own rotate ops carry counters above `final_counter` and fail rule 3,
+and always having the remaining phone as the remover is simpler. A retired phone
+just stops; the partner's phone removes it (in 1b the recovery path can too). A
+hostile partner can lock the other out; that equals their power to leave and
+delete (D4, W6).
 
 **6.2 Key grant.** For each remaining active device `d` other than the remover
-and any newly added device: `HybridSeal(kem_pk_d, "", AAD_GRANT, GRANT_PT)`
-with the remover's signature over the blob and ids (SIG_ROTATE covers it
-through `H_list(grants)`). `kem_pk_d` comes from our roster, never from the
-relay. A newly added device receives the new key in its welcome (QR) or in its
-own grant entry (restore, 9.4).
+and any newly added device: `HybridSeal(kem_pk_d, "", AAD_GRANT, GRANT_PT)`.
+`kem_pk_d` comes from our roster, never from the relay. A grant is
+unauthenticated by itself; it is only ever used inside a verified rotate record
+(6.3). A newly added device receives the new key in its welcome (QR) or in its
+own `grants[]` entry (restore, 9.6).
 
-**6.3 `POST /rotate` (atomic).** Fields: `expect_epoch = e`, `new_epoch = e+1`,
+**6.3 Freeze, then rotate.**
+*Freeze (stops a device from outrunning its own removal).* The remover sends
+`POST /freeze` (SIG_FREEZE). The relay suspends the target's `put`s for at most
+`FREEZE_TTL` = 10 min, stores the signed record, pushes it to every device and
+returns the target's last accepted counter. The remover catches up to that
+counter and then sends `rotate`. If the remover crashes or goes offline, the
+freeze simply expires; nothing else changed and the target resumes; the remover
+retries later. A rotate ends the freeze. The record is auditable: the partner
+(and the target) see who froze whom and when, so a hostile freeze is at least
+visible; it is limited to `FREEZE_PER_DAY`.
+
+*Rotate request (atomic).* Fields: `expect_epoch = e`, `new_epoch = e+1`,
 `mode`, `revoke_device_id`, `final_counter`, `drop_slots` (bitmask of recovery
 slots to delete, 9.5), `grants[]`, `recovery_grants[]` (one per registered
-recovery key not dropped; the relay refuses the request if any is missing, so
-bundles are re-sealed on **every** rotation), `ops[]` (two envelopes sealed
-under `CK_{e+1}` by the remover: `device_revoke` then `epoch_start` carrying
-`CK_e`), `has_add` and, if 1, `add` = `{DR, authority, request_id, rec_sig,
-join_id, welcome, welcome_sig}`, and `sig` = SIG_ROTATE. The relay, in one
-transaction: verifies the signature and that the remover is active and not the
-target; checks `expect_epoch == epoch` (first writer wins; a concurrent rival is
-locked out); for mode 1 checks **`final_counter` equals the relay's last
-accepted counter for the target, else `final_counter_stale` with `expected`**
-(the remover then catches up to that counter and retries, so no accepted op of
-the revoked device is silently dropped); removes the target (closes its
-sockets, deletes its push token), registers the added device, sets
-`epoch = min_epoch = e+1`, stores grants, recovery grants and the welcome, and
-appends the two ops. Later class-0 ops with `epoch < min_epoch` get
-`stale_epoch`. A remaining phone that was offline gets its grant in `ready`,
-checks the remover is an active roster device, decapsulates, checks the epoch,
-re-seals unsent outbox items under the new key with the same counters (3.4) and
-checks that the `epoch_start` chain value equals its `CK_e`; a mismatch raises an
-alert and keeps the old state. If a hostile relay delivers a revoked device's op
-with `counter > final_counter` after we applied it, we recompute state without
-it and raise a notice.
+recovery key not dropped; the relay refuses if any is missing, so bundles are
+re-sealed on **every** rotation), `ops[]` (sealed under `CK_{e+1}` by the
+remover: mode 1 `device_revoke` then `epoch_start`; mode 2 `epoch_start` only;
+`epoch_start` carries `CK_e`), `has_add` and, if 1, `add` = `{DR, authority,
+req_id, rec_sig, join_id, welcome, welcome_sig}`, and `sig` = SIG_ROTATE. In
+one transaction the relay: verifies the signature and that the remover is
+active and not the target; checks `expect_epoch == epoch` (first writer wins);
+for mode 1 checks **`final_counter` equals its last accepted counter for the
+target, else `final_counter_stale` with `expected`** (with the freeze in place
+the remover can always catch up, so no accepted op of the revoked device is
+silently dropped); removes the target (closes sockets, deletes its push token),
+registers the added device, sets `epoch = min_epoch = e+1`, stores grants,
+recovery grants, the welcome and the **whole request as the rotate record**, and
+appends the `ops`. Afterwards class-0 ops need `epoch == e+1`.
+
+*Receiving a rotate (every other phone, including one that was offline).* The
+relay's `epoch` message or `ready.rotates` delivers the full rotate record.
+1. Require `new_epoch = our_epoch + 1` (else fetch the missing records first).
+2. Verify SIG_ROTATE under the remover's key **from our own roster**; the
+   remover must be an active roster device other than the target, and for
+   `add` the authority must be valid under 4.1. Reject otherwise.
+3. Decapsulate our `grants[]` entry to get a *candidate* `CK'`. Do not use it.
+4. Verify the record's `epoch_start` envelope (remover signature, next counter
+   of the remover), open it under `CK'`, and check that it names `new_epoch` and
+   that `prev_key` equals our `CK_e`; for mode 1 also verify the `device_revoke`
+   against the record fields. **Only now** adopt `CK'`, set the epoch, and
+   re-seal and send any unsent outbox items (3.4). If anything is missing or
+   fails, wait and retry; never seal under `CK'`; after `GAP_TIMEOUT` show
+   "a key change could not be verified". A relay that substitutes its own
+   grant cannot sign SIG_ROTATE, and a stale or foreign record fails step 1 or 2.
+
+If a hostile relay later delivers a revoked device's op with
+`counter > final_counter` after we applied it, we recompute state without it and
+raise a notice.
 
 **6.4 What old phones can read.** Everything they held locally and any epoch
 `<= e` ciphertext they fetched. After removal the relay refuses them and they
@@ -438,20 +494,21 @@ couple keys; a new or restored phone holds only `CK_current` and reads older
 epochs by walking `epoch_start` backwards.
 
 **6.6 Replacement-join (stage 1a, the reinstall and lost-phone path).** From a
-remaining active phone R: "Add a new phone". R makes an invite with
-`kind = 2` (QR mode 2); the new phone joins exactly as in section 8 (same
-secret, name, MAC, mutual QR confirmation). Instead of `decision`, R then sends
-one `rotate`: mode 1 revoking the old device in the slot being replaced
-(R itself if R is replacing itself), `add` with authority 1 (R is in the other
-slot) or 2 (R is in the same slot and is revoked by this rotate), `welcome` =
-HybridSeal of `CK_{e+1}` as in 8.2 with `epoch = e+1`, and no recovery grants.
-This moves from 1b into 1a: sections 6.1 to 6.5, the `rotate` request, op types
-0x0002 and 0x0003 and `device_add` authorities 1 and 2. Personal lists, the
-recovery key and snapshots stay in 1b, so in 1a a replaced phone loses nothing
-that is not shared (D11).
+remaining active phone R ("Add a new phone"): R is always the remover and sits
+in the **other** slot than the phone being replaced. R makes an invite with
+`kind = 2` (QR mode 2, `slot` = the replaced phone's slot); the new phone joins
+exactly as in section 8 (same secret, name, MAC, mutual QR confirmation). Instead
+of `decision`, R freezes the old device (if it can still reach the relay), then
+sends one `rotate`: mode 1 revoking the old device, `add` with authority 1,
+`welcome` = HybridSeal of `CK_{e+1}` with `epoch = e+1` and the full roster
+(8.2), no recovery grants (1a). If the old phone still exists it is simply
+revoked. This moves from 1b into 1a: 6.1 to 6.5, the `freeze` and `rotate`
+requests, ops 0x0002 and 0x0003 and `device_add` authority 1. Personal lists,
+the recovery key and snapshots stay in 1b (D11).
 
 **6.7 Rotation without removal (mode 2).** Used after a denied restore and by a
-restoring phone (9.4): same request, `revoke_device_id` and `final_counter` zero.
+restoring phone (9.5, 9.6): same request, `revoke_device_id` and `final_counter`
+zero, no freeze, `ops` = `epoch_start` only.
 
 ## 7. Snapshots both phones confirm (stage 1b)
 
@@ -461,20 +518,30 @@ Snapshot = kind 0x02 envelope, `counter = 0`, `key_class = 0`, sealed under
 ```
 fmt u16 (data-model id)
 vv_count u8 ; vv: vv_count x ( device_id b16 || counter u64 )
-roster LEN32(canonical bytes: every roster entry with DR, status, final_counter, authority; every recovery registration)
+couple_nonce b32
+roster LEN32(ROSTER)          (2.2: every entry with status and final_counter, every recovery registration)
 keyring_count u16 ; keyring: x ( epoch u32 || CK b32 )
 state_hash b32 = SHA-256(state_blob)
 state_blob LEN32(canonical state at vv, defined by the data-model issue)
 ```
 
-`cover_seq` is the highest relay sequence the uploader had applied.
+`cover_seq` is the highest relay sequence the uploader had applied. The
+`state_blob` covers **class-0 (shared) state only**; personal-class ops are never
+in it.
 
 **Which ops the relay may drop: only key-class 0 ops with `seq <= cover_seq`.**
 Personal-class ops (key class 1) are never dropped, because a snapshot is sealed
 under the couple key and the partner's phone cannot read the owner's private
-list, so those ops are the only backup of it. Consequence (D13): they count
-against the 25 MiB quota for ever (a private list of a few hundred ideas is
-well under 1 MiB); a later version can add an owner-confirmed personal snapshot.
+list, so those ops are the only backup of it. Consequence (D13, D18): each slot's personal ops count against
+`PERSONAL_QUOTA` = 2 MiB for ever, reserved inside the 25 MiB cap so a hostile
+partner or a looping client can fill their own slot only (`personal_full`, shown
+as "private list is full") and never the shared space; a later version can add an
+owner-confirmed personal snapshot. **Catch-up from a snapshot:** the relay sends
+the snapshot, then every kept personal op flagged `kept`, then ops above
+`cover_seq`. A restored phone sets `applied[d] = snap.vv[d]`; `kept` items below
+that are verified (signature) and applied or stored by (device, counter) without
+the duplicate-content alarm (3.3 rule 9), because it never held an earlier copy.
+The owner replays its own kept personal ops to rebuild its private list.
 
 **Confirmation rule.** A phone sends `snap_confirm` only if all hold:
 1. it has applied (or consumed) every relay op with `seq <= cover_seq`;
@@ -530,13 +597,18 @@ kn = KDF(s,"","pair-name",couple_id,32)   mk = KDF(s,"","pair-mac", couple_id,32
    shown as "not the phone in front of you" and Decline burns the invite.
 4. Confirm (pair): the inviter builds `welcome = HybridSeal(joiner kem_pk,
    extra = sk, AAD_WELCOME, WELCOME_PT)` and `welcome_sig` (SIG_WELCOME), plus a
-   signed `device_add` (authority 1) for the joiner, and sends `decision`. The
+   signed `device_add` (authority 1) for the joiner, and sends `decision`. `WELCOME_PT` carries the full
+   ROSTER (2.2) and `couple_nonce`, so a replacement-joiner can verify the whole
+   history, including ops of devices that are no longer active. The
    relay registers the joiner and deletes the welcome after the joiner's
    `DELETE`. (For mode 2 the inviter sends `rotate`, 6.6.)
 5. Joiner decrypts (needs `sk` and its KEM secret key), checks that the inviter
    DR in the plaintext hashes to `inviter_fp` from QR1, verifies `welcome_sig`,
-   installs `CK`, the epoch and the roster, zeroes `s`, and syncs from
-   `since = 0`.
+   checks that the ROSTER is well formed and contains the inviter DR, installs
+   `CK`, the epoch, `couple_nonce` and the roster, zeroes `s`, and syncs from
+   `since = 0`. It trusts the roster exactly as far as it trusts the inviter,
+   whom QR1 authenticated, and then checks every signed roster op in the log
+   against it; a contradiction aborts with a notice.
 
 **8.3 Why this is safe without a typed code, and the assumptions.** The QR
 images are shown on and scanned between two phones in person, an optical channel
@@ -572,53 +644,62 @@ only. `rsig` gates the download by challenge-response (SIG_RFETCH); nothing
 secret crosses the wire. Confidentiality does not depend on the gate: the
 bundle is encrypted to `rkem_pk` and under `bk`.
 
-**9.3 Bundle (per partner slot).** `recovery_grant = HybridSeal(rkem_pk, "",
-AAD_RGRANT, CK_current || epoch)`, re-made by whoever rotates (6.3);
-`personal_blob = AEAD(bk, nonce, AAD_BUNDLE, PK ring (epoch u32, key b32))`,
-changed only by that partner's phone. The log's 0x0004 `recovery_register` gives
-the other partner's phone `rsig_pk` and `rkem_pk` for 9.4. **Self-test (D14):**
-the owner's phones keep the `rkem` seed (not RK) and, at creation and after every
-epoch change, fetch their slot's `recovery_grant`, decapsulate it and check it
-equals the current `CK`; a failure raises a notice. At creation the app also asks
-the user to re-enter three random words from the phrase.
+**9.3 Bundle (per partner slot) and registration.**
+`recovery_grant = HybridSeal(rkem_pk, "", AAD_RGRANT, CK_current || epoch)`,
+re-made by whoever rotates (6.3); `personal_blob = AEAD(bk, nonce, AAD_BUNDLE,
+PK ring (epoch u32, key b32))`, changed only by that partner's phone.
+**Registration** (op 0x0004, `PUT /recovery/{slot}`): valid only from an active
+device of that slot, carrying `pop`, a signature by `rsig` over SIG_REGPOP, so
+the registrant proves it holds the recovery key and a partner cannot register or
+overwrite the other's keys. The relay checks the caller's slot and `pop`; phones
+treat the **latest valid 0x0004 in the log** as the truth and alert when
+`ready.recovery` disagrees. **Self-test (D14):** the owner's phones keep the
+`rkem` seed (not RK) and, at creation and after every epoch change, fetch their
+slot's `recovery_grant`, decapsulate it and check it equals the current `CK`; a
+failure raises a notice. At creation the app also asks the user to re-enter
+three random words from the phrase.
 
 **9.4 Restore on a new phone and the partner-confirmation rule.**
 
 1. New phone fetches the bundle (9.2), gets `CK_current` and `PK_p`, makes its
-   own `DR`, and posts `restore` with SIG_RESTORE (by `rsig`, covering
-   couple, slot, `req_id`, both public keys and `created_at`) and SIG_RPOP (by
-   the new device key).
+   own `DR`, and posts `restore` with SIG_RESTORE (by `rsig`, covering couple,
+   slot, `req_id`, both public keys and `created_at`) and SIG_RPOP (by the new
+   device key).
 2. The relay sends `restore_request` to the partner's devices and the replaced
-   phone (shown on screen with the device short id and time). **The partner's
-   phone verifies `rsig_sig` against the `rsig_pk` registered by 0x0004 and
-   `dev_sig` against the DR keys before it offers Confirm** (a relay that swaps
-   in its own keys cannot produce `rsig_sig`).
+   phone (shown with the device short id and time). **The partner's phone
+   verifies `rsig_sig` against the `rsig_pk` of the latest valid 0x0004 in its
+   log, and `dev_sig` against the DR keys, before it offers Confirm** (a relay
+   that swaps in its own keys cannot produce `rsig_sig`).
 3. *Partner active* (a device of the other slot connected within
    `ACTIVE_WINDOW`): the relay registers the new device only through the
-   partner's `rotate` (mode 1 revoking the old device of that slot, `add` with
-   authority 1, a `grants[]` entry for the new device sealed to its verified
-   `kem_pk`). `deny` ends the request (9.5).
-4. *Partner not active*: after `RESTORE_WAIT` the new phone may `complete`
-   (relay registers it, removes the old device, returns its last counter), then
-   posts `device_add` (authority 3, `rec_sig` = SIG_RADD, envelope signed by the
-   new device itself), `device_revoke` for the old device with the returned
-   counter, and a `rotate` in mode 2. Old phones get notices during the wait.
+   partner's `rotate` (mode 1 revoking the old device of that slot after a
+   freeze, `add` with authority 1, a `grants[]` entry for the new device sealed
+   to its verified `kem_pk`). Only a device of the **other** slot can authorize,
+   so a partner cannot confirm its own restore. `deny` ends the request (9.5).
+4. *Partner not active*: after `RESTORE_WAIT` the new phone completes the
+   restore alone (9.6).
 5. *Phones enforce too.* A phone accepts an authority-3 `device_add` only if
-   **its own previous successful sync, by its local clock, was more than
-   `ACTIVE_WINDOW` before it first saw the op** (the author's `hlc` is never
-   used). Otherwise it marks the new device untrusted, ignores its ops and sends
-   it no grant. A live phone therefore cannot be talked into accepting a device
-   it never confirmed; on its return after a long absence a phone shows "a
-   recovery key was used on <date>" and offers to revoke and rotate.
+   **its own previous contact with the relay, by its local clock, was more than
+   `ACTIVE_WINDOW` before it first saw the op.** The author's `hlc` is never
+   used. "Contact" is any connection **attempt** the phone made while the app was
+   in use, successful or not, so a relay that denies service cannot manufacture
+   inactivity: if the phone tried to connect within the window it counts itself
+   as active, rejects the add, marks the new device untrusted (ignores its ops,
+   sends it no grant) and shows "the relay may be blocking you; a recovery key
+   was used". While the relay is unreachable the phone shows "cannot reach the
+   relay since <date>" and never treats the partner as inactive on that basis. A
+   phone that really was unused for the window shows "a recovery key was used on
+   <date>" and offers to revoke and rotate.
 
 **9.5 Deny, and a third client with a stolen recovery key.**
-*On deny* the denying phone sends `rotate` mode 2 with `drop_slots` for the
-denied slot (the relay deletes that slot's registration, bundle and rid), and
-prompts the slot's owner, on the owner's own phone, to make a new recovery key
-(the denying phone cannot: it lacks `PK_p` and `bk`). **The personal key does not
-change** (D5, D10): a thief holding the key has already decrypted `personal_blob`,
-so the owner's private-list ciphertext stays readable to the thief if the relay
-ever leaks it; the app says so.
+*On deny* the denying phone freezes nothing and sends `rotate` mode 2 with
+`drop_slots` for the denied slot (the relay deletes that slot's registration,
+bundle and rid) and no recovery grant for it, and prompts the slot's owner, on
+the owner's own phone, to make a new recovery key (the denying phone cannot: it
+lacks `PK_p` and `bk`). **The personal key does not change** (D5, D10): a thief
+holding the key has already decrypted `personal_blob`, so the owner's
+private-list ciphertext stays readable to the thief if the relay ever leaks it;
+the app says so.
 *Honest relay, thief with RK:* can download the bundle (learns `CK_current`,
 `PK_p`) but has no registered device key, so the relay serves no log; the
 partner's active phone sees the request and denies. *Hostile relay plus thief:*
@@ -626,11 +707,39 @@ reads everything up to the current epoch silently and can hide the request
 (W2), but a live phone rejects its writes (9.4 step 5) and never sends it a later
 key unless it is added; the relay can also always delete data.
 
+**9.6 Restore completion (partner not active).**
+1. Preconditions, checked by the relay: the request exists and is not denied,
+   `RESTORE_WAIT` (72 h) has passed and `RESTORE_TTL` (7 d) has not, and no device
+   of the other slot connected within `ACTIVE_WINDOW`. Old phones got notices
+   throughout.
+2. The new phone sends `complete`: `ts`, `rsig_sig` = SIG_RCOMPLETE (so every
+   attempt is bound to a fresh time and one `req_id`), `dev_sig` = SIG_HTTP.
+3. The relay verifies both against the registered `rsig_pk` and the DR from the
+   request, accepts it once, registers the new device, removes the old device of
+   that slot (closing its sockets and deleting its token) and replies
+   `{last_counter_of_replaced, epoch = e, head_seq}`.
+4. The new phone connects as a normal device and catches up fully (it already
+   holds `CK_e` from the recovery grant; older epochs by the chain).
+5. It posts, sealed under `CK_e` at epoch `e`: `device_add` (authority 3, DR,
+   `req_id`, `rec_sig` = SIG_RADD; the envelope is signed by the new device,
+   allowed by rule 3's exception) and `device_revoke` (old device,
+   `final_counter` = the returned value, `new_epoch` = `e+1`, the epoch of the
+   rotate that follows).
+6. It posts `rotate` mode 2 as the remover: `grants[]` for every other active
+   device (the partner, using the partner's DR from the roster), `recovery_grants[]`
+   for each registered recovery key (including its own slot's), `ops` =
+   `epoch_start`.
+7. The partner's phone, on its next contact, applies 9.4 step 5 to the
+   authority-3 add. If accepted it processes the rotate record normally (6.3). If
+   rejected it raises the alert; it stays at epoch `e`, cannot read epoch `e+1`,
+   and the partner recovers with its own recovery key, whose grant for `e+1` was
+   re-sealed in step 6 (W12).
+
 ## 10. Stage map, versions and extension rules
 
 | Stage | In this spec |
 | --- | --- |
-| 1a | 1 to 5 (no snapshots, recovery, personal class), 6.1 to 6.6 (revoke, rotate, replacement-join), 8 (QR pairing with mutual QR confirmation), push, quotas, expiry, leave and delete. Whole log kept. |
+| 1a | 1 to 5 (no snapshots, recovery, personal class), 6.1 to 6.6 (revoke, freeze, rotate, replacement-join), 8 (QR pairing with mutual QR confirmation), push, quotas, expiry, leave and delete. Whole log kept. |
 | 1b | personal-class ops and personal list, 6.7, 7 (snapshots), 9 (recovery, restore, deny) |
 | 2 | link pairing: invite link carries only an invite id; both phones send X-Wing public keys and the joiner its ciphertext; a short code `sas` over the whole transcript is shown on both phones and compared by voice before the couple key is released, designed with commit-then-reveal so a key-grinding attacker cannot match it (a code derived only from public keys can be ground offline). Sealed answers: commit (SHA-256 of answers and 32 random bytes) then reveal, as CRITICAL op types. Relay hardening and load test. |
 
@@ -660,7 +769,7 @@ duplicated (device, counter) with identical and with different content; a gap;
 swapped `device_id`; cross-couple; stale epoch; S >= L and non-canonical A or R;
 non-zero padding; inner field not matching header; unknown `v`; unknown op
 type with and without CRITICAL; `vv` ahead of our counter; foreign class-1 op
-that cannot be decrypted (must not stall); restore request with swapped keys.
+that cannot be decrypted (must not stall); restore request with swapped keys; a rotate record with a substituted grant; a `kept` personal op after a snapshot (no alarm); a class-0 op with a future epoch.
 
 | Attack (design 8.11 and others) | Rule that defeats it |
 | --- | --- |
@@ -675,6 +784,9 @@ that cannot be decrypted (must not stall); restore request with swapped keys.
 | Third client, stolen recovery key | partner confirmation, relay and phone side (9.4, 9.5) |
 | Removed phone keeps reading | rotate, `final_counter` check (6.3, 6.4) |
 | Relay hides a rotation | 3.3 rule 6 |
+| Relay forges a key grant, or swaps the whole rotate record | SIG_ROTATE under the roster key, then `epoch_start` chain check before use (6.3) |
+| Stolen phone stalls its own removal | freeze, then `final_counter` check (6.3) |
+| Partner overwrites the other's recovery registration | 0x0004 authority and `pop` (4, 9.3) |
 | Relay rollback or data loss | cursor reset, re-upload (3.4) |
 | Counter reuse after a restore | device-only keys, catch-up before send (2.1, 3.4) |
 | Re-claim of a deleted space | derived `couple_id` (2.1) |
@@ -713,35 +825,38 @@ D11 onwards are new in this revision. Numbers stay stable.
 | D8 | Keys stay on one device | allow OS backup, or device-only | Device-only | A phone restored from backup must re-pair or use the recovery key. |
 | D9 | "Partner has not received your changes" warning | 24 h, never, sooner | 24 h | Exposes a stalled relay or dead phone; may nag on holiday. |
 | D10 | After a denied restore | rotate the couple key, drop that recovery key and ask its owner to make a new one (changed from "replace automatically") | As stated | The denying phone cannot make the other partner's new key, so that partner is prompted on their own phone; the private-list key stays exposed (D5). |
-| D11 | **Scope change:** replacement-join in stage 1a (reinstall or lost phone, started from the remaining phone by QR, revokes the old phone and starts a new epoch) | build it in 1a, or accept leave-and-recreate in 1a | Build it in 1a | The two real phones can survive a reinstall (dev builds get reinstalled often) without losing the shared list. Moves sections 6.1 to 6.5, `rotate`, ops 0x0002 and 0x0003 from 1b into 1a. Alternative: the couple starts a new space and copies ideas from the read-only copy. |
+| D11 | **Scope change:** replacement-join in stage 1a (reinstall or lost phone, started from the remaining phone by QR, revokes the old phone and starts a new epoch) | build it in 1a, or accept leave-and-recreate in 1a | Build it in 1a | The two real phones can survive a reinstall (dev builds get reinstalled often) without losing the shared list. Moves sections 6.1 to 6.5, `freeze`, `rotate`, ops 0x0002 and 0x0003 from 1b into 1a. **Added 1a attack surface:** key rotation and device removal exist in the first build, so a bug there (a forged grant, a stalled removal, a roster that diverges) can lock the couple out or leak new writes; this is the code reviewers found most defects in. Alternative: leave and recreate in 1a (the couple starts a new space and copies ideas from the read-only copy), with rotation staying in 1b. |
 | D12 | **Design change:** the in-person QR pairing gets a mandatory second step, the inviter scanning the joiner's phone (replaces "needs no comparison step") | none (design text), second QR scan, short typed code | Second QR scan | Takes a few more seconds and both cameras; stops a person who photographed the QR plus a hostile relay from becoming the partner. A short code was rejected as weaker because it can be ground offline. |
-| D13 | Private-list operations are never compacted | never drop, or owner-confirmed personal snapshot later | Never drop in v1 | They keep using the 25 MiB cap for ever (small); the backup of the private list survives snapshots. |
+| D13 | Private-list operations are never compacted | never drop, or owner-confirmed personal snapshot later | Never drop in v1 | They keep using their reserved space for ever (small); the backup of the private list survives snapshots. |
 | D14 | The phone keeps the recovery KEM seed (not the key) | keep and self-test, or keep nothing | Keep and self-test | A broken recovery backup is noticed within one key change instead of years later; the seed cannot reveal the phrase. |
 | D15 | Retention beyond the design: leave tombstone | 90 days, 30 days, none | 90 days | A partner offline for up to three months still learns the space was ended. The relay keeps about 150 bytes for that time. |
 | D16 | QR opens only in the app | in-app scanner only, or also a link that opens the app | In-app scanner only | Scanning with the system camera will not open Buridan, but no other app can intercept the secret. |
+| D17 | Removing a phone first freezes it at the relay | freeze up to 10 min (at most 5 a day), or no freeze | Freeze | The removed phone cannot write for up to 10 minutes while the removal is prepared; the other partner sees who froze whom. Without it a still-online stolen phone can stall its own removal. |
+| D18 | Private-list size cap | 2 MiB per partner, other values, or share the space cap | 2 MiB per partner, reserved | A full private list shows "private list is full" and cannot be compacted in v1; it can never use up the shared space or be starved by it. |
+| D19 | Phone changes per day | 2 key rotations a day, other values | 2 a day | Replacing a phone twice in a day is the most a couple can do; it caps how fast a hostile partner can churn the device list. |
 
 ## Self-review notes
 
-First draft, my own pass: added the inner author copy and equivocation alarm;
-ignored a relay's `your_last_counter` unless verified; made keys device-only;
-moved bundle re-sealing to the recovery KEM key; added the snapshot `state_hash`;
-split bad signatures from bad AEAD; trusted only the signed roster. A noble
-script (versions in section 1) checked sizes, strict verify, seeded X-Wing keygen
-and 24-word BIP39.
+First draft, my own pass: inner author copy and equivocation alarm; ignore a
+relay's `your_last_counter` unless verified; device-only keys; bundle re-sealing
+via the recovery KEM key; snapshot `state_hash`; bad signature versus bad AEAD;
+trust only the signed roster. First review round: the C1, C2, I1 to I9 and M1 to
+M11 changes listed in the commit history of this file.
 
-Revision after the independent review (this pass, all findings addressed in the
-text above; none of it is yet reviewed):
-- C1 restore key swap: `rsig_sig` checked (9.4). C2 compaction: class-1 never dropped (7).
-- I1 foreign class-1 ops (3.3 rule 5). I2 replacement-join in 1a (6.6, D11).
-- I3 `final_counter_stale` (6.3). I4 mutual QR (8). I5 local-clock rule (9.4).
-- I6 deny (9.5). I7 snapshot rules (7). I8 `MAX_ACTIVE` (4.1). I9 layouts (2.2).
-- M1 to M11: Ed25519 note, pinned older versions, `kn`, no URL scheme, epoch
-  stop, `counter_gap` as ack, u64 strings and missing rows, inviter-side expiry,
-  recovery self-test, tombstone and UTC quiet range justified, derived `couple_id`.
-- I replaced the reviewer's suggested short code with a second QR scan, because
-  a code computed from public keys and `s` can be ground offline by whoever holds
-  `s`; the choice is D12. Script checks for the Ed25519 claims and sizes only; no
-  test vector bytes are claimed.
+Second review round (this pass; none of it has been reviewed yet):
+- N1 forged grant: rotate is delivered and verified as a signed record, and
+  nothing is sealed under the new key until `epoch_start` opens and chains (6.3).
+- N2: welcome carries the full ROSTER and `couple_nonce` (2.2, 8.2).
+- N3: no self-revocation; the remaining phone is always the remover (6.1).
+- N4: kept personal ops are flagged and handled in rule 9; `PERSONAL_QUOTA` (4, 7).
+- N5: freeze with timeout and signed record (6.3). N6: registration authority and
+  proof of possession (4, 9.3). I1 rule 9 kept; I5 attempts count as contact (9.4);
+  I8 rate limits and roster compaction (4.1).
+- Minor: `future_epoch` check, mode 2 ops, SIG_RCOMPLETE with `ts`, one name
+  `req_id`, `couple_id` from `couple_nonce`, section 9.6.
+- I checked the new layouts by reading them against each other (sizes: DR 1265,
+  ROSTER entry 1275, welcome plaintext 2625 with two entries); I ran no new
+  script and claim no test-vector bytes.
 
 ## Known weak points (for the reviewer)
 
@@ -750,22 +865,23 @@ text above; none of it is yet reviewed):
 - W2: stolen recovery key plus hostile relay gives silent read of epochs up to
   the current one, and the request can be hidden.
 - W3: revoking a phone does not erase ciphertext it already downloaded.
-- W4: personal keys never rotate (D5); personal ops share epoch 1; a denied
-  restore leaves the private-list key exposed.
+- W4: personal keys never rotate (D5); a denied restore leaves the private-list
+  key exposed.
 - W5: pairing relies on the second scan; there is no fallback if a camera is
-  broken (the owner would pick another option under D12).
-- W6: a hostile partner can revoke the other or fill the shared quota with valid
-  ops (rate limits only slow this).
-- W7: space-creation abuse relies on per-IP limits at the edge; many-IP bots
-  remain (stage 2 load test).
+  broken.
+- W6: a hostile partner can revoke the other, churn the roster (2 a day, 32 days
+  to the cap before 1b compaction) or fill the shared class-0 quota; only rate
+  limits slow it, and the victim can leave.
+- W7: space-creation abuse relies on per-IP limits at the edge.
 - W8: snapshot rules 3 and 4 depend on a canonical state format from the
-  data-model issue; without it the confirmation falls back to rules 1, 2 and 5
-  only, which a lying snapshot could pass.
-- W9: X-Wing in `@noble/post-quantum` 0.7.1 is only size-checked here; it must
-  pass the draft's known answers before use, and the draft may still change.
+  data-model issue; without it confirmation falls back to rules 1, 2 and 5.
+- W9: X-Wing in `@noble/post-quantum` 0.7.1 is only size-checked; it must pass
+  the draft's known answers before use.
 - W10: HLC is author-chosen, so a hostile partner can back-date within limits.
-- W11: class-1 ops grow without bound (small, counted in the quota).
-- W12: the 14-day activity window and 72 h wait are guesses; a partner on a long
-  trip without sync could be bypassed by a thief holding the recovery key.
-- W13: this document is long (about ten printed pages); the summary page is
-  self-contained, the rest is reference.
+- W11: personal ops are bounded by `PERSONAL_QUOTA` but never compacted.
+- W12: the 14-day window and 72 h wait are guesses; a restore completed while
+  the partner was away can leave the partner at an older epoch until it
+  recovers with its own key (9.6 step 7).
+- W13: this document is long; the summary page is self-contained.
+- W14: the freeze lets a hostile partner mute the other's phone for 10 minutes,
+  5 times a day (visible, signed).
