@@ -330,8 +330,9 @@ export async function connect(
 }
 
 /**
- * Register a second device in slot 1 by writing the row directly in the Space object. There is
- * no production route for this before `finalize` (task 4); tests that need two phones seed it.
+ * Register a second device in slot 1 by writing the row directly in the Space object, and mark the
+ * space paired, as `finalize` does. Tests that need two phones without going through pairing seed
+ * it. (A space that stays unpaired ends after UNPAIRED_TTL; a paired one after a year idle.)
  */
 export async function seedDevice(
   stub: DurableObjectStub<Space>,
@@ -347,6 +348,7 @@ export async function seedDevice(
       device.dr,
       NOW,
     );
+    state.storage.sql.exec('UPDATE space SET paired_at = ? WHERE id = 1', NOW);
   });
 }
 

@@ -28,6 +28,7 @@ import {
   PUSH_RECEIPT_DELAY,
   PUSH_RECEIPT_TTL,
   SPACE_QUOTA,
+  TOMBSTONE_TTL,
   UNPAIRED_QUOTA_BYTES,
   UNPAIRED_QUOTA_OPS,
   UNPAIRED_TTL,
@@ -43,7 +44,7 @@ import {
   pushSender,
   type PushReceipt,
 } from './push';
-import { SCHEMA_VERSION, createSchema, migrate } from './schema';
+import { SCHEMA_VERSION, TABLES, createSchema, migrate } from './schema';
 import {
   DR_LEN,
   b64u,
@@ -57,6 +58,7 @@ import {
   sha256,
   sigCreateInput,
   sigHttpInput,
+  sigLeaveInput,
   sigOpInput,
   sigWsInput,
   verifierOf,
@@ -203,8 +205,14 @@ export function hostOf(request: Request): string {
  * at most sqlite_master and writes nothing. Tables appear only in a valid `POST /v1/spaces`.
  */
 export class Space extends DurableObject {
-  /** Whether this couple has been created (its tables exist). */
+  /** Whether this couple has been created and is alive (its tables exist). */
   private created: boolean;
+  /**
+   * Whether the couple left: only the tombstone table is left, and every route but the tombstone
+   * read answers `gone`. Kept in memory, set from the same probe as `created`, so a gone answer
+   * reads nothing.
+   */
+  private tombstoned: boolean;
   /** Rows written and read by this instance's SQL, for the cost tests. */
   rowsWritten = 0;
   rowsRead = 0;
@@ -213,7 +221,9 @@ export class Space extends DurableObject {
     super(ctx, env);
     // The pong comes from the runtime without waking the object: no handler, no storage.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
-    this.created = this.probeCreated();
+    const state = this.probeState();
+    this.created = state === 'alive';
+    this.tombstoned = state === 'tombstoned';
     if (this.created) this.migrateIfNeeded();
   }
 
@@ -226,12 +236,17 @@ export class Space extends DurableObject {
     return rows;
   }
 
-  /** The only thing an unknown couple ever costs: one look at sqlite_master. */
-  private probeCreated(): boolean {
-    return (
-      this.sql("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'space'")
-        .length > 0
-    );
+  /**
+   * The only thing an unknown couple ever costs: one look at sqlite_master. A living couple has
+   * the `space` table; one that left has only `tombstone`; one that never existed, or whose
+   * tombstone ended, has neither.
+   */
+  private probeState(): 'alive' | 'tombstoned' | 'none' {
+    const names = this.sql(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('space', 'tombstone')",
+    ).map((row) => row.name);
+    if (names.includes('space')) return 'alive';
+    return names.includes('tombstone') ? 'tombstoned' : 'none';
   }
 
   private migrateIfNeeded(): void {
@@ -249,14 +264,24 @@ export class Space extends DurableObject {
     if (request.method === 'POST' && url.pathname === '/v1/spaces') {
       return this.create(request);
     }
+    // ['', 'v1', 'spaces', {c}, ...rest]
+    const rest = url.pathname.split('/').slice(4);
+    if (request.method === 'GET' && rest.length === 1 && rest[0] === 'tombstone') {
+      return this.getTombstone();
+    }
+    // A couple that left answers `gone` to everything else, before any body is read, any key is
+    // looked up or any row is touched. The tombstone is public, so this reveals nothing new, and
+    // a route added later is covered without its own check.
+    if (this.tombstoned) return errorResponse('gone');
+    if (request.method === 'DELETE' && rest.length === 0) return this.leave(request);
     const ws = /^\/v1\/spaces\/[A-Za-z0-9_-]+\/ws$/.exec(url.pathname);
     if (request.method === 'GET' && ws) return this.upgrade(request);
     const pairing = this.routePairing(request, url.pathname);
     if (pairing) return pairing;
     const push = this.routePush(request, url.pathname);
     if (push) return push;
-    // The other routes arrive with the later tasks. Until then, and for a couple that was never
-    // created, the answer comes from memory: no storage is touched.
+    // Anything else, and every route of a couple that was never created, is answered from
+    // memory: no storage is touched.
     return errorResponse('not_found');
   }
 
@@ -289,6 +314,11 @@ export class Space extends DurableObject {
     }
   }
 
+  /** The answer for a couple with no live space: `gone` if it left, else `not_found`. */
+  private ended(): Response {
+    return errorResponse(this.tombstoned ? 'gone' : 'not_found');
+  }
+
   /** `|ts - now|` must be within the window, else clock_skew with the relay's time. */
   private checkSkew(ts: bigint): Response | null {
     const t = now();
@@ -307,7 +337,7 @@ export class Space extends DurableObject {
    */
   async authenticateHttp(request: Request, body: Uint8Array): Promise<AuthResult> {
     const fail = (response: Response): AuthResult => ({ ok: false, response });
-    if (!this.created) return fail(errorResponse('not_found'));
+    if (!this.created) return fail(this.ended());
     const header = request.headers.get('authorization') ?? '';
     const match = /^Buridan device=([A-Za-z0-9_-]+), ts=([0-9]+), sig=([A-Za-z0-9_-]+)$/.exec(
       header,
@@ -356,10 +386,7 @@ export class Space extends DurableObject {
 
   /** `GET /v1/spaces/{c}/ws`: accept the socket, hand the phone a challenge, arm the deadline. */
   private async upgrade(request: Request): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
-    if (this.sql('SELECT 1 AS found FROM tombstone LIMIT 1').length > 0) {
-      return errorResponse('gone');
-    }
+    if (!this.created) return this.ended();
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
       return errorResponse('bad_request');
     }
@@ -394,6 +421,8 @@ export class Space extends DurableObject {
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = this.attachmentOf(ws);
+    // A socket that outlived its space (the tables are gone) has nothing to talk to.
+    if (!this.created) return this.reject(ws, this.tombstoned ? 'gone' : 'not_found');
     if (!attachment) return this.reject(ws, 'unauthenticated');
     if (!attachment.authed) {
       if (typeof message !== 'string' || message.length > HELLO_FRAME_MAX) {
@@ -895,7 +924,7 @@ export class Space extends DurableObject {
 
   /** `PUT /spaces/{c}/invite`: a new QR kills the old one. */
   private async putInvite(request: Request): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const denied = await this.authenticateInviter(request, raw);
@@ -941,19 +970,22 @@ export class Space extends DurableObject {
       // Every join left is over (aborted or expired) and belongs to the invite that just died.
       this.sql('DELETE FROM joins');
     });
+    // The unused invite is deleted when it expires.
+    await this.scheduleAlarm(Number(expires));
     return jsonResponse({});
   }
 
   /** `POST /spaces/{c}/joins`: the joiner's request, authenticated by `jt` in the body. */
   private async postJoin(request: Request): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const body = parseJsonObject(raw);
     const jt = body ? bytesField(body, 'jt', 32) : null;
     if (!body || !jt) return errorResponse('bad_request');
 
-    // No await up to the alarm at the end.
+    // The couple may have left while the body was read. No await up to the alarm at the end.
+    if (!this.created) return this.ended();
     const t = now();
     const invite = this.sql(
       'SELECT verifier, expires_at, wrong_tokens, burned FROM invite WHERE id = 1',
@@ -1056,13 +1088,15 @@ export class Space extends DurableObject {
       mac: b64u(mac),
       sig_join: b64u(sigJoin),
     });
-    await this.scheduleAlarm(expiresAt);
+    // The invite had a deadline of its own and the join replaces it with a later one, so the
+    // alarm is pointed at the earliest of what is left, not just moved earlier.
+    await this.rearm();
     return jsonResponse({ join_id: b64u(id) }, 202);
   }
 
   /** `GET /spaces/{c}/joins/{j}`: the joiner's poll. */
   private async getJoin(request: Request, text: string | undefined): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const id = parseJoinId(text);
     if (!id) return errorResponse('bad_request');
     const join = this.authenticateJoiner(request, id, now());
@@ -1082,7 +1116,7 @@ export class Space extends DurableObject {
 
   /** `DELETE /spaces/{c}/joins/{j}/welcome`: the joiner has the welcome and asks for it gone. */
   private async deleteWelcome(request: Request, text: string | undefined): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const id = parseJoinId(text);
     if (!id) return errorResponse('bad_request');
     const join = this.authenticateJoiner(request, id, now());
@@ -1095,7 +1129,7 @@ export class Space extends DurableObject {
 
   /** `POST /spaces/{c}/joins/{j}/decision`: the inviter's Allow or Deny. */
   private async decision(request: Request, text: string | undefined): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, DECISION_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const denied = await this.authenticateInviter(request, raw);
@@ -1158,13 +1192,14 @@ export class Space extends DurableObject {
 
   /** `POST /spaces/{c}/joins/{j}/confirm`: the joiner's CONFIRM, forwarded to the inviter. */
   private async confirm(request: Request, text: string | undefined): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const id = parseJoinId(text);
     if (!id) return errorResponse('bad_request');
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
 
-    // No await from here to the end.
+    // The couple may have left while the body was read. No await from here to the end.
+    if (!this.created) return this.ended();
     const join = this.authenticateJoiner(request, id, now());
     if (!join) return errorResponse('not_found');
     const body = parseJsonObject(raw);
@@ -1193,7 +1228,7 @@ export class Space extends DurableObject {
 
   /** `POST /spaces/{c}/joins/{j}/finalize`: the human tapped Yes; the joiner is registered. */
   private async finalize(request: Request, text: string | undefined): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const denied = await this.authenticateInviter(request, raw);
@@ -1246,7 +1281,7 @@ export class Space extends DurableObject {
 
   /** `POST /spaces/{c}/joins/{j}/abort`: the inviter gives up; the welcome is deleted. */
   private async abort(request: Request, text: string | undefined): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const denied = await this.authenticateInviter(request, raw);
@@ -1301,7 +1336,7 @@ export class Space extends DurableObject {
 
   /** `PUT /spaces/{c}/devices/me/push`: this device's token and quiet range. */
   private async putPush(request: Request): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const auth = await this.authenticateHttp(request, raw);
@@ -1353,7 +1388,7 @@ export class Space extends DurableObject {
 
   /** `DELETE /spaces/{c}/devices/me/push`: forget this device's token, and any push held for it. */
   private async deletePush(request: Request): Promise<Response> {
-    if (!this.created) return errorResponse('not_found');
+    if (!this.created) return this.ended();
     const raw = await readBodyLimited(request, JSON_BODY_MAX);
     if (!raw) return errorResponse('too_large');
     const auth = await this.authenticateHttp(request, raw);
@@ -1491,6 +1526,8 @@ export class Space extends DurableObject {
       console.warn('push send failed');
       return;
     }
+    // The provider took its time, and the couple may have left meanwhile: nothing to record.
+    if (!this.created) return;
     const t = now();
     const due = t + PUSH_RECEIPT_DELAY;
     let tickets = 0;
@@ -1555,6 +1592,8 @@ export class Space extends DurableObject {
    */
   private async readReceipts(t: number): Promise<void> {
     for (;;) {
+      // The couple may have left during an earlier round.
+      if (!this.created) return;
       const due = this.sql(
         'SELECT ticket, device_id, token, created_at FROM push_tickets WHERE due_at <= ? ORDER BY due_at LIMIT ?',
         t,
@@ -1591,38 +1630,157 @@ export class Space extends DurableObject {
   }
 
   // ---------------------------------------------------------------------------------------
-  // The single alarm. It always targets the earliest deadline of everything that needs one.
-  // Today that is the hello deadline of an unauthenticated socket, the expiry of a pending or
-  // approved join, the end of a phone's quiet hours while a push is held for it, and the next
-  // receipt check. Later tasks add the unpaired TTL, invite expiry, inactivity and tombstone TTL
-  // to `nextDeadline`.
+  // Leave, tombstone and expiry (spec 5.2, 5.3). A leave drops every table but `tombstone`, which
+  // keeps the couple, the time, the leaver and the signature that proves it. An expiry drops all
+  // of them, so a space whose time is up leaves the same nothing a never-created couple has.
+  // DROP TABLE frees whole pages: it writes no row per op, however long the log is.
+  // ---------------------------------------------------------------------------------------
+
+  /** `DELETE /spaces/{c}`: a registered device ends the space, with a signature a partner can check. */
+  private async leave(request: Request): Promise<Response> {
+    if (!this.created) return this.ended();
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const auth = await this.authenticateHttp(request, raw);
+    if (!auth.ok) return auth.response;
+    const body = parseJsonObject(raw);
+    const deletedAt =
+      body && typeof body.deleted_at === 'string' ? parseU64(body.deleted_at) : null;
+    const leaveSig = body ? bytesField(body, 'leave_sig', 64) : null;
+    if (deletedAt === null || !leaveSig) return errorResponse('bad_request');
+
+    // Another call may have ended the space while the body was read. No await from here to the
+    // end of the transaction.
+    if (!this.created) return this.ended();
+    const t = now();
+    // The tombstone lives TOMBSTONE_TTL from the time the leaver signed, so a time far ahead
+    // would keep it for ever. A time in the past is the leaver's own loss.
+    if (deletedAt > BigInt(t + CLOCK_SKEW_MAX)) return errorResponse('bad_request');
+    const space = this.sql('SELECT couple_id FROM space WHERE id = 1')[0];
+    if (!space) return errorResponse('not_found');
+    const coupleId = bytesOf(space.couple_id);
+    if (!verifyStrict(leaveSig, sigLeaveInput(coupleId, deletedAt), auth.device.signPk)) {
+      return errorResponse('forbidden');
+    }
+
+    this.ctx.storage.transactionSync(() => {
+      this.dropTables('tombstone');
+      this.sql(
+        'INSERT INTO tombstone (id, couple_id, deleted_at, device_id, leave_sig) VALUES (1, ?, ?, ?, ?)',
+        ab(coupleId),
+        Number(deletedAt),
+        ab(auth.device.deviceId),
+        ab(leaveSig),
+      );
+    });
+    this.created = false;
+    this.tombstoned = true;
+    // Every connected phone is told, then every socket is closed, the silent ones included.
+    this.closeSockets(JSON.stringify({ t: 'space_deleted', deleted_at: String(deletedAt) }));
+    await this.setAlarmTo(Number(deletedAt) + TOMBSTONE_TTL);
+    return jsonResponse({});
+  }
+
+  /** `GET /spaces/{c}/tombstone`: public. Not found for a live space, an unknown one or an old tombstone. */
+  private getTombstone(): Response {
+    if (!this.tombstoned) return errorResponse('not_found');
+    const row = this.sql('SELECT couple_id, deleted_at, device_id, leave_sig FROM tombstone')[0];
+    // Past its life it is not served even if the alarm has not run yet.
+    if (!row || Number(row.deleted_at) + TOMBSTONE_TTL <= now()) return errorResponse('not_found');
+    return jsonResponse({
+      couple_id: b64u(bytesOf(row.couple_id)),
+      deleted_at: String(row.deleted_at),
+      device_id: b64u(bytesOf(row.device_id)),
+      leave_sig: b64u(bytesOf(row.leave_sig)),
+    });
+  }
+
+  /** Drop every table of this schema except `keep`. One transaction with whatever else the caller writes. */
+  private dropTables(keep?: string): void {
+    for (const name of TABLES) {
+      if (name !== keep) this.sql(`DROP TABLE IF EXISTS ${name}`);
+    }
+  }
+
+  /** Send `frame` (if any) to every authenticated socket, then close every socket. */
+  private closeSockets(frame?: string): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        if (frame !== undefined && this.attachmentOf(ws)?.authed) ws.send(frame);
+        ws.close(1000, 'space ended');
+      } catch {
+        // already closed
+      }
+    }
+  }
+
+  /** The space's time is up (unpaired day, or a year without activity): nothing is kept. */
+  private endSpace(): void {
+    this.ctx.storage.transactionSync(() => this.dropTables());
+    this.created = false;
+    this.tombstoned = false;
+    this.closeSockets();
+  }
+
+  /** When the live space ends: its unpaired day, or the year after its last activity once paired. */
+  private spaceEndsAt(): number | null {
+    const row = this.sql(
+      'SELECT paired_at, unpaired_expires_at, last_activity FROM space WHERE id = 1',
+    )[0];
+    if (!row) return null;
+    return row.paired_at === null
+      ? Number(row.unpaired_expires_at)
+      : Number(row.last_activity) + INACTIVITY_TTL;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // The single alarm. It always targets the earliest deadline of everything that needs one:
+  // the hello deadline of an unauthenticated socket, the end of an unpaired day or of a year of
+  // inactivity, the expiry of an unused invite, of a pending or approved join, the end of a
+  // phone's quiet hours while a push is held for it, the next receipt check, and the end of a
+  // tombstone. Calls only ever move it earlier (`scheduleAlarm`); the alarm itself, when it
+  // fires, points itself at what is left (`setAlarmTo`). A deadline that moved later (activity
+  // pushes the inactivity end out) is not written: the alarm fires early, finds nothing due and
+  // waits again.
   // ---------------------------------------------------------------------------------------
 
   /** The earliest pending deadline after `after`, or null when nothing waits. */
   private nextDeadline(after: number): number | null {
     let earliest: number | null = null;
-    if (this.created) {
-      const join = this.sql(
+    const consider = (at: unknown): void => {
+      if (at === null || at === undefined) return;
+      const n = Number(at);
+      if (n > after && (earliest === null || n < earliest)) earliest = n;
+    };
+    if (this.tombstoned) {
+      const row = this.sql('SELECT deleted_at FROM tombstone')[0];
+      if (row) consider(Number(row.deleted_at) + TOMBSTONE_TTL);
+      return earliest;
+    }
+    if (!this.created) return null;
+    consider(this.spaceEndsAt());
+    // An invite with no join is cleaned up at its expiry; one with a join is what the joiner's
+    // token is checked against until the space ends, so it has no deadline of its own.
+    consider(
+      this.sql(
+        'SELECT expires_at AS at FROM invite WHERE expires_at > ? AND NOT EXISTS (SELECT 1 FROM joins)',
+        after,
+      )[0]?.at,
+    );
+    consider(
+      this.sql(
         "SELECT MIN(expires_at) AS at FROM joins WHERE status IN ('pending', 'approved') AND expires_at > ?",
         after,
-      )[0];
-      if (join && join.at !== null) earliest = Number(join.at);
-      for (const row of [
-        this.sql(
-          'SELECT MIN(flush_at) AS at FROM push WHERE pending = 1 AND flush_at > ?',
-          after,
-        )[0],
-        this.sql('SELECT MIN(due_at) AS at FROM push_tickets WHERE due_at > ?', after)[0],
-      ]) {
-        if (row && row.at !== null && (earliest === null || Number(row.at) < earliest)) {
-          earliest = Number(row.at);
-        }
-      }
-    }
+      )[0]?.at,
+    );
+    consider(
+      this.sql('SELECT MIN(flush_at) AS at FROM push WHERE pending = 1 AND flush_at > ?', after)[0]
+        ?.at,
+    );
+    consider(this.sql('SELECT MIN(due_at) AS at FROM push_tickets WHERE due_at > ?', after)[0]?.at);
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.attachmentOf(ws);
-      if (!a || a.authed || a.deadline <= after) continue;
-      if (earliest === null || a.deadline < earliest) earliest = a.deadline;
+      if (a && !a.authed) consider(a.deadline);
     }
     return earliest;
   }
@@ -1633,25 +1791,51 @@ export class Space extends DurableObject {
     if (current === null || at < current) await this.ctx.storage.setAlarm(at);
   }
 
+  /** Point the alarm at exactly `at` (or remove it for null). Writes only when that changes it. */
+  private async setAlarmTo(at: number | null): Promise<void> {
+    const current = await this.ctx.storage.getAlarm();
+    if (at === null) {
+      if (current !== null) await this.ctx.storage.deleteAlarm();
+    } else if (current !== at) {
+      await this.ctx.storage.setAlarm(at);
+    }
+  }
+
+  /** Point the alarm at the earliest deadline there is, overdue ones included. */
+  private async rearm(): Promise<void> {
+    await this.setAlarmTo(this.nextDeadline(-1));
+  }
+
   async alarm(): Promise<void> {
     const t = now();
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.attachmentOf(ws);
       if (a && !a.authed && a.deadline <= t) this.reject(ws, 'unauthenticated');
     }
-    // A pending or approved join past JOIN_TTL expires and its welcome is deleted.
-    if (this.created) {
-      this.sql(
-        `UPDATE joins SET status = 'expired', welcome = NULL, welcome_sig = NULL
-         WHERE status IN ('pending', 'approved') AND expires_at <= ?`,
-        t,
-      );
-      await this.runPush(t);
+    if (this.tombstoned) {
+      const row = this.sql('SELECT deleted_at FROM tombstone')[0];
+      if (!row || Number(row.deleted_at) + TOMBSTONE_TTL <= t) this.endSpace();
+    } else if (this.created) {
+      const endsAt = this.spaceEndsAt();
+      if (endsAt !== null && endsAt <= t) {
+        this.endSpace();
+      } else {
+        // A pending or approved join past JOIN_TTL expires and its welcome is deleted.
+        this.sql(
+          `UPDATE joins SET status = 'expired', welcome = NULL, welcome_sig = NULL
+           WHERE status IN ('pending', 'approved') AND expires_at <= ?`,
+          t,
+        );
+        this.sql(
+          'DELETE FROM invite WHERE expires_at <= ? AND NOT EXISTS (SELECT 1 FROM joins)',
+          t,
+        );
+        await this.runPush(t);
+      }
     }
-    // Sockets whose deadline has passed were just closed. Point the alarm at what is left; with
-    // nothing left, the alarm that just ran is spent and none stays set.
-    const next = this.nextDeadline(t);
-    if (next !== null) await this.ctx.storage.setAlarm(next);
+    // Point the alarm at what is left; with nothing left, the alarm that just ran is spent and
+    // none stays set.
+    await this.setAlarmTo(this.nextDeadline(t));
   }
 
   /** `POST /v1/spaces`: register slot 0 and create the tables. Idempotent for the same body. */
@@ -1701,10 +1885,18 @@ export class Space extends DurableObject {
     const input = sigCreateInput(coupleId, coupleNonce, drBytes, ts, originOf(hostOf(request)));
     if (!verifyStrict(sig, input, dr.signPk)) return errorResponse('unauthenticated');
 
-    // No await from here to the end: the check and the writes cannot interleave with another call.
-    if (this.created) return this.createAgain(coupleNonce, drBytes);
-
+    // No await from here to the end of the writes: the check and the writes cannot interleave with
+    // another call.
+    // A couple that left stays taken until its tombstone ends.
+    if (this.tombstoned) return errorResponse('exists');
     const t = now();
+    if (this.created) {
+      // A space whose time is up but whose alarm has not run yet is as good as gone.
+      const endsAt = this.spaceEndsAt();
+      if (endsAt === null || endsAt > t) return this.createAgain(coupleNonce, drBytes);
+      this.endSpace();
+    }
+
     const expires = t + UNPAIRED_TTL;
     this.ctx.storage.transactionSync(() => {
       createSchema((statement) => void this.sql(statement));
@@ -1728,6 +1920,8 @@ export class Space extends DurableObject {
       );
     });
     this.created = true;
+    // The unpaired day is the first deadline of a new space.
+    await this.scheduleAlarm(expires);
     return this.createdResponse(expires);
   }
 
@@ -1737,11 +1931,9 @@ export class Space extends DurableObject {
       'SELECT couple_nonce, unpaired_expires_at, paired_at FROM space WHERE id = 1',
     )[0];
     const device = this.sql('SELECT dr FROM devices WHERE slot = 0')[0];
-    const tombstone = this.sql('SELECT 1 AS found FROM tombstone LIMIT 1');
     if (
       !space ||
       !device ||
-      tombstone.length > 0 ||
       space.paired_at !== null ||
       !sameBytes(bytesOf(space.couple_nonce), coupleNonce) ||
       !sameBytes(bytesOf(device.dr), drBytes)

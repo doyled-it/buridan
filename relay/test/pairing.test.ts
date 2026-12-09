@@ -7,6 +7,7 @@ import {
   JOIN_TTL,
   NAME_CT_MAX,
   UNPAIRED_QUOTA_BYTES,
+  UNPAIRED_TTL,
   WELCOME_MAX,
 } from '../src/limits';
 import type { Space } from '../src/space';
@@ -677,8 +678,10 @@ describe('the join TTL', () => {
       { status: 'expired', welcome: null, welcome_sig: null },
     ]);
     expect(await json(await s.status())).toEqual({ status: 'expired' });
-    // Nothing is left to wait for.
-    expect(await runInDurableObject(s.stub, (_i, state) => state.storage.getAlarm())).toBeNull();
+    // Only the end of the unpaired day is left to wait for.
+    expect(await runInDurableObject(s.stub, (_i, state) => state.storage.getAlarm())).toBe(
+      NOW + UNPAIRED_TTL,
+    );
   });
 
   it('a pending join expires at JOIN_TTL too', async () => {

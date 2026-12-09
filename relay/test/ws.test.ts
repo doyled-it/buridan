@@ -1,8 +1,9 @@
+import { ed25519 } from '@noble/curves/ed25519.js';
 import { env, exports } from 'cloudflare:workers';
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setNow } from '../src/clock';
-import { HELLO_DEADLINE, INACTIVITY_TTL } from '../src/limits';
+import { HELLO_DEADLINE, INACTIVITY_TTL, TOMBSTONE_TTL, UNPAIRED_TTL } from '../src/limits';
 import type { Space } from '../src/space';
 import {
   HOST,
@@ -15,8 +16,9 @@ import {
   openSocket,
   seedDevice,
   signWs,
+  signedFetch,
 } from './client';
-import { b64u, coupleIdFor, nonceOf } from './fixtures';
+import { b64u, cat, coupleIdFor, nonceOf, u64, zs } from './fixtures';
 
 beforeEach(() => setNow(() => NOW));
 afterEach(() => setNow(null));
@@ -216,9 +218,9 @@ describe('websocket session', () => {
     await authed.settle();
     expect(authed.closed).toBeNull();
 
-    // Nothing is left to wait for, so no alarm remains.
+    // Only the end of the unpaired day is left to wait for.
     const left = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
-    expect(left).toBeNull();
+    expect(left).toBe(NOW + UNPAIRED_TTL);
   });
 
   it('the alarm moves to the earliest remaining hello deadline', async () => {
@@ -244,7 +246,9 @@ describe('websocket session', () => {
     setNow(() => NOW + 10_000 + HELLO_DEADLINE);
     await runDurableObjectAlarm(stub);
     await second.waitClosed();
-    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBeNull();
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBe(
+      NOW + UNPAIRED_TTL,
+    );
   });
 
   it('ping gets pong without waking storage', async () => {
@@ -370,16 +374,22 @@ describe('websocket session', () => {
   });
 
   it('answers gone for a tombstoned space', async () => {
-    const { couple, stub } = await newCouple();
-    await runInDurableObject(stub, (_i, state) => {
-      state.storage.sql.exec(
-        'INSERT INTO tombstone (id, couple_id, deleted_at, device_id, leave_sig) VALUES (1, ?, ?, ?, ?)',
-        new Uint8Array(16),
-        NOW,
-        new Uint8Array(16),
-        new Uint8Array(64),
-      );
-    });
+    const { a, couple, stub } = await newCouple();
+    // The couple leaves through the real route, which signs SIG_LEAVE = Z("sig/leave") ||
+    // couple_id || deleted_at u64 with the leaver's key.
+    const sig = ed25519.sign(cat(zs('sig/leave'), couple.coupleId, u64(BigInt(NOW))), a.seed);
+    const left = await signedFetch(
+      worker,
+      couple,
+      a,
+      'DELETE',
+      `/v1/spaces/${couple.c}`,
+      new TextEncoder().encode(JSON.stringify({ deleted_at: String(NOW), leave_sig: b64u(sig) })),
+    );
+    expect(left.status).toBe(200);
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBe(
+      NOW + TOMBSTONE_TTL,
+    );
     const res = await worker.fetch(
       new Request(`https://${HOST}/v1/spaces/${couple.c}/ws`, {
         headers: { Upgrade: 'websocket' },

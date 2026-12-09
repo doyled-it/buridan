@@ -5,6 +5,7 @@ import { setNow } from '../src/clock';
 import {
   HELLO_DEADLINE,
   HINT_MIN_INTERVAL,
+  INACTIVITY_TTL,
   PUSH_BUDGET,
   PUSH_BUDGET_WINDOW,
   PUSH_RECEIPT_DELAY,
@@ -707,8 +708,11 @@ describe('receipts and failures', () => {
     expect(fake.receiptCalls).toEqual([['ticket-1']]);
     expect(await sqlRows(s.stub, 'SELECT * FROM push')).toEqual([]);
     expect(await sqlRows(s.stub, 'SELECT * FROM push_tickets')).toEqual([]);
-    // Nothing is left to wait for, and a later hint has no token to push to.
-    expect(await runInDurableObject(s.stub, (_i, state) => state.storage.getAlarm())).toBeNull();
+    // Only the end of a year of inactivity is left to wait for, and a later hint has no token to
+    // push to.
+    expect(await runInDurableObject(s.stub, (_i, state) => state.storage.getAlarm())).toBe(
+      NOW + INACTIVITY_TTL,
+    );
     clock += HINT_MIN_INTERVAL;
     await hint(s.sa);
     expect(fake.messages).toHaveLength(1);
