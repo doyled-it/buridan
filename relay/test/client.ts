@@ -18,6 +18,7 @@ import {
   nonceOf,
   origin,
   postCreate,
+  sha,
   u32,
   u64,
   u8,
@@ -347,4 +348,80 @@ export async function seedDevice(
       NOW,
     );
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pairing helpers (spec 5.2 and 6.2). The phones derive `jt` from the QR secret; the relay only
+// ever sees `jt` and checks it against VERIFIER = SHA-256(Z("pair-verifier") || jt).
+// ---------------------------------------------------------------------------------------------
+
+/** A fixed 32-byte join token, different for each `n`. */
+export function jtOf(n: number): Uint8Array {
+  return new Uint8Array(32).map((_, i) => (n * 13 + i * 3 + 1) & 0xff);
+}
+
+/** VERIFIER, built from the spec text. */
+export async function verifierOfJt(jt: Uint8Array): Promise<Uint8Array> {
+  return sha(zs('pair-verifier'), jt);
+}
+
+/** The join fields a joiner sends. The relay never opens or checks the name, mac or sig_join. */
+export interface JoinFields {
+  DR_joiner: Uint8Array;
+  name_nonce: Uint8Array;
+  name_ct: Uint8Array;
+  mac: Uint8Array;
+  sig_join: Uint8Array;
+}
+
+/** Valid-looking join fields for `joiner` (slot 1). `fill` makes two joins differ. */
+export function joinFieldsFor(joiner: TestDevice, fill = 0x11): JoinFields {
+  return {
+    DR_joiner: joiner.dr,
+    name_nonce: new Uint8Array(24).fill(fill),
+    name_ct: new Uint8Array(100).fill(fill + 1),
+    mac: new Uint8Array(32).fill(fill + 2),
+    sig_join: new Uint8Array(64).fill(fill + 3),
+  };
+}
+
+/** The JSON of `POST joins`. `over` replaces or (with undefined) removes a field. */
+export function joinJson(
+  jt: Uint8Array,
+  fields: JoinFields,
+  over: Record<string, unknown> = {},
+): string {
+  const body: Record<string, unknown> = {
+    jt: b64u(jt),
+    DR_joiner: b64u(fields.DR_joiner),
+    name_nonce: b64u(fields.name_nonce),
+    name_ct: b64u(fields.name_ct),
+    mac: b64u(fields.mac),
+    sig_join: b64u(fields.sig_join),
+    ...over,
+  };
+  return JSON.stringify(body);
+}
+
+export function jsonBytes(value: unknown): Uint8Array {
+  return new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
+}
+
+/** An unauthenticated call that carries the join token in the `jt` header, as the joiner does. */
+export function jtFetch(
+  fetcher: Fetcher,
+  couple: Pick<TestCouple, 'host'>,
+  method: string,
+  path: string,
+  jt: Uint8Array | null,
+  body?: unknown,
+): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (jt) headers.jt = b64u(jt);
+  const init: RequestInit = { method, headers };
+  if (body !== undefined) {
+    headers['content-type'] = 'application/json';
+    init.body = typeof body === 'string' ? body : JSON.stringify(body);
+  }
+  return fetcher.fetch(new Request(`https://${couple.host}${path}`, init));
 }

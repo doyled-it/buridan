@@ -7,10 +7,14 @@ import {
   CATCHUP_BATCH_OPS,
   CATCHUP_MIN_INTERVAL,
   CLOCK_SKEW_MAX,
+  DECISION_BODY_MAX,
   ENV_MAX,
   HELLO_DEADLINE,
   INACTIVITY_TTL,
+  INVITE_MAX_TTL,
+  JOIN_TTL,
   JSON_BODY_MAX,
+  NAME_CT_MAX,
   OPS_BURST,
   OPS_PER_DAY,
   OPS_REFILL,
@@ -21,9 +25,12 @@ import {
   UNPAIRED_QUOTA_BYTES,
   UNPAIRED_QUOTA_OPS,
   UNPAIRED_TTL,
+  WELCOME_MAX,
+  WRONG_INVITE_TOKENS,
 } from './limits';
 import { SCHEMA_VERSION, createSchema, migrate } from './schema';
 import {
+  DR_LEN,
   b64u,
   coupleIdOf,
   deviceIdOf,
@@ -32,10 +39,12 @@ import {
   parseDr,
   parseEnvelope,
   parseU64,
+  sha256,
   sigCreateInput,
   sigHttpInput,
   sigOpInput,
   sigWsInput,
+  verifierOf,
   verifyStrict,
 } from './wire';
 
@@ -64,6 +73,63 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
   return diff === 0;
+}
+
+/** A JSON object from request bytes, or null for anything else (invalid UTF-8, JSON, a non-object). */
+function parseJsonObject(raw: Uint8Array): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+    return value as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/** A base64url string field that decodes to `min..max` bytes, or null. */
+function bytesField(
+  body: Record<string, unknown>,
+  name: string,
+  min: number,
+  max = min,
+): Uint8Array | null {
+  const value = body[name];
+  if (typeof value !== 'string') return null;
+  const bytes = fromB64u(value);
+  return bytes && bytes.length >= min && bytes.length <= max ? bytes : null;
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** A join id in a path: 22 canonical base64url characters for 16 bytes. */
+function parseJoinId(text: string | undefined): Uint8Array | null {
+  const bytes = text !== undefined && text.length === 22 ? fromB64u(text) : null;
+  return bytes && bytes.length === 16 ? bytes : null;
+}
+
+/** Where a join stands. `expired` also covers a pending or approved join past its deadline. */
+type JoinStatus = 'pending' | 'approved' | 'final' | 'aborted' | 'expired';
+
+/** The join of the current invite, as stored. */
+interface JoinRow {
+  id: Uint8Array;
+  /** The status a caller sees: a pending or approved join past JOIN_TTL reads as `expired`. */
+  status: JoinStatus;
+  dr: Uint8Array;
+  nameNonce: Uint8Array;
+  nameCt: Uint8Array;
+  mac: Uint8Array;
+  sigJoin: Uint8Array;
+  welcome: Uint8Array | null;
+  welcomeSig: Uint8Array | null;
+  decisionHash: Uint8Array | null;
+  confirm: Uint8Array | null;
+  extra: string | null;
 }
 
 /** The longest Host the relay keeps in a socket attachment (attachments hold 2 KiB). */
@@ -169,9 +235,40 @@ export class Space extends DurableObject {
     }
     const ws = /^\/v1\/spaces\/[A-Za-z0-9_-]+\/ws$/.exec(url.pathname);
     if (request.method === 'GET' && ws) return this.upgrade(request);
+    const pairing = this.routePairing(request, url.pathname);
+    if (pairing) return pairing;
     // The other routes arrive with the later tasks. Until then, and for a couple that was never
     // created, the answer comes from memory: no storage is touched.
     return errorResponse('not_found');
+  }
+
+  /** The pairing routes of spec 5.2, or null when the request is not one of them. */
+  private routePairing(request: Request, pathname: string): Promise<Response> | null {
+    // ['', 'v1', 'spaces', {c}, ...rest]
+    const rest = pathname.split('/').slice(4);
+    const method = request.method;
+    if (rest[0] === 'invite' && rest.length === 1) {
+      return method === 'PUT' ? this.putInvite(request) : null;
+    }
+    if (rest[0] !== 'joins') return null;
+    if (rest.length === 1) return method === 'POST' ? this.postJoin(request) : null;
+    const joinId = rest[1];
+    if (rest.length === 2) return method === 'GET' ? this.getJoin(request, joinId) : null;
+    if (rest.length !== 3) return null;
+    if (method === 'DELETE' && rest[2] === 'welcome') return this.deleteWelcome(request, joinId);
+    if (method !== 'POST') return null;
+    switch (rest[2]) {
+      case 'decision':
+        return this.decision(request, joinId);
+      case 'confirm':
+        return this.confirm(request, joinId);
+      case 'finalize':
+        return this.finalize(request, joinId);
+      case 'abort':
+        return this.abort(request, joinId);
+      default:
+        return null;
+    }
   }
 
   /** `|ts - now|` must be within the window, else clock_skew with the relay's time. */
@@ -393,6 +490,8 @@ export class Space extends DurableObject {
     // Everything from `ready` to `caught_up` runs without yielding, so a live op cannot slip in
     // between two catch-up batches: it follows `caught_up`, in seq order.
     this.catchUp(ws, since, head);
+    // The inviter learns of a join it missed while it was away.
+    if (Number(device.slot) === 0) this.resendPairing(ws, t);
   }
 
   /** The seq of the newest op, or 0 for an empty log. One row read. */
@@ -680,14 +779,501 @@ export class Space extends DurableObject {
   }
 
   // ---------------------------------------------------------------------------------------
+  // Pairing (spec 5.2 and 6.2, design "Join state table"). One join per invite. Every handler
+  // reads its body and authenticates first (the only awaits), then checks the state and writes
+  // with no await in between, so the object serializes every transition. A refused or repeated
+  // call writes nothing.
+  // ---------------------------------------------------------------------------------------
+
+  /** The join of the current invite (or the one with this id), with its status as of `t`. */
+  private loadJoin(t: number, id?: Uint8Array): JoinRow | null {
+    const row =
+      id === undefined
+        ? this.sql('SELECT * FROM joins LIMIT 1')[0]
+        : this.sql('SELECT * FROM joins WHERE join_id = ?', ab(id))[0];
+    if (!row) return null;
+    const optional = (value: unknown): Uint8Array | null =>
+      value === null ? null : bytesOf(value);
+    const stored = String(row.status) as JoinStatus;
+    const late = (stored === 'pending' || stored === 'approved') && Number(row.expires_at) <= t;
+    return {
+      id: bytesOf(row.join_id),
+      status: late ? 'expired' : stored,
+      dr: bytesOf(row.dr_joiner),
+      nameNonce: bytesOf(row.name_nonce),
+      nameCt: bytesOf(row.name_ct),
+      mac: bytesOf(row.mac),
+      sigJoin: bytesOf(row.sig_join),
+      welcome: optional(row.welcome),
+      welcomeSig: optional(row.welcome_sig),
+      decisionHash: optional(row.decision_hash),
+      confirm: optional(row.confirm),
+      extra: row.extra === null ? null : String(row.extra),
+    };
+  }
+
+  /** The join fields as the relay sends them to the inviter (spec 5.1). */
+  private joinFields(join: JoinRow): Record<string, string> {
+    return {
+      join_id: b64u(join.id),
+      DR_joiner: b64u(join.dr),
+      name_nonce: b64u(join.nameNonce),
+      name_ct: b64u(join.nameCt),
+      mac: b64u(join.mac),
+      sig_join: b64u(join.sigJoin),
+    };
+  }
+
+  /** Send a frame to every authenticated socket of the inviter (slot 0). */
+  private sendToInviter(frame: Record<string, unknown>): void {
+    const inviter = this.sql('SELECT device_id FROM devices WHERE slot = 0')[0];
+    if (!inviter) return;
+    const id = b64u(bytesOf(inviter.device_id));
+    const text = JSON.stringify(frame);
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = this.attachmentOf(ws);
+      if (attachment?.authed && attachment.deviceId === id) ws.send(text);
+    }
+  }
+
+  /** After `ready` and catch-up: what the inviter missed while it was away. */
+  private resendPairing(ws: WebSocket, t: number): void {
+    const join = this.loadJoin(t);
+    if (!join || (join.status !== 'pending' && join.status !== 'approved')) return;
+    ws.send(JSON.stringify({ t: 'join_request', ...this.joinFields(join) }));
+    if (join.confirm) {
+      ws.send(
+        JSON.stringify({
+          t: 'join_confirm',
+          join_id: b64u(join.id),
+          confirm: b64u(join.confirm),
+        }),
+      );
+    }
+    if (join.extra) ws.send(JSON.stringify({ t: 'join_extra', ...JSON.parse(join.extra) }));
+  }
+
+  /** The check of an inviter-only call: a valid SIG_HTTP over the body, from the slot 0 device. */
+  private async authenticateInviter(request: Request, body: Uint8Array): Promise<Response | null> {
+    const auth = await this.authenticateHttp(request, body);
+    if (!auth.ok) return auth.response;
+    return auth.device.slot === 0 ? null : errorResponse('forbidden');
+  }
+
+  /**
+   * The join a joiner call names, when the `jt` header opens the invite it belongs to. Anything
+   * else (no token, a wrong one, no such join) is the same `null`, so the answer is not_found for
+   * all of them. Join calls do not count wrong tokens: the join id is a 128-bit secret, so there
+   * is nothing to guess, and counting would let anyone who sees a call kill a live pairing.
+   */
+  private authenticateJoiner(request: Request, id: Uint8Array, t: number): JoinRow | null {
+    const header = request.headers.get('jt');
+    const jt = header ? fromB64u(header) : null;
+    const join = this.loadJoin(t, id);
+    const invite = this.sql('SELECT verifier FROM invite WHERE id = 1')[0];
+    if (!jt || jt.length !== 32 || !join || !invite) return null;
+    return sameBytes(verifierOf(jt), bytesOf(invite.verifier)) ? join : null;
+  }
+
+  /** `PUT /spaces/{c}/invite`: a new QR kills the old one. */
+  private async putInvite(request: Request): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const denied = await this.authenticateInviter(request, raw);
+    if (denied) return denied;
+
+    const body = parseJsonObject(raw);
+    const verifier = body ? bytesField(body, 'verifier', 32) : null;
+    const expires = body && typeof body.expires_at === 'string' ? parseU64(body.expires_at) : null;
+    const t = now();
+    if (
+      !body ||
+      !verifier ||
+      body.kind !== 1 ||
+      expires === null ||
+      expires > BigInt(t + INVITE_MAX_TTL)
+    ) {
+      return errorResponse('bad_request');
+    }
+
+    // No await from here to the end.
+    const space = this.sql('SELECT paired_at FROM space WHERE id = 1')[0];
+    if (!space || space.paired_at !== null) return errorResponse('quota_full');
+    const join = this.loadJoin(t);
+    if (join && (join.status === 'pending' || join.status === 'approved')) {
+      return errorResponse('used');
+    }
+    const invite = this.sql('SELECT verifier FROM invite WHERE id = 1')[0];
+    if (invite && sameBytes(bytesOf(invite.verifier), verifier)) {
+      // The same secret again. With no join it is a repeat of the same call (a lost response or a
+      // replay) and changes nothing, so it cannot clear a burned invite. After a join the secret is
+      // spent: one `s` serves one join.
+      return join ? errorResponse('used') : jsonResponse({});
+    }
+    this.ctx.storage.transactionSync(() => {
+      this.sql(
+        `INSERT INTO invite (id, verifier, kind, expires_at, wrong_tokens, burned)
+         VALUES (1, ?, 1, ?, 0, 0)
+         ON CONFLICT(id) DO UPDATE SET verifier = excluded.verifier, kind = excluded.kind,
+           expires_at = excluded.expires_at, wrong_tokens = 0, burned = 0`,
+        ab(verifier),
+        Number(expires),
+      );
+      // Every join left is over (aborted or expired) and belongs to the invite that just died.
+      this.sql('DELETE FROM joins');
+    });
+    return jsonResponse({});
+  }
+
+  /** `POST /spaces/{c}/joins`: the joiner's request, authenticated by `jt` in the body. */
+  private async postJoin(request: Request): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const body = parseJsonObject(raw);
+    const jt = body ? bytesField(body, 'jt', 32) : null;
+    if (!body || !jt) return errorResponse('bad_request');
+
+    // No await up to the alarm at the end.
+    const t = now();
+    const invite = this.sql(
+      'SELECT verifier, expires_at, wrong_tokens, burned FROM invite WHERE id = 1',
+    )[0];
+    if (!invite) return errorResponse('not_found');
+    if (Number(invite.burned) !== 0) return errorResponse('rate_limited');
+    if (!sameBytes(verifierOf(jt), bytesOf(invite.verifier))) {
+      const wrong = Number(invite.wrong_tokens) + 1;
+      const burn = wrong >= WRONG_INVITE_TOKENS;
+      this.sql('UPDATE invite SET wrong_tokens = ?, burned = ? WHERE id = 1', wrong, burn ? 1 : 0);
+      return errorResponse(burn ? 'rate_limited' : 'not_found');
+    }
+
+    // The relay checks the shape of the join and nothing else; the phones check the MAC.
+    const dr = bytesField(body, 'DR_joiner', DR_LEN);
+    const nameNonce = bytesField(body, 'name_nonce', 24);
+    const nameCt = bytesField(body, 'name_ct', 16, NAME_CT_MAX);
+    const mac = bytesField(body, 'mac', 32);
+    const sigJoin = bytesField(body, 'sig_join', 64);
+    const parsed = dr ? parseDr(dr) : null;
+    if (
+      !dr ||
+      !nameNonce ||
+      !nameCt ||
+      !mac ||
+      !sigJoin ||
+      !parsed ||
+      parsed.slot !== 1 ||
+      !sameBytes(parsed.deviceId, deviceIdOf(parsed.signPk))
+    ) {
+      return errorResponse('bad_request');
+    }
+
+    const existing = this.loadJoin(t);
+    // The same join again (the joiner never saw the 202): the same answer, no second delivery.
+    if (
+      existing &&
+      sameBytes(existing.dr, dr) &&
+      sameBytes(existing.nameNonce, nameNonce) &&
+      sameBytes(existing.nameCt, nameCt) &&
+      sameBytes(existing.mac, mac) &&
+      sameBytes(existing.sigJoin, sigJoin)
+    ) {
+      return jsonResponse({ join_id: b64u(existing.id) }, 202);
+    }
+    // One device per slot and one key per device: a key the space already holds cannot join.
+    if (
+      this.sql('SELECT 1 AS found FROM devices WHERE device_id = ?', ab(parsed.deviceId)).length
+    ) {
+      return errorResponse('bad_request');
+    }
+
+    if (existing) {
+      // Anyone who sends a valid token and a valid-looking join knows the secret. The inviter is
+      // told, now if it is connected and after its next `ready` otherwise (the first such join
+      // is kept for that), and the join is refused.
+      const fields = {
+        join_id: b64u(existing.id),
+        DR_joiner: b64u(dr),
+        name_nonce: b64u(nameNonce),
+        name_ct: b64u(nameCt),
+        mac: b64u(mac),
+        sig_join: b64u(sigJoin),
+      };
+      if (
+        existing.extra === null &&
+        (existing.status === 'pending' || existing.status === 'approved')
+      ) {
+        this.sql(
+          'UPDATE joins SET extra = ? WHERE join_id = ?',
+          JSON.stringify(fields),
+          ab(existing.id),
+        );
+      }
+      this.sendToInviter({ t: 'join_extra', ...fields });
+      return errorResponse('used');
+    }
+    if (Number(invite.expires_at) <= t) return errorResponse('expired');
+
+    const id = crypto.getRandomValues(new Uint8Array(16));
+    const expiresAt = t + JOIN_TTL;
+    this.sql(
+      `INSERT INTO joins (join_id, status, dr_joiner, name_nonce, name_ct, mac, sig_join,
+         created_at, expires_at) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+      ab(id),
+      ab(dr),
+      ab(nameNonce),
+      ab(nameCt),
+      ab(mac),
+      ab(sigJoin),
+      t,
+      expiresAt,
+    );
+    this.sendToInviter({
+      t: 'join_request',
+      join_id: b64u(id),
+      DR_joiner: b64u(dr),
+      name_nonce: b64u(nameNonce),
+      name_ct: b64u(nameCt),
+      mac: b64u(mac),
+      sig_join: b64u(sigJoin),
+    });
+    await this.scheduleAlarm(expiresAt);
+    return jsonResponse({ join_id: b64u(id) }, 202);
+  }
+
+  /** `GET /spaces/{c}/joins/{j}`: the joiner's poll. */
+  private async getJoin(request: Request, text: string | undefined): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const id = parseJoinId(text);
+    if (!id) return errorResponse('bad_request');
+    const join = this.authenticateJoiner(request, id, now());
+    if (!join) return errorResponse('not_found');
+    const inviter = this.sql('SELECT device_id FROM devices WHERE slot = 0')[0];
+    if (join.status === 'approved' && join.welcome && join.welcomeSig && inviter) {
+      // inviter_id rides with the welcome: the joiner needs it to rebuild AAD_WELCOME.
+      return jsonResponse({
+        status: 'approved',
+        welcome: b64u(join.welcome),
+        welcome_sig: b64u(join.welcomeSig),
+        inviter_id: b64u(bytesOf(inviter.device_id)),
+      });
+    }
+    return jsonResponse({ status: join.status });
+  }
+
+  /** `DELETE /spaces/{c}/joins/{j}/welcome`: the joiner has the welcome and asks for it gone. */
+  private async deleteWelcome(request: Request, text: string | undefined): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const id = parseJoinId(text);
+    if (!id) return errorResponse('bad_request');
+    const join = this.authenticateJoiner(request, id, now());
+    if (!join) return errorResponse('not_found');
+    if (join.welcome || join.welcomeSig) {
+      this.sql('UPDATE joins SET welcome = NULL, welcome_sig = NULL WHERE join_id = ?', ab(id));
+    }
+    return jsonResponse({});
+  }
+
+  /** `POST /spaces/{c}/joins/{j}/decision`: the inviter's Allow or Deny. */
+  private async decision(request: Request, text: string | undefined): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, DECISION_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const denied = await this.authenticateInviter(request, raw);
+    if (denied) return denied;
+
+    const id = parseJoinId(text);
+    const body = parseJsonObject(raw);
+    if (!id || !body || typeof body.approve !== 'boolean') return errorResponse('bad_request');
+    let welcome: Uint8Array | null = null;
+    let welcomeSig: Uint8Array | null = null;
+    if (body.approve) {
+      welcome = bytesField(body, 'welcome', 1, WELCOME_MAX);
+      welcomeSig = bytesField(body, 'welcome_sig', 64);
+      if (!welcome || !welcomeSig) {
+        // A welcome that decodes but is too long is too_large; anything else is malformed.
+        const longer =
+          typeof body.welcome === 'string' && (fromB64u(body.welcome)?.length ?? 0) > WELCOME_MAX;
+        return errorResponse(longer ? 'too_large' : 'bad_request');
+      }
+    }
+
+    // No await from here to the end.
+    const join = this.loadJoin(now(), id);
+    if (!join) return errorResponse('not_found');
+    switch (join.status) {
+      case 'aborted':
+        return errorResponse('pair_aborted');
+      case 'expired':
+        return errorResponse('expired');
+      case 'final':
+        return errorResponse('used');
+      case 'approved': {
+        // The same approval again is a repeat; anything else would replace the welcome.
+        const same =
+          welcome && welcomeSig && join.decisionHash
+            ? sameBytes(sha256(welcome, welcomeSig), join.decisionHash)
+            : false;
+        return same ? jsonResponse({}) : errorResponse('used');
+      }
+      case 'pending':
+        break;
+    }
+    if (welcome && welcomeSig) {
+      this.sql(
+        `UPDATE joins SET status = 'approved', welcome = ?, welcome_sig = ?, decision_hash = ?
+         WHERE join_id = ?`,
+        ab(welcome),
+        ab(welcomeSig),
+        ab(sha256(welcome, welcomeSig)),
+        ab(id),
+      );
+    } else {
+      this.sql(
+        `UPDATE joins SET status = 'aborted', welcome = NULL, welcome_sig = NULL WHERE join_id = ?`,
+        ab(id),
+      );
+    }
+    return jsonResponse({});
+  }
+
+  /** `POST /spaces/{c}/joins/{j}/confirm`: the joiner's CONFIRM, forwarded to the inviter. */
+  private async confirm(request: Request, text: string | undefined): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const id = parseJoinId(text);
+    if (!id) return errorResponse('bad_request');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+
+    // No await from here to the end.
+    const join = this.authenticateJoiner(request, id, now());
+    if (!join) return errorResponse('not_found');
+    const body = parseJsonObject(raw);
+    const confirm = body ? bytesField(body, 'confirm', 32) : null;
+    if (!confirm) return errorResponse('bad_request');
+    switch (join.status) {
+      case 'pending':
+        return errorResponse('forbidden');
+      case 'aborted':
+        return errorResponse('pair_aborted');
+      case 'expired':
+        return errorResponse('expired');
+      case 'approved':
+      case 'final':
+        break;
+    }
+    if (join.confirm) {
+      // The first CONFIRM stays. The same one again is a retry; a different one is refused.
+      return sameBytes(join.confirm, confirm) ? jsonResponse({}) : errorResponse('used');
+    }
+    if (join.status === 'final') return errorResponse('used');
+    this.sql('UPDATE joins SET confirm = ? WHERE join_id = ?', ab(confirm), ab(id));
+    this.sendToInviter({ t: 'join_confirm', join_id: b64u(id), confirm: b64u(confirm) });
+    return jsonResponse({});
+  }
+
+  /** `POST /spaces/{c}/joins/{j}/finalize`: the human tapped Yes; the joiner is registered. */
+  private async finalize(request: Request, text: string | undefined): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const denied = await this.authenticateInviter(request, raw);
+    if (denied) return denied;
+    const id = parseJoinId(text);
+    if (!id) return errorResponse('bad_request');
+
+    // No await from here to the end.
+    const t = now();
+    const join = this.loadJoin(t, id);
+    if (!join) return errorResponse('not_found');
+    switch (join.status) {
+      case 'pending':
+        return errorResponse('forbidden');
+      case 'aborted':
+        return errorResponse('pair_aborted');
+      case 'expired':
+        return errorResponse('expired');
+      case 'final':
+        return jsonResponse({});
+      case 'approved':
+        break;
+    }
+    const dr = parseDr(join.dr);
+    if (!dr) return errorResponse('bad_request');
+    // One device per slot (and one key per device): refuse before writing anything.
+    const taken = this.sql(
+      'SELECT 1 AS found FROM devices WHERE slot = 1 OR device_id = ?',
+      ab(dr.deviceId),
+    );
+    if (taken.length > 0) return errorResponse('exists');
+    this.ctx.storage.transactionSync(() => {
+      this.sql(
+        `INSERT INTO devices (slot, device_id, sign_pk, dr, last_counter, registered_at)
+         VALUES (1, ?, ?, ?, 0, ?)`,
+        ab(dr.deviceId),
+        ab(dr.signPk),
+        ab(join.dr),
+        t,
+      );
+      // Paired: the unpaired quota no longer applies.
+      this.sql('UPDATE space SET paired_at = ? WHERE id = 1', t);
+      this.sql(
+        `UPDATE joins SET status = 'final', welcome = NULL, welcome_sig = NULL WHERE join_id = ?`,
+        ab(id),
+      );
+    });
+    return jsonResponse({});
+  }
+
+  /** `POST /spaces/{c}/joins/{j}/abort`: the inviter gives up; the welcome is deleted. */
+  private async abort(request: Request, text: string | undefined): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const denied = await this.authenticateInviter(request, raw);
+    if (denied) return denied;
+    const id = parseJoinId(text);
+    if (!id) return errorResponse('bad_request');
+
+    // No await from here to the end.
+    const join = this.loadJoin(now(), id);
+    if (!join) return errorResponse('not_found');
+    switch (join.status) {
+      case 'expired':
+        return errorResponse('expired');
+      case 'final':
+        return errorResponse('used');
+      case 'aborted':
+        return jsonResponse({});
+      case 'pending':
+      case 'approved':
+        break;
+    }
+    this.sql(
+      `UPDATE joins SET status = 'aborted', welcome = NULL, welcome_sig = NULL WHERE join_id = ?`,
+      ab(id),
+    );
+    return jsonResponse({});
+  }
+
+  // ---------------------------------------------------------------------------------------
   // The single alarm. It always targets the earliest deadline of everything that needs one.
-  // Today that is the hello deadline of an unauthenticated socket. Later tasks add the unpaired
-  // TTL, join TTL, invite expiry, inactivity and tombstone TTL to `nextDeadline`.
+  // Today that is the hello deadline of an unauthenticated socket and the expiry of a pending or
+  // approved join. Later tasks add the unpaired TTL, invite expiry, inactivity and tombstone TTL
+  // to `nextDeadline`.
   // ---------------------------------------------------------------------------------------
 
   /** The earliest pending deadline after `after`, or null when nothing waits. */
   private nextDeadline(after: number): number | null {
     let earliest: number | null = null;
+    if (this.created) {
+      const join = this.sql(
+        "SELECT MIN(expires_at) AS at FROM joins WHERE status IN ('pending', 'approved') AND expires_at > ?",
+        after,
+      )[0];
+      if (join && join.at !== null) earliest = Number(join.at);
+    }
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.attachmentOf(ws);
       if (!a || a.authed || a.deadline <= after) continue;
@@ -707,6 +1293,14 @@ export class Space extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.attachmentOf(ws);
       if (a && !a.authed && a.deadline <= t) this.reject(ws, 'unauthenticated');
+    }
+    // A pending or approved join past JOIN_TTL expires and its welcome is deleted.
+    if (this.created) {
+      this.sql(
+        `UPDATE joins SET status = 'expired', welcome = NULL, welcome_sig = NULL
+         WHERE status IN ('pending', 'approved') AND expires_at <= ?`,
+        t,
+      );
     }
     // Sockets whose deadline has passed were just closed. Point the alarm at what is left; with
     // nothing left, the alarm that just ran is spent and none stays set.

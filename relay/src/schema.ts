@@ -71,7 +71,13 @@ const STATEMENTS = [
     sig_join BLOB NOT NULL,
     welcome BLOB,
     welcome_sig BLOB,
+    -- SHA-256 of the welcome and its signature as the inviter approved them. It outlives the
+    -- welcome itself, so a repeated approve is recognised after the joiner deleted the welcome.
+    decision_hash BLOB,
     confirm BLOB,
+    -- The first second-join attempt (JSON of the join fields), kept so the inviter still learns
+    -- of it after a reconnect.
+    extra TEXT,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   )`,

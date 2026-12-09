@@ -30,6 +30,14 @@ export const CREATE_PER_IP_HOUR = 10;
 export const CREATE_WINDOW = HOUR;
 /** Relay deletes pending joins and welcomes after this many ms. */
 export const JOIN_TTL = 10 * MINUTE;
+/** An invite's `expires_at` may be at most this far ahead of the relay's clock (QR_TTL is 2 min). */
+export const INVITE_MAX_TTL = 10 * MINUTE;
+/** The longest sealed welcome the relay stores, in bytes (about 2.6 KB sealed in practice). */
+export const WELCOME_MAX = 6144;
+/** The longest joiner name ciphertext (display name and model, at most 64 bytes each, plus a tag). */
+export const NAME_CT_MAX = 256;
+/** Largest request body of a `decision` call (a base64url welcome of WELCOME_MAX bytes and more). */
+export const DECISION_BODY_MAX = 12288;
 /** A socket that has not said hello is closed after this many ms. */
 export const HELLO_DEADLINE = 30 * SECOND;
 /** Hint spacing per phone, and pushes per space per window. */
