@@ -60,6 +60,15 @@ function checkNow(nowMs: number): void {
   }
 }
 
+/**
+ * True when `remote` is past the future limit for local time `nowMs`: the same
+ * test hlcReceive uses to refuse a clock, so a receiver that flags an op and
+ * one that declines to adopt its clock always agree.
+ */
+export function hlcTooFarAhead(remote: Hlc, nowMs: bigint): boolean {
+  return remote > (nowMs + BigInt(HLC_MAX_FUTURE_MS)) << LOGICAL_BITS;
+}
+
 export interface HlcReceive {
   /** The local clock after seeing `remote`: at least `last`, and at least `remote` unless flagged. */
   hlc: Hlc;
@@ -77,8 +86,7 @@ export function hlcReceive(last: Hlc, remote: Hlc, nowMs: number): HlcReceive {
   checkNow(nowMs);
   checkClock(last);
   checkClock(remote);
-  const limit = (BigInt(nowMs) + BigInt(HLC_MAX_FUTURE_MS)) << LOGICAL_BITS;
-  if (remote > limit) return { hlc: last, flagged: true };
+  if (hlcTooFarAhead(remote, BigInt(nowMs))) return { hlc: last, flagged: true };
   return { hlc: remote > last ? remote : last, flagged: false };
 }
 

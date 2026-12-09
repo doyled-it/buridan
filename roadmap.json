@@ -239,7 +239,7 @@
       "title": "Draw options and decide",
       "detail": "Option drawing, blind cut, cut and pick, Surprise me, You choose for us, next picker, one pass per decision; no passing two of your turns in a row",
       "epic": "core",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "data-model"
       ],
@@ -250,9 +250,29 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         },
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/9"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48313935646"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/9"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#9",
+          "url": "https://github.com/doyled-it/buridan/pull/9",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -498,7 +518,7 @@
     {
       "id": "relay-hardening",
       "title": "Harden the relay",
-      "detail": "Push budget, size and rate limits, a 10,000-space load test while one couple keeps syncing",
+      "detail": "Push budget, size and rate limits, a 10,000-space load test while one couple keeps syncing. Decide here, before public launch, how the relay survives abuse: Workers Paid, the free plan with a possible day-long outage, or edge rate limiting (see the relay cost probe in docs/research/)",
       "epic": "launch",
       "status": "to_do",
       "depends_on": [
@@ -713,6 +733,26 @@
           "text": "The owner allowed Python with the cryptography package as a development-only tool for the independent check of the test vectors, and asked for it to run in CI on every pull request, pinned."
         }
       ]
+    },
+    {
+      "date": "Dec 9",
+      "title": "Deciding merged; the decision core is done",
+      "author": "claude",
+      "text": "Option drawing, the deciding methods and the next picker are on main (#9) after an independent review and fixes, with 141 core tests. Deriving 20,000 decisions now takes about 35 ms instead of 10 to 19 seconds, and a test holds it under a second. The app screens can build on it once the smoke build runs on both phones.",
+      "children": [
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Left for the owner",
+          "text": "The reviewer noted that time of day and day type are not used when drawing options, because they are not preset conditions in the design; using them would change the data model. That, the future-dated decision's screen treatment and the clock warning wording go to the owner with the screen designs."
+        }
+      ]
+    },
+    {
+      "date": "Dec 9",
+      "title": "Relay cost probe: build locally, decide at hardening",
+      "author": "claude",
+      "text": "One attacker could use about 8.6 times the free daily request allowance, which would stop the relay for every couple until midnight UTC; the relay cannot block requests counted before its code runs. The owner chose to keep building and testing locally with four cheap fixes, accept the free plan for the two of them during real use, and decide the abuse plan at relay-hardening before public launch."
     }
   ],
   "agreed_by": "the owner",
