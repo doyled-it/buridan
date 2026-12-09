@@ -1,0 +1,33 @@
+# Owner-required tool state
+.codegraph/
+.superpowers/
+.worktrees/
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Expo and native (generated, never committed)
+.expo/
+app/ios/
+app/android/
+app/expo-env.d.ts
+
+# Cloudflare
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+
+# Environment files (placeholders only in .env.example)
+.env*
+!.env.example
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
