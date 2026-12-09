@@ -365,3 +365,8 @@ function compareJson(a: unknown, b: unknown): number {
 export function canonicalState(state: ModelState): string {
   return JSON.stringify(canonicalize(state));
 }
+
+/** The same deterministic form for any value (used to compare derived data in tests). */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonicalize(value));
+}
