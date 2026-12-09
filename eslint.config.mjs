@@ -1,12 +1,38 @@
 import js from '@eslint/js';
+import { builtinModules } from 'node:module';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 // Single flat config for the whole repository. Packages add only overrides.
-const nativeImports = [
-  { name: 'react-native', message: 'core must stay free of React Native.' },
-  { name: 'expo', message: 'core must stay free of Expo.' },
+// core must stay pure TypeScript: no UI frameworks, and in core/src no DOM or Node.
+const bannedPaths = ['react', 'react-dom', 'react-native', 'expo'].map((name) => ({
+  name,
+  message: 'core must stay free of React, React Native and Expo.',
+}));
+const bannedPatterns = [
+  {
+    group: [
+      'react/*',
+      'react-dom/*',
+      'react-native/*',
+      'react-native-*',
+      'expo/*',
+      'expo-*',
+      '@expo/*',
+      '@react-native/*',
+      '@react-native-*/*',
+    ],
+    message: 'core must stay free of React, React Native and Expo.',
+  },
 ];
+const nodeImports = [
+  ...builtinModules.filter((name) => !name.startsWith('_')),
+  'node:*',
+  ...builtinModules.map((name) => `${name}/*`),
+];
+const pureCoreRestrictedImports = ['error', { paths: bannedPaths, patterns: bannedPatterns }];
+// esquery regexes cannot contain a slash, so match by prefix (react-*, expo-*, @expo, @react-native*).
+const dynamicImportRegex = '^(react|expo|@expo|@react-native)';
 
 export default tseslint.config(
   {
@@ -34,19 +60,48 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
-    files: ['core/**/*.ts'],
+    files: ['core/**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
+    rules: {
+      'no-restricted-imports': pureCoreRestrictedImports,
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `ImportExpression > Literal.source[value=/${dynamicImportRegex}/]`,
+          message: 'core must stay free of React, React Native and Expo.',
+        },
+        {
+          selector: `CallExpression[callee.name='require'] > Literal:first-child[value=/${dynamicImportRegex}/]`,
+          message: 'core must stay free of React, React Native and Expo.',
+        },
+      ],
+    },
+  },
+  {
+    // Library code only: tests and tool config may use Node.
+    files: ['core/src/**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: nativeImports,
+          paths: [
+            ...bannedPaths,
+            ...nodeImports.map((name) => ({
+              name,
+              message: 'core/src must not use Node APIs.',
+            })),
+          ],
           patterns: [
-            {
-              group: ['react-native/*', 'react-native-*', 'expo-*', 'expo/*', '@expo/*'],
-              message: 'core must stay free of React Native and Expo.',
-            },
+            ...bannedPatterns,
+            { group: ['node:*'], message: 'core/src must not use Node APIs.' },
           ],
         },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['document', 'window', 'process', 'Buffer'].map((name) => ({
+          name,
+          message: 'core/src must not use DOM or Node globals.',
+        })),
       ],
     },
   },
