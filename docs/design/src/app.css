@@ -133,8 +133,8 @@ p { margin: 0; }
 p.sealed { align-items: flex-start; } p.sealed .ic { width: 18px; height: 18px; margin-top: 3px; }
 
 .hero-fill { container-type: size; }
-@container (max-height: 90px) { .hero-fill svg { display: none; } }
-.scroll { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-4); position: relative; }
+@container (max-height: 56px) { .hero-fill svg { display: none; } }
+.scroll { margin: 0 -14px; padding: 2px 14px 16px; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-4); position: relative; }
 
 /* labelled reaction control: distinct glyph plus a visible label */
 .react.lab { flex-direction: column; gap: 2px; width: 76px; min-height: 58px; padding: 6px 4px; border-radius: 14px; font-size: var(--t-xs); line-height: 1.1; margin-left: auto; flex: none; justify-content: center; }
@@ -215,3 +215,10 @@ p.sealed { align-items: flex-start; } p.sealed .ic { width: 18px; height: 18px; 
 .tk-who { flex: 1; min-width: 0; display: flex; flex-direction: column; } .tk-who small { font-weight: 500; color: var(--ink2); font-size: var(--t-xs); }
 .headrow h1 { flex: 1 1 9em; min-width: 0; }
 .cwrap { display: inline; }
+
+.xl .scroll::after, .lg .scroll::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+.btn-quiet.flush { padding-left: 0; }
+.menu { position: absolute; z-index: 20; min-width: 200px; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--surface) 97%, transparent); box-shadow: 0 8px 30px rgba(0,0,0,.22); font-family: Inter, system-ui, sans-serif; color: var(--sys-label); }
+.menu .mi { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 16px; font-size: 17px; }
+.menu .mi + .mi { border-top: 1px solid color-mix(in srgb, var(--sys-label) 12%, transparent); }
+.menu .mi .ic { width: 20px; height: 20px; }

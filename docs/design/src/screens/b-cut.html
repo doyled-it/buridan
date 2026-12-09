@@ -10,7 +10,7 @@
     <div class="who-row">{{av:p1 sm}}<div class="st">Alex<small>Cut in</small></div>{{icon:check state-ico}}</div>
     <div class="who-row" style="border-top:1px solid var(--line)">{{av:p2 sm}}<div class="st">Sam<small>Still cutting</small></div>{{icon:eye-off state-ico}}</div>
   </section>
-  <button class="btn btn-quiet" style="width:auto;align-self:flex-start">{{icon:undo-2}}Undo my cut</button>
+  <button class="btn btn-quiet flush" style="width:auto;align-self:flex-start">{{icon:undo-2}}Undo my cut</button>
   <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
 {{/v}}
 {{#nv:waiting}}
@@ -21,28 +21,42 @@
   <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
     <div class="top"><span class="kindico">{{icon:package}}</span>
       <div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span><span class="chip-ro">$$</span><span class="chip-ro">Thai</span></div></div>
-      {{#v:lockin}}<button class="react cutbtn" style="margin-left:auto">{{icon:scissors}}Cut</button>{{/v}}
-    </div>
-  </div>
-  <div class="card idea opt cut" style="padding-top:12px;padding-bottom:12px">
-    <div class="top"><span class="kindico">{{icon:cooking-pot}}</span>
-      <div class="main"><div class="name display">{{cut:Mushroom risotto}}</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
-      <button class="react cutbtn" style="margin-left:auto">{{icon:undo-2}}Undo</button>
-    </div>
-  </div>
-  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
-    <div class="top"><span class="kindico">{{icon:map-pin}}</span>
-      <div class="main"><div class="name display">Ramen at Nakamura</div><div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$</span></div></div>
-      {{#v:lockin}}<button class="react cutbtn" style="margin-left:auto">{{icon:scissors}}Cut</button>{{/v}}
+      {{#v:default|lockin}}<button class="react cutbtn" aria-label="Cut Thai takeout" style="margin-left:auto">{{icon:scissors}}Cut</button>{{/v}}
     </div>
   </div>
   {{#v:default}}
-  <p class="small muted headrow" style="gap:8px;align-items:flex-start">{{icon:eye-off state-ico}}Hidden until Sam is in. You can undo until then.</p>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:cooking-pot}}</span>
+      <div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
+      <button class="react cutbtn" aria-label="Cut Mushroom risotto" style="margin-left:auto">{{icon:scissors}}Cut</button>
+    </div>
+  </div>
+  {{/v}}
+  {{#v:after|lockin}}
+  <div class="card idea opt cut" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:cooking-pot}}</span>
+      <div class="main"><div class="name display">{{cut:Mushroom risotto}}</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
+      <button class="react cutbtn" aria-label="Undo cut of Mushroom risotto" style="margin-left:auto">{{icon:undo-2}}Undo</button>
+    </div>
+  </div>
+  {{/v}}
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:map-pin}}</span>
+      <div class="main"><div class="name display">Ramen at Nakamura</div><div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$</span></div></div>
+      {{#v:default|lockin}}<button class="react cutbtn" aria-label="Cut Ramen at Nakamura" style="margin-left:auto">{{icon:scissors}}Cut</button>{{/v}}
+    </div>
+  </div>
+  {{#v:default}}
+  <p class="small muted headrow" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">{{icon:eye-off state-ico}}Your cut stays hidden until Sam is in. You can undo it until then.</p>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+  {{/v}}
+  {{#v:after}}
+  <p class="small muted headrow" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">{{icon:eye-off state-ico}}Hidden until Sam is in. You can undo until then.</p>
   <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
   {{/v}}
   {{#v:lockin}}
   <div style="margin-top:auto;display:flex;flex-direction:column;gap:12px">
-    <p class="small muted headrow" style="gap:8px;align-items:flex-start">{{icon:eye-off state-ico}}Hidden until Sam is in. After you lock in, you cannot change your cut.</p>
+    <p class="small muted headrow" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">{{icon:eye-off state-ico}}Hidden until Sam is in. After you lock in, you cannot change your cut.</p>
     <button class="btn btn-primary">Lock in my cut</button>
   </div>
   {{/v}}

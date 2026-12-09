@@ -7,7 +7,7 @@
   font-family: var(--font-body); font-size: var(--t-md); line-height: var(--lh-body); display: flex; flex-direction: column; }
 .ios { width: 390px; height: 844px; }
 .android { width: 412px; height: 915px; }
-.device svg.ic { width: 1em; height: 1em; flex: none; }
+.device :where(svg.ic) { width: 1em; height: 1em; flex: none; }
 
 /* status bars */
 .status { position: relative; z-index: 5; flex: none; display: flex; align-items: center; justify-content: space-between; color: var(--sys-label);
@@ -43,12 +43,12 @@
 .homebar { position: absolute; left: 50%; bottom: 8px; width: 138px; height: 5px; margin-left: -69px; border-radius: 3px; background: var(--sys-label); z-index: 7; }
 
 /* Android: M3 top app bar, navigation bar and gesture handle (brand-seeded scheme approximation) */
-.md-top { flex: none; height: 64px; padding: 0 4px; display: flex; align-items: center; gap: 4px; color: var(--sys-label); font-family: Roboto, system-ui, sans-serif; background: var(--bg); }
-.md-top .title { flex: 1; font-size: calc(22px * var(--fs)); font-weight: 400; line-height: 28px; padding-left: 12px; }
+.md-top { flex: none; min-height: 64px; padding: 0 4px; display: flex; align-items: center; gap: 4px; color: var(--sys-label); font-family: Roboto, system-ui, sans-serif; background: var(--bg); }
+.md-top .title { flex: 1; font-size: calc(22px * var(--fs)); font-weight: 400; line-height: 1.2; padding-left: 12px; }
 .md-top .lead + .title { padding-left: 4px; }
 .md-ib { width: 48px; height: 48px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--sys-label); }
 .md-ib .ic { width: 24px; height: 24px; }
-.md-tbtn { min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; font-weight: 500; font-size: 14px; letter-spacing: .1px; color: var(--accent-text); border-radius: 999px; }
+.md-tbtn { min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; font-weight: 500; font-size: calc(14px * var(--fs)); letter-spacing: .1px; color: var(--accent-text); border-radius: 999px; }
 .md-tbtn.filled { background: var(--accent); color: var(--on-accent); padding: 0 24px; height: 40px; min-height: 40px; margin-right: 8px; }
 .md-search { margin: 4px 16px 8px; height: 56px; border-radius: 28px; background: var(--surface2); display: flex; align-items: center; gap: 12px; padding: 0 16px; color: var(--sys-label2); font-family: Roboto, system-ui, sans-serif; font-size: 16px; }
 .md-search .ic { width: 24px; height: 24px; color: var(--sys-label); }

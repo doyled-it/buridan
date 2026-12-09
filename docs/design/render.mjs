@@ -28,16 +28,16 @@ const ALL = [['ios', 'android'], MODES];
 const IOS = [['ios'], MODES];
 const SCREENS = [
   { id: 'a-start', variants: [['', ...ALL], ['partner', ...IOS]] },
-  { id: 'b-cut', variants: [['', ...ALL], ['waiting', ...ALL], ['lockin', ['ios'], ['light']]] },
+  { id: 'b-cut', variants: [['', ...ALL], ['after', ...ALL], ['waiting', ...ALL], ['lockin', ['ios'], ['light']]] },
   { id: 'b-handoff', variants: [['', ...ALL]] },
   { id: 'c-result', variants: [['', ...ALL]] },
   { id: 'd-add', variants: [['', ...ALL], ['form', ...IOS]] },
-  { id: 'e-ideas', variants: [['', ...ALL]] },
+  { id: 'e-ideas', variants: [['', ...ALL], ['picker', ...IOS]] },
 ];
 // 200 percent text renders on the screens most likely to break: [screen, platform, mode]
-const XL = [['a-start', 'ios', 'light'], ['a-start', 'android', 'dark'], ['b-cut', 'ios', 'light'], ['b-cut', 'android', 'dark'], ['c-result', 'ios', 'light'], ['c-result', 'android', 'dark']];
+const XL = [['a-start', 'ios', 'light', ''], ['a-start', 'android', 'dark', ''], ['b-cut', 'ios', 'light', ''], ['b-cut', 'android', 'dark', ''], ['b-cut', 'ios', 'light', 'after'], ['b-cut', 'android', 'dark', 'after'], ['c-result', 'ios', 'light', ''], ['c-result', 'android', 'dark', ''], ['d-add', 'ios', 'light', '']];
 
-const head = (dir, mode, extra = '', scale = 1) => `<!doctype html><html lang="en" data-dir="${dir}" data-mode="${mode}" style="--fs:${scale}"><head><meta charset="utf-8">
+const head = (dir, mode, extra = '', scale = 1) => `<!doctype html><html lang="en" data-dir="${dir}" data-mode="${mode}" class="${scale >= 1.5 ? "xl" : ""}" style="--fs:${scale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="../fonts.css"><link rel="stylesheet" href="../tokens/base.css">
 <link rel="stylesheet" href="../tokens/${dir}.css"><link rel="stylesheet" href="../tokens/${dir}-${mode}.css">
@@ -58,8 +58,8 @@ async function shot(page, html, name, outFile, selector = '.device') {
   await page.evaluate(() => document.fonts.ready);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   await page.locator(selector).screenshot({ path: outFile });
-  // Size reduction when ImageMagick is installed: 256-colour palette (text and flat fills unaffected, soft shadows dither slightly). Skipped silently otherwise.
-  spawnSync('convert', [outFile, '-colors', '256', '-define', 'png:compression-level=9', outFile], { stdio: 'ignore' });
+  // Size reduction when ImageMagick is installed (skipped silently otherwise): 256-colour palette with dithering off. Dithering showed visible grain on glass buttons and chips; without it the flat fills are exact and shadows step slightly.
+  spawnSync('convert', [outFile, '-dither', 'None', '-colors', '256', '-define', 'png:compression-level=9', outFile], { stdio: 'ignore' });
   console.log('wrote', path.relative(root, outFile));
 }
 
@@ -83,9 +83,10 @@ for (const dir of Object.keys(META)) {
 }
 
 if (!only || only === RECOMMENDED) {
-  for (const [sc, platform, mode] of XL) {
-    await shot(page, screenHtml({ dir: RECOMMENDED, mode, platform, screen: sc, variant: '', fs: 2 }),
-      `xl-${sc}-${platform}-${mode}`, path.join(png, RECOMMENDED, `${sc}-${platform}-${mode}-xl.png`));
+  for (const [sc, platform, mode, variant] of XL) {
+    const suf = variant ? `-${variant}` : '';
+    await shot(page, screenHtml({ dir: RECOMMENDED, mode, platform, screen: sc, variant, fs: 2 }),
+      `xl-${sc}${suf}-${platform}-${mode}`, path.join(png, RECOMMENDED, `${sc}${suf}-${platform}-${mode}-xl.png`));
   }
 }
 

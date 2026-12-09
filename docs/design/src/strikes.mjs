@@ -48,7 +48,7 @@ export const VARIANTS = 4;
 
 // CSS for every direction and mode; colours are read from the token files so they match exactly.
 export function strikeCss(dirs, modes) {
-  let css = '.cw { padding: 0 0.25em; margin: 0 -0.25em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background-repeat: no-repeat; background-size: 100% 0.72em; background-position: 0 55%; }\n';
+  let css = '.cw { padding: 0 0.25em; margin: 0 -0.25em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background-repeat: no-repeat; background-size: 100% 0.72em; background-position: 0 55%; }\n[data-dir="barndoor"] .cw { background-position: 0 84%; }\n';
   for (const dir of dirs) for (const mode of modes) {
     const tok = fs.readFileSync(path.join(here, 'tokens', `${dir}-${mode}.css`), 'utf8');
     const m = tok.match(/--cut:\s*oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)/);

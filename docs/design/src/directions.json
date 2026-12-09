@@ -1,7 +1,7 @@
 {
   "stackyard": {
     "label": "A. Stackyard",
-    "tagline": "Indigo dusk and hay gold. A flat-fill donkey, soft tonal cards and a display grotesque with a wry edge.",
+    "tagline": "Ink blue and hay gold on a near-neutral mist. A flat-fill profile donkey, soft tonal cards and a display grotesque with a wry edge.",
     "fonts": { "display": "Bricolage Grotesque", "body": "Figtree" },
     "mascotStyle": "Flat fills, no outline",
     "cardStyle": "Tonal fill, 22 px radius, soft shadow in light and hairline in dark",

@@ -25,11 +25,21 @@
       <div class="main"><div class="name display">Clean the oven</div><div class="chips"><span class="chip-ro">Heavy</span><span class="chip-ro">Last done in October</span></div></div>
       <button class="react lab none" aria-label="React to this idea">{{icon:smile-plus}}React</button></div>
   </article>
-  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+{{#ios}}  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
     <div class="top"><span class="kindico">{{icon:utensils-crossed}}</span>
       <div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
       <button class="react lab love" aria-label="Your reaction: love it">{{icon:heart filled}}Love it</button></div>
   </article>
-  <div class="scroll-fade" style="position:absolute;inset:0;pointer-events:none"></div>
+{{/ios}}  <div class="scroll-fade" style="position:absolute;inset:0;pointer-events:none"></div>
 </main>
+{{#v:picker}}
+<div class="menu" id="menu" role="menu" aria-label="React to Clean the oven">
+  <div class="mi" role="menuitem">Love it{{icon:heart}}</div>
+  <div class="mi" role="menuitem">Fine{{icon:thumbs-up}}</div>
+</div>
+<script>
+  const r = document.querySelectorAll('.react.lab')[3].getBoundingClientRect(), m = document.getElementById('menu');
+  m.style.bottom = (844 - r.top + 6) + 'px'; m.style.right = (390 - r.right) + 'px';
+</script>
+{{/v}}
 {{tabs active="ideas" fab="1" fade="1"}}
