@@ -1,0 +1,162 @@
+{
+  "schema": "buridan-sync-1a-inputs/1",
+  "note": "Fixed test-only inputs, never used for real keys. Bytes are lowercase hex and u64 values are decimal strings. Seeds, nonces and keys not taken from xwing-draft.json are the leading bytes of SHA-256 of 'buridan envelope test input: <label>' and carry no secrecy. See core/vectors-check/README.md for every field.",
+  "relay_host": "relay.buridan.test",
+  "relay_host_port": "relay.buridan.test:8443",
+  "creator": {
+    "slot": 0,
+    "display_name": "Alex",
+    "sign_seed": "475e8c201379991303e539ecf30e42ffc36dbd9cd9488c70bdeeba5ca5398111",
+    "xwing_draft_index": 1,
+    "xwing_seed": "badfd6dfaac359a5efbb7bcc4b59d538df9a04302e10c8bc1cbf1a0b3a5120ea"
+  },
+  "joiner": {
+    "slot": 1,
+    "display_name": "Sam",
+    "device_model": "Pixel 9",
+    "sign_seed": "cd70ecd35fd712246c6a230609434838e2086c25402df1bb1ad4bc444b5f0a09",
+    "xwing_draft_index": 0,
+    "xwing_seed": "7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26"
+  },
+  "third": {
+    "slot": 1,
+    "display_name": "Eve",
+    "device_model": "Galaxy S25",
+    "sign_seed": "fa17adc4a941956f471a4860874850eec2ca8434014f2740d7a26d94c2a3a5c4",
+    "xwing_draft_index": 2,
+    "xwing_seed": "ef58538b8d23f87732ea63b02b4fa0f4873360e2841928cd60dd4cee8cc0d4c9"
+  },
+  "couple_nonce": "ce2ddadcbcb415bcbc69a5d084d41ffa623674110c640ef8aa0bfd5ba92fc7c3",
+  "couple_nonce_other": "1a584b3b6453dcf6e2af4a7e92e871d1a43e8959586261f4334ff18c5735c1a8",
+  "ck_1": "5e51d070871d691c38478cdb27a37e9ae0bf6d59e5659cbbefa31ba2d67fc079",
+  "ck_1_other": "9ce0e704bb7a65d90ac3bda6528f5065cd8fee0b960f88d2ecac557ca17428d9",
+  "s": "f7c86a483d8cf8704f75f35216206bec2e62ba46df3c22c3f49ee00e092cdbe8",
+  "s_other": "cfd899da571265ffa180092fad11879f6d507aad4b400f4abb05f97bbd549e3e",
+  "pairing": {
+    "name_nonce": "a87f5bc195863f93850ac41820f6e51733743c5df01db230",
+    "welcome_nonce": "a817e700c6e80ced87fcd5fac88f52f3bf9340a52126c1aa",
+    "welcome_msg_rand": "3cb1eea988004b93103cfb0aeefd2a686e01fa4a58e8a3639ca8a1e3f9ae57e235b8cc873c23dc62b8d260169afa2f75ab916a58d974918835d25e6a435085b2",
+    "welcome_xwing_draft_index": 0
+  },
+  "hybrid_standalone": {
+    "xwing_draft_index": 1,
+    "msg_rand": "17cda7cfad765f5623474d368ccca8af0007cd9f5e4c849f167a580b14aabdefaee7eef47cb0fca9767be1fda69419dfb927e9df07348b196691abaeb580b32d",
+    "extra": "c5d6b0f715d1ef33a6c316b22cb1a64a4cae8a849e42fb406d90cb28793cfad5",
+    "aad": "0ddbbfa124cb2d5fa2fb46b2f940bdc75b390ff1",
+    "pt": "4275726964616e277320646f6e6b6579207374617276656420626574776565656e2074776f20686179737461636b73",
+    "nonce": "5b53114407bd3ab73cb4763a23e64dd174ab033f22f2fb69"
+  },
+  "create": {
+    "ts": "1796817600000"
+  },
+  "http": {
+    "method": "PUT",
+    "path": "/v1/spaces/test-couple/invite",
+    "ts": "1796817605000",
+    "body": "52ea3ae5ec80b7adbd8d1a5de072d0b51a836537ef24001536201899fedf5c46"
+  },
+  "ws": {
+    "nonce": "90cfd5e5f8c7c5f23e3e531d3e6828d67fea75ea1933df27b21c2b447b4c748f",
+    "proto": 1,
+    "epoch": 1,
+    "since": "0"
+  },
+  "leave": {
+    "deleted_at": "1796904000000"
+  },
+  "h_list_items": [
+    "44a8fd832fa7a0",
+    "db1186a6965e4cd13d8a6cb354589e392fc15d7568c9516b1a67a782976a9b68"
+  ],
+  "ed25519": {
+    "message": "4275726964616e2065643235353139206361736573",
+    "note": "message signed in every Ed25519 case"
+  },
+  "ops": [
+    {
+      "id": "device-add",
+      "author": "creator",
+      "counter": "1",
+      "hlc": "117756238233600000",
+      "op_type": 1,
+      "flags": 1,
+      "vv": [],
+      "payload": {
+        "device_add_for": "joiner"
+      },
+      "nonce": "c210311c71efd09e847b5fc3425e2e9ba988ccc62172cc01"
+    },
+    {
+      "id": "idea-add",
+      "author": "joiner",
+      "counter": "1",
+      "hlc": "117756242165760001",
+      "op_type": 256,
+      "flags": 0,
+      "vv": [
+        {
+          "device": "creator",
+          "counter": "1"
+        },
+        {
+          "device": "joiner",
+          "counter": "0"
+        }
+      ],
+      "payload": {
+        "utf8": "{\"op\":\"idea.add\",\"id\":\"i1\",\"name\":\"Crêpes\"}"
+      },
+      "nonce": "fa2722455e71e8741ffcf6096bb96bd9f6b957e5c55a19ba"
+    },
+    {
+      "id": "empty",
+      "author": "creator",
+      "counter": "2",
+      "hlc": "117756246097920000",
+      "op_type": 256,
+      "flags": 0,
+      "vv": [],
+      "payload": {
+        "utf8": ""
+      },
+      "nonce": "a954a7078f2374f47308e84f52d3d3028da67b67845dfb5d"
+    },
+    {
+      "id": "exact-block",
+      "author": "creator",
+      "counter": "3",
+      "hlc": "117756250030080000",
+      "op_type": 256,
+      "flags": 0,
+      "vv": [
+        {
+          "device": "joiner",
+          "counter": "1"
+        }
+      ],
+      "payload": {
+        "utf8_repeat": {
+          "unit": "0123456789abcdef",
+          "bytes": 427
+        }
+      },
+      "nonce": "f48fc90efec81cb1d4b6371253e036c571713f9ad4d4e9a1"
+    },
+    {
+      "id": "block-plus-one",
+      "author": "creator",
+      "counter": "4",
+      "hlc": "117756253962240000",
+      "op_type": 256,
+      "flags": 0,
+      "vv": [],
+      "payload": {
+        "utf8_repeat": {
+          "unit": "0123456789abcdef",
+          "bytes": 452
+        }
+      },
+      "nonce": "9d51c24acaca337adcd91b71779d99a0fe246ab549b2eb59"
+    }
+  ]
+}
