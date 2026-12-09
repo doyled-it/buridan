@@ -58,7 +58,7 @@
 .md-nav .pill { width: 64px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
 .md-nav .pill .ic { width: 24px; height: 24px; }
 .md-nav .item.on { color: var(--sys-label); }
-.md-nav .item.on .pill { background: color-mix(in oklch, var(--accent) 22%, var(--surface2)); }
+.md-nav .item.on .pill { background: var(--nav-pill); }
 .md-nav .handle { position: absolute; left: 50%; bottom: 8px; width: 108px; height: 4px; margin-left: -54px; border-radius: 2px; background: var(--sys-label); }
 .md-fab { position: absolute; right: 16px; bottom: 120px; z-index: 6; height: 56px; padding: 0 20px 0 16px; border-radius: 16px; display: flex; align-items: center; gap: 12px; background: var(--accent); color: var(--on-accent); font-family: Roboto, system-ui, sans-serif; font-weight: 500; font-size: 14px; box-shadow: 0 3px 8px rgba(0,0,0,.2); }
 .md-fab .ic { width: 24px; height: 24px; }

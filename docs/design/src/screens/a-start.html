@@ -3,10 +3,9 @@
 <main class="page">
 <div class="scroll">
   <div class="pwrap">
-    <section class="card pointer">
-      {{av:p1 lg}}
-      <div class="txt display">Next pick: you</div>
-      <button class="tbtn">Pass it</button>
+    <section class="card pointer" style="flex-wrap:wrap">
+      {{#v:default}}{{av:p1 lg}}<div class="txt display">Next pick: you</div><button class="tbtn">Pass it</button>{{/v}}
+      {{#v:partner}}{{av:p2 lg}}<div class="txt display">Next pick: Sam</div><button class="tbtn" style="flex-basis:100%;justify-content:flex-start;margin-left:60px">I'd really like to choose tonight</button>{{/v}}
     </section>
   </div>
   <section class="sec">
@@ -21,7 +20,7 @@
   <section class="sec">
     <div class="chips"><span class="chip on">{{icon:check}}Weeknight in</span><span class="chip">Saturday out</span></div>
     <div class="card rows" style="padding-top:0;padding-bottom:0">
-      <div class="row"><span class="k">Tonight</span><span class="val">Low energy, at home {{icon:chevron-right}}</span></div>
+      <div class="row"><span class="k">Conditions</span><span class="val">Low energy, at home {{icon:chevron-right}}</span></div>
       <div class="row"><span class="k">Method</span><span class="val">Blind cut, 3 options {{icon:chevron-right}}</span></div>
     </div>
   </section>

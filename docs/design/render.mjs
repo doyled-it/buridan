@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { fill } from './src/chrome.mjs';
 import { mascot, headOnly } from './src/mascot.mjs';
+import { strikeCss } from './src/strikes.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -22,13 +23,19 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 const META = JSON.parse(fs.readFileSync(path.join(src, 'directions.json'), 'utf8'));
 const RECOMMENDED = 'stackyard';
 const MODES = ['light', 'dark'];
+// variants: [name, platforms, modes]; the unnamed variant renders everywhere.
+const ALL = [['ios', 'android'], MODES];
+const IOS = [['ios'], MODES];
 const SCREENS = [
-  { id: 'a-start', variants: [''] },
-  { id: 'b-cut', variants: ['', 'waiting'] },
-  { id: 'c-result', variants: [''] },
-  { id: 'd-add', variants: [''] },
-  { id: 'e-ideas', variants: [''] },
+  { id: 'a-start', variants: [['', ...ALL], ['partner', ...IOS]] },
+  { id: 'b-cut', variants: [['', ...ALL], ['waiting', ...ALL], ['lockin', ['ios'], ['light']]] },
+  { id: 'b-handoff', variants: [['', ...ALL]] },
+  { id: 'c-result', variants: [['', ...ALL]] },
+  { id: 'd-add', variants: [['', ...ALL], ['form', ...IOS]] },
+  { id: 'e-ideas', variants: [['', ...ALL]] },
 ];
+// 200 percent text renders on the screens most likely to break: [screen, platform, mode]
+const XL = [['a-start', 'ios', 'light'], ['a-start', 'android', 'dark'], ['b-cut', 'ios', 'light'], ['b-cut', 'android', 'dark'], ['c-result', 'ios', 'light'], ['c-result', 'android', 'dark']];
 
 const head = (dir, mode, extra = '', scale = 1) => `<!doctype html><html lang="en" data-dir="${dir}" data-mode="${mode}" style="--fs:${scale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -37,9 +44,10 @@ const head = (dir, mode, extra = '', scale = 1) => `<!doctype html><html lang="e
 <link rel="stylesheet" href="../chrome.css"><link rel="stylesheet" href="../app.css">${extra}</head>`;
 
 function screenHtml({ dir, mode, platform, screen, variant, fs: scale }) {
-  const tpl = fs.readFileSync(path.join(src, 'screens', `${screen}.html`), 'utf8');
+  const special = path.join(src, 'screens', `${screen}-${dir}.html`);
+  const tpl = fs.readFileSync(fs.existsSync(special) ? special : path.join(src, 'screens', `${screen}.html`), 'utf8');
   const body = fill(tpl, { platform, variant });
-  const under = screen === 'e-ideas' ? '<style>.ios .page{padding-bottom:0}</style>' : '';
+  const under = `<style>${strikeCss(Object.keys(META), MODES)}${screen === 'e-ideas' ? '.ios .page{padding-bottom:0}' : ''}</style>`;
   return `${head(dir, mode, under, scale)}<body><div class="device ${platform}" lang="en">${body}</div></body></html>`;
 }
 
@@ -50,8 +58,8 @@ async function shot(page, html, name, outFile, selector = '.device') {
   await page.evaluate(() => document.fonts.ready);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   await page.locator(selector).screenshot({ path: outFile });
-  // Lossless size reduction when ImageMagick is installed (skipped silently otherwise).
-  spawnSync('convert', [outFile, '-define', 'png:compression-level=9', outFile], { stdio: 'ignore' });
+  // Size reduction when ImageMagick is installed: 256-colour palette (text and flat fills unaffected, soft shadows dither slightly). Skipped silently otherwise.
+  spawnSync('convert', [outFile, '-colors', '256', '-define', 'png:compression-level=9', outFile], { stdio: 'ignore' });
   console.log('wrote', path.relative(root, outFile));
 }
 
@@ -61,18 +69,23 @@ const page = await ctx.newPage();
 
 for (const dir of Object.keys(META)) {
   if (only && only !== dir) continue;
-  for (const mode of MODES) {
-    for (const platform of ['ios', 'android']) {
-      for (const s of SCREENS) {
-        for (const variant of s.variants) {
-          const isRec = dir === RECOMMENDED;
-          if (!isRec && !(s.id === 'c-result' && platform === 'ios')) continue;
-          const suffix = variant ? `-${variant}` : '';
-          const out = path.join(png, dir, `${s.id}${suffix}-${platform}-${mode}.png`);
-          await shot(page, screenHtml({ dir, mode, platform, screen: s.id, variant, fs: 1 }), `${dir}-${s.id}${suffix}-${platform}-${mode}`, out);
-        }
+  const isRec = dir === RECOMMENDED;
+  for (const sc of SCREENS) {
+    for (const [variant, platforms, modes] of sc.variants) {
+      for (const platform of platforms) for (const mode of modes) {
+        if (!isRec && !(sc.id === 'c-result' && platform === 'ios')) continue;
+        const suffix = variant ? `-${variant}` : '';
+        const out = path.join(png, dir, `${sc.id}${suffix}-${platform}-${mode}.png`);
+        await shot(page, screenHtml({ dir, mode, platform, screen: sc.id, variant, fs: 1 }), `${dir}-${sc.id}${suffix}-${platform}-${mode}`, out);
       }
     }
+  }
+}
+
+if (!only || only === RECOMMENDED) {
+  for (const [sc, platform, mode] of XL) {
+    await shot(page, screenHtml({ dir: RECOMMENDED, mode, platform, screen: sc, variant: '', fs: 2 }),
+      `xl-${sc}-${platform}-${mode}`, path.join(png, RECOMMENDED, `${sc}-${platform}-${mode}-xl.png`));
   }
 }
 

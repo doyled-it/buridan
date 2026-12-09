@@ -7,14 +7,14 @@
 <div class="sheet">
   <div class="grab"></div>
   {{nav title="New idea" lead="close" trail="save"}}
-  <main class="page notabs nobar" style="padding-top:10px">
+  <main class="page notabs nobar {{#v:default}}kbpad{{/v}}" style="padding-top:10px">
 {{/ios}}
 {{#android}}
 {{status}}
 {{nav title="New idea" lead="close" trail="save"}}
-<main class="page notabs">
+<main class="page notabs {{#v:default}}kbpad{{/v}}">
 {{/android}}
-  <div class="field"><label>Name</label><div class="input focus">Thai takeout<span class="caret"></span></div></div>
+  <div class="field"><label>Name</label><div class="input {{#v:default}}focus{{/v}}">Thai takeout{{#v:default}}<span class="caret"></span>{{/v}}</div></div>
   <div class="field"><span class="lbl">Kind</span>
     <div class="chips"><span class="chip on">{{icon:check}}Eat</span><span class="chip">Do</span><span class="chip">Watch</span><span class="chip">Chore</span></div>
     <span class="hint">Guessed from the name. Tap to change.</span></div>
@@ -30,9 +30,11 @@
 {{#ios}}
   </main>
 </div>
-<div class="homebar" style="z-index:12"></div>
+{{#v:default}}{{kb}}{{/v}}
+<div class="homebar" style="z-index:13"></div>
 {{/ios}}
 {{#android}}
 </main>
+{{#v:default}}{{kb}}{{/v}}
 {{homebar}}
 {{/android}}

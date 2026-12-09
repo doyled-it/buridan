@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mascot, headOnly } from './mascot.mjs';
+import { hash, VARIANTS } from './strikes.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const iconCache = {};
@@ -29,6 +30,7 @@ export function status(platform) {
 function iosBtn(token) {
   if (token === 'close') return `<span class="gbtn round glass" role="button" aria-label="Close">${icon('x')}</span>`;
   if (token === 'back') return `<span class="gbtn round glass" role="button" aria-label="Back">${icon('chevron-left')}</span>`;
+  if (token === 'later') return `<span class="gbtn glass" role="button" aria-label="Later, leaves the decision open" style="padding-left:8px">${icon('chevron-left')}Later</span>`;
   if (token === 'plus') return `<span class="gbtn round glass" role="button" aria-label="Add idea">${icon('plus')}</span>`;
   if (token === 'avatars') return `<span class="gbtn glass avatar-btn" style="padding:0 8px;gap:0" role="button" aria-label="Alex and Sam, settings">${av('p1', 'sm')}<span style="margin-left:-6px">${av('p2', 'sm')}</span></span>`;
   if (token === 'save') return `<span class="gbtn tinted" role="button">Save</span>`;
@@ -37,7 +39,7 @@ function iosBtn(token) {
 }
 function mdBtn(token) {
   if (token === 'close') return `<span class="md-ib" role="button" aria-label="Close">${icon('x')}</span>`;
-  if (token === 'back') return `<span class="md-ib" role="button" aria-label="Back">${icon('arrow-left')}</span>`;
+  if (token === 'back' || token === 'later') return `<span class="md-ib" role="button" aria-label="Back, leaves the decision open">${icon('arrow-left')}</span>`;
   if (token === 'avatars') return `<span class="md-ib" style="width:auto;padding:0 8px;border-radius:24px" role="button" aria-label="Alex and Sam, settings">${av('p1', 'sm')}<span style="margin-left:-6px">${av('p2', 'sm')}</span></span>`;
   if (token === 'save') return `<span class="md-tbtn filled" role="button">Save</span>`;
   if (token.startsWith('text:')) return `<span class="md-tbtn" role="button">${token.slice(5)}</span>`;
@@ -67,12 +69,22 @@ export function homebar(platform) {
   return platform === 'ios' ? '<div class="homebar"></div>' : '<div class="md-nav" style="height:24px;background:transparent"><div class="handle" style="bottom:10px"></div></div>';
 }
 
+const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+export function keyboard(platform) {
+  const keys = (r, cls = '') => `<div class="kr ${cls}">${r.split('').map((c) => `<span class="key">${c}</span>`).join('')}</div>`;
+  const ios = platform === 'ios';
+  return `<div class="kb ${ios ? 'kb-ios' : 'kb-md'}" aria-hidden="true">${keys(ROWS[0])}${keys(ROWS[1], 'r2')}
+    <div class="kr r3"><span class="key fn">${icon('arrow-up')}</span>${ROWS[2].split('').map((c) => `<span class="key">${c}</span>`).join('')}<span class="key fn">${icon('delete')}</span></div>
+    <div class="kr r4"><span class="key fn wide">123</span><span class="key space">space</span><span class="key fn wide">${ios ? 'return' : 'Done'}</span></div></div>`;
+}
+
 export function fill(tpl, ctx) {
-  const { platform, variant = '' } = ctx;
+  const { platform } = ctx;
+  const variant = ctx.variant || 'default';
   let s = tpl;
   s = s.replace(/\{\{#(ios|android)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, p, body) => (p === platform ? body : ''));
-  s = s.replace(/\{\{#v:(\w+)\}\}([\s\S]*?)\{\{\/v\}\}/g, (_, v, body) => (v === variant ? body : ''));
-  s = s.replace(/\{\{#nv:(\w+)\}\}([\s\S]*?)\{\{\/nv\}\}/g, (_, v, body) => (v !== variant ? body : ''));
+  s = s.replace(/\{\{#v:([\w|]+)\}\}([\s\S]*?)\{\{\/v\}\}/g, (_, v, body) => (v.split('|').includes(variant) ? body : ''));
+  s = s.replace(/\{\{#nv:([\w|]+)\}\}([\s\S]*?)\{\{\/nv\}\}/g, (_, v, body) => (!v.split('|').includes(variant) ? body : ''));
   s = s.replace(/\{\{status\}\}/g, () => status(platform));
   s = s.replace(/\{\{nav ([^}]*)\}\}/g, (_, a) => nav(platform, attrs(a)));
   s = s.replace(/\{\{tabs ([^}]*)\}\}/g, (_, a) => tabs(platform, attrs(a)));
@@ -80,10 +92,11 @@ export function fill(tpl, ctx) {
   s = s.replace(/\{\{icon:([\w-]+)(?: ([\w-]+))?\}\}/g, (_, n, c) => icon(n, c || ''));
   s = s.replace(/\{\{mascot:(\w+)\}\}/g, (_, k) => mascot(k));
   s = s.replace(/\{\{head:(\w+)\}\}/g, (_, k) => headOnly({
-    deciding: { eye: 'open', px: -3, tilt: -6, earL: -30, earR: 26 },
-    result: { eye: 'happy', tilt: 5, mouth: 'smile' },
+    margin: { eye: 'happy', rot: -4, earN: -6, earF: 16 },
+    sticker: { eye: 'open', look: -2, rot: 2, earN: -16, earF: 22 },
   }[k]));
   s = s.replace(/\{\{av:(p1|p2)(?: (\w+))?\}\}/g, (_, w, c) => av(w, c || ''));
-  s = s.replace(/\{\{strike\}\}/g, '<span class="strike" aria-hidden="true"><svg viewBox="0 0 300 44" preserveAspectRatio="none"><path d="M4 30 C70 24 150 16 296 10" stroke-width="4"/><path d="M10 38 C90 32 170 26 288 20" stroke-width="2" opacity=".8"/></svg></span>');
+  s = s.replace(/\{\{kb\}\}/g, () => keyboard(platform));
+  s = s.replace(/\{\{cut:([^}]*)\}\}/g, (_, t) => `<span class="cwrap"><span class="cw k${hash(t) % VARIANTS}">${t}</span></span>`);
   return s;
 }
