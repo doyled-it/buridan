@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  evaluateExtensionKeychain,
+  evaluatePushToken,
+  evaluateSecretStore,
+  evaluateShareReceived,
+  overall,
+  parseProbe,
+} from './checks';
+
+const goodProbe = {
+  ranAt: '2026-12-09T10:00:00Z',
+  sharedCount: 1,
+  keychainGroup: 'ABCDE12345.com.example.buridan.smoke.shared',
+  withGroup: { status: 0, value: 'secret' },
+  withoutGroup: { status: 0, value: 'secret' },
+};
+
+test('push token states', () => {
+  assert.equal(evaluatePushToken(null, null).state, 'pending');
+  assert.equal(evaluatePushToken(null, 'denied').state, 'fail');
+  assert.equal(evaluatePushToken('ExponentPushToken[abc]', null).state, 'pass');
+  assert.equal(evaluatePushToken('garbage', null).state, 'fail');
+});
+
+test('secret store compares written and read values', () => {
+  assert.equal(evaluateSecretStore('ios', 'a', 'a', null).state, 'pass');
+  assert.equal(evaluateSecretStore('ios', 'a', 'b', null).state, 'fail');
+  assert.equal(evaluateSecretStore('ios', 'a', null, null).state, 'pending');
+  assert.equal(evaluateSecretStore('ios', 'a', null, 'boom').state, 'fail');
+});
+
+test('share received reports the first item', () => {
+  assert.equal(evaluateShareReceived([]).state, 'pending');
+  const c = evaluateShareReceived([{ value: 'https://example.com', shareType: 'url' }]);
+  assert.equal(c.state, 'pass');
+  assert.match(c.detail, /example\.com/);
+});
+
+test('parseProbe accepts a good file and rejects bad ones', () => {
+  assert.deepEqual(parseProbe(JSON.stringify(goodProbe)), goodProbe);
+  assert.equal(parseProbe('not json'), null);
+  assert.equal(parseProbe('{"ranAt":1}'), null);
+  assert.equal(parseProbe('null'), null);
+});
+
+test('extension keychain check', () => {
+  assert.equal(evaluateExtensionKeychain(null, 'secret').state, 'pending');
+  assert.equal(evaluateExtensionKeychain(goodProbe, 'secret').state, 'pass');
+  assert.equal(evaluateExtensionKeychain(goodProbe, 'other').state, 'fail');
+  const notFound = { ...goodProbe, withGroup: { status: -25300 } };
+  const c = evaluateExtensionKeychain(notFound, 'secret');
+  assert.equal(c.state, 'fail');
+  assert.match(c.detail, /-25300/);
+  const unexpanded = { ...goodProbe, keychainGroup: '$(AppIdentifierPrefix)x' };
+  assert.match(evaluateExtensionKeychain(unexpanded, 'secret').detail, /not expanded/);
+});
+
+test('overall prefers fail over pending over pass', () => {
+  const mk = (state: 'pass' | 'fail' | 'pending') => ({ id: state, title: state, state, detail: '' });
+  assert.equal(overall([mk('pass'), mk('pending')]), 'pending');
+  assert.equal(overall([mk('pass'), mk('pending'), mk('fail')]), 'fail');
+  assert.equal(overall([mk('pass')]), 'pass');
+});
