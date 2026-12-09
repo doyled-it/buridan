@@ -1,6 +1,6 @@
 # Buridan: design
 
-Date: 2026-12-09. Status: draft for the owner's approval.
+Date: 2026-12-09. Status: approved by the owner on 2026-12-09.
 Research behind this design: [docs/research/](../../research/00-synthesis.md).
 
 ## 1. Intent
@@ -727,10 +727,11 @@ approval. This document fixes behavior, not appearance.
 - Leaving a couple: both partners keep a copy.
 - AGPL-3.0, public repository now, and a free audit program before launch.
 - Name: Buridan.
+- Blind cut as the default method, with 3 options; cut and pick one tap
+  away.
+- The revised design, including the stage split, approved on 2026-12-09.
 
 **My calls, open to the owner's correction:**
-- Blind cut as the default method, with 3 options (pending the owner's
-  answer); cut and pick one tap away.
 - One pass per decision, no pass-back; learning "not for me" from repeated
   cuts.
 - Reactions private, with only "you both love this" shown.
