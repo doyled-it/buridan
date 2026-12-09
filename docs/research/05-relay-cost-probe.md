@@ -4,6 +4,8 @@ Date: 2026-12-09. Task 0 of the relay issue. Question: is the planned write patt
 
 Verdict: the worst case is over one tenth of three allowances, and over the whole allowance for two of them. Stop and escalate (section 6).
 
+Sections 1 to 6 are the probe as run before any relay code existed, kept as the record that led to the four owner cost fixes. Section 7 re-measures the final code and replaces the numbers above where they differ.
+
 ## 1. Free-plan figures
 
 All fetched on 2026-12-09 from the public pages named here (raw HTML saved and read as text, in addition to a summarising fetch; the two agreed). Daily limits reset at 00:00 UTC.
@@ -94,3 +96,69 @@ Stop and escalate to the owner. Lowering `OPS_PER_DAY` or the per-IP limits cann
 4. Per-task effect: tasks 1 to 6 do not change interface; task 3 should use variant B or C and cap catch-up frequency; task 5 should check the push budget first.
 
 Probe sources were thrown away after the run. They were a 150-line stub Durable Object and one spec file in the Workers pool, as described in section 2.
+
+## 7. Final check (end of the relay issue, 2026-12-09)
+
+Method: the same Workers vitest pool and `cursor.rowsWritten` and `cursor.rowsRead` sums as section 2, run against the final `Space` through the real router, in a throwaway test deleted before commit. Alarm calls (`setAlarm`, `deleteAlarm`) are not in cursor counts; they were counted by wrapping the storage methods and are shown separately, each priced as one row written, which is an upper bound. Free-plan figures were rechecked on 2026-12-09 against the same two pages as section 1 and are unchanged: Durable Object requests 100,000 a day, rows written 100,000, rows read 5 million, stored data 5 GB, WebSocket messages billed 20:1, alarm invocations counted as requests, each `setAlarm()` one row written; Workers Free 100,000 requests a day, 10 ms CPU, Error 1027 past the limit. The Durable Object duration figure (13,000 GB-s) was not rechecked and stays as of the probe, unverified.
+
+### 7.1 Measured per operation
+
+| Operation | Rows written | Rows read | Notes |
+|---|---|---|---|
+| `put`, steady | 4 | 13, flat | Measured over 1,200 puts: exactly 4.0 written and 13.0 read per put. The four rows are the ops row, stored bytes, the day count and the device's last counter. No index. 5000 puts is 20,000 rows. |
+| `put`, first of a UTC day | 6 | 8 to 13 | Day rollover writes `ops_day` and `last_activity`. The very first put of a space's life wrote 8 (new counter rows carry an index row). |
+| `put` rejected (counter gap, identical resend, `OPS_PER_DAY` reached) | 0 | 2 to 9 | The checks read first and write last. |
+| Hint, partner connected | 0 | 0 | Forwarded over the socket; the interval lives in the socket attachment. |
+| Hint, over `PUSH_BUDGET` | 0 | 5 | Owner fix 4: the budget is read before any write. |
+| Hint, accepted, first in a budget window | 8, plus 1 `setAlarm` | 3 | New counter and ticket rows each write an index row. |
+| Hint, accepted, later in the window | 4, plus 1 `setAlarm` | 8 | |
+| Receipt alarm for one push | 1, plus 1 alarm call | 14 | Deletes the ticket. |
+| Hint held in quiet hours, then flushed | 3 plus 1 `setAlarm`, then 7 plus 1 alarm call | 4, then 14 | One pending flag per phone, so a second hint while held writes nothing. |
+| `POST /v1/spaces` (create) | 26, plus 1 `setAlarm` | 12 | Schema, the `space` row, the `devices` row and the counters. |
+| Pairing after create: invite, joins, decision, confirm, welcome delete, finalize | 1, 2, 1, 1, 1, 4 (10 in all), plus 2 `setAlarm` | 5, 9, 3, 4, 3, 6 | The join status read writes 0 (reads 3). Create plus pairing is 36 rows. |
+| Unknown couple, any unauthenticated request (GET tombstone, ws upgrade, unsigned push PUT) | 0 | 1 (`sqlite_master`, at construction) | Owner fix 1 holds. No tables are created. |
+| Unpaired space expiry alarm | 0 counted | not measured | `DROP TABLE` frees pages and writes no counted rows. |
+| Socket opened and left without hello, then the 30 s deadline alarm | 0 | 11 | 2 `setAlarm` and up to 1 `deleteAlarm` per cycle, plus 1 Durable Object request for the alarm itself. |
+| Connect with `since` at the head | 0 | 3 | |
+| Connect and full replay of a 1,202-op log | 2 | 1,205 | One row read per op. |
+| Second full replay within a minute | 0 | 4 | Owner fix 3: answered `rate_limited` with `retry_after_ms`. |
+| Idle ping | 0 | 0 | Unchanged from section 3. |
+
+### 7.2 What the four owner fixes changed
+
+| Fix | Section 3 or 4 figure | Final |
+|---|---|---|
+| 1 Lazy schema | An eager schema wrote 22 to 25 rows per random couple id | 0 written, 1 read |
+| 2 Counter check in `devices.last_counter` | Without it 5005 rows read at the 5000th put, about 12.5 million for one space | 13 read per put at any log length |
+| 3 Catch-up limit | A full replay of 5000 ops reads 5001 rows, repeatable without bound | One per device per minute (see 7.4: replays of 200 ops or fewer are not limited) |
+| 4 Budget before interval write | A hint that writes on every accepted call: 17,280 rows a day per space | About 214 rows a day per space at most (30 pushes at about 7 rows including alarms), under 1,000 for four spaces |
+
+The put itself costs 4 rows, one more than the 3 of variant A and the same as variant B, but with flat reads and no secondary index.
+
+### 7.3 Worst case per day, final code
+
+Attacker as in section 4: four paired spaces (two devices each, so 8 devices) at `OPS_PER_DAY`, plus 10 unauthenticated GETs a second to random couple ids.
+
+| Allowance (free, per day) | One tenth | Worst case now | Share | Reaches a tenth? |
+|---|---|---|---|---|
+| Worker requests, 100,000 | 10,000 | 864,000 GETs plus connects | about 865% | Yes, far over the whole allowance |
+| Durable Object requests, 100,000 | 10,000 | 864,000 GETs, 1,000 for 20,000 puts at 20:1, one per alarm | about 865% | Yes, far over |
+| Rows written, 100,000 | 10,000 | 20,000 puts x 4 = 80,000, plus about 16 on the first day | 80% | Yes. One space alone writes 20,000 (20%) |
+| Rows read, 5,000,000 | 500,000 | 864,000 GETs x 1, 20,000 puts x 13 = 260,000, and replays: 8 devices x 1,440 limited replays x at least 201 ops each is about 2.3 million, and about 57.6 million at a 5,000-op log | about 69% at the very least, over 1,000% at a 5,000-op log | Yes |
+| Stored data, 5 GB | 500 MB | 4 spaces at `SPACE_QUOTA` 25 MiB = 100 MiB | 2% | No |
+| Space creation from one IP at the limit | 10,000 rows | 240 creates x 27 = 6,480 rows | 6.5% | No for one IP; two IPs (or two IPv6 /64 ranges) reach 13% |
+| Hints | 10,000 rows | 4 spaces x about 214 = under 1,000 | under 1% | No |
+| Hello-deadline alarm cycling on own spaces | 10,000 rows | 2 `setAlarm` per 30 s per space = 5,760 a day per space, 23,040 for four, plus the alarm requests | about 23% (up to 35% if `deleteAlarm` also counts) | Yes, but it costs 3 requests per 2 to 3 rows and is capped by the request allowance already exceeded above |
+| Duration, 13,000 GB-s | 1,300 GB-s | Not measurable locally. The probe's guess of 540 to 2,160 GB-s for the GET flood stands | 4% to 17%, a guess, unverified | Unknown |
+| Idle ping | n/a | 0 rows, 0 handler calls | 0% | No |
+
+### 7.4 Conclusion
+
+The worst case still reaches one tenth of four free allowances after the four fixes: Worker requests (about 865%), Durable Object requests (about 865%), rows written (80%) and rows read (at least about 69%, over 1,000% once a log holds 5,000 ops). Nothing in the relay brings that under a tenth. The request ceiling is outside relay code, as section 5 said. The rows-written ceiling is the put itself: 4 rows each at 5000 a day for four spaces. The fixes removed the unbounded and silent costs (a random id writing 22 rows, a log scan per put, a hint that writes on every call, an unlimited replay loop), not the bounded ones.
+
+Two findings are new to the final code and are not fixed in this issue:
+
+- The catch-up limit counts only replays of more than `CATCHUP_BATCH_OPS` (200) ops. A device that reconnects with `since` 200 ops behind the head reads 200 rows each time and is never limited. Each reconnect costs the attacker one Worker request and one Durable Object request, so the allowance for those caps it, at about 20 million rows read (400%) if all 100,000 requests go to it.
+- An unauthenticated socket on an existing couple costs 2 `setAlarm` calls and one alarm invocation per 30 s cycle. The attacker needs only the couple id of a space he created.
+
+The decision on the plan stays where the plan put it: the owner chooses between Workers Paid and the free plan at relay hardening. On the paid plan the final worst case sits inside the included rows (about 2.4 million rows written a month against 50 million; about 22 billion rows read a month at full 25 MiB logs against 25 billion, which is close, and was not priced for overage here). Requests behave as in section 6. Until then the relay is for local testing only, as the plan states. A cheap relay-side change that would help at hardening is to count every reconnect that replays anything against a per-device read budget, not only the replays above one batch.
