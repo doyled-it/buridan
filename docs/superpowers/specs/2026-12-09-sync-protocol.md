@@ -106,6 +106,8 @@ layouts are hashed `H_list(items) = SHA-256(u16 count || LEN32(item) ...)`.
 
 ## 2. Identifiers, keys and layouts
 
+### 2.1 Identifiers and keys
+
 | Name | Size, how made | Lives | Sent to relay? |
 | --- | --- | --- | --- |
 | `couple_nonce` | b(32) random by the creating phone; both phones keep it (in the welcome) | Keychain/Keystore | At each `create` only |
@@ -129,8 +131,11 @@ deletion. KDF labels in 1a: `hseal`, `pair-join`, `pair-seal`, `pair-name`,
 `FP(DR) = SHA-256(Z("dr-fp") || DR)`.
 `ROSTER` = `count u16 || count x (DR || status u8 (0 active, 1 revoked) ||
 final_counter u64 || authority u8) || reg_count u8 || reg_count x (slot u8 ||
-rid b16 || rsig_pk b32 || rkem_pk b1216 || pop b64)` (1275 bytes per entry; in
-1a `reg_count` is 0 and status is 0).
+rid b16 || rsig_pk b32 || rkem_pk b1216 || pop b64)` (1275 bytes per entry). `authority`: 0 creator, 1 added by an
+active device of the other slot (3 is reserved for 1b). **In 1a a joiner accepts
+only a welcome ROSTER that is exactly the inviter's entry**: `count = 0x0001`,
+the inviter's DR, `status = 0`, `final_counter = 0`, `authority = 0`,
+`reg_count = 0` (1278 bytes in total), and rejects anything else.
 
 | Name | Bytes | Used by |
 | --- | --- | --- |
@@ -143,7 +148,7 @@ rid b16 || rsig_pk b32 || rkem_pk b1216 || pop b64)` (1275 bytes per entry; in
 | VERIFIER | `SHA-256(Z("pair-verifier") \|\| jt)` | invite |
 | AAD_NAME | `Z("join-name-aad") \|\| couple_id \|\| device_id` | joiner name (key `kn`, nonce b24) |
 | JOIN_MAC | `HMAC-SHA-256(mk, Z("join-mac") \|\| couple_id \|\| DR_joiner \|\| name_nonce \|\| LEN32(name_ct))` | join request |
-| WELCOME_PT | `epoch u32 \|\| CK b32 \|\| couple_nonce b32 \|\| LEN32(ROSTER)` (1350 bytes with the inviter only) | welcome |
+| WELCOME_PT | `epoch u32 \|\| CK b32 \|\| couple_nonce b32 \|\| LEN32(ROSTER)` (1350 bytes) | welcome |
 | AAD_WELCOME | `Z("welcome-aad") \|\| couple_id \|\| inviter_id \|\| joiner_id` | welcome seal |
 | SIG_WELCOME | `Z("sig/welcome") \|\| couple_id \|\| inviter_id \|\| joiner_id \|\| SHA-256(welcome blob)` | decision |
 | SIG_LEAVE | `Z("sig/leave") \|\| couple_id \|\| deleted_at u64` | delete, tombstone |
@@ -231,7 +236,8 @@ ciphertext stop a member re-signing another device's ciphertext.
 Effects commute across authors (data-model issue) and apply in counter order
 within an author; each (device, counter) applies once. The roster is derived
 only from 0x0001 ops that are validly signed by an active roster device of the
-other slot; the relay's device list is advisory. State must be a pure function
+other slot; a `device_add` into an **occupied slot is invalid** in 1a (receivers
+reject it; the relay refuses a second device per slot); the relay's device list is advisory. State must be a pure function
 of the accepted op set. A system op in 0x0002 to 0x00FF that this version does
 not know is always treated as CRITICAL, whatever its flag. The whole log is kept
 on the relay and on each phone; there is no compaction in 1a.
@@ -257,7 +263,7 @@ on the relay and on each phone; there is no compaction in 1a.
 Errors: `{"error": code, "retry_after_ms"?, "min"?, "max"?, "expected"?}`. Codes:
 `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `exists`, `gone`,
 `expired`, `used`, `rate_limited`, `quota_full`, `too_large`, `counter_gap`,
-`unsupported_version`; reserved for 1b: `stale_epoch`, `future_epoch`,
+`unsupported_version`, `clock_skew`; reserved for 1b: `stale_epoch`, `future_epoch`,
 `epoch_conflict`, `final_counter_stale`, `frozen`, `personal_full`, `revoked`,
 `not_confirmed`. A repeated accepted op returns `ack` with its original `seq`.
 State-changing calls are idempotent by design; a replayed signed call inside the
@@ -309,12 +315,27 @@ and deny, `PUT invite` with `kind` 2.
 it with `POST /spaces` (same `couple_id`, same `couple_nonce`), because only slot
 0 is registered. A **paired** space with no device activity for `INACTIVITY_TTL`
 is deleted, with `expires_at` in `ready` driving the in-app warning from month
-11. In 1a a paired space is never recreated: a phone that gets `not_found` or
-`unauthenticated` for a space it was paired in (relay data loss, a long absence
-or an expiry) and finds no tombstone treats the space as **ended**: it keeps its
-copy read-only and offers "start a new space" with ideas copied across, the same
-as leave. The tombstone lets a partner who was offline learn of a leave and
+11. In 1a a paired space is never recreated. A single `not_found` or
+`unauthenticated` must **not** end it (a transient relay fault looks the same).
+A phone treats a paired space as **ended** only when the WebSocket handshake
+returns `not_found`, with no tombstone, repeatedly over 24 hours of attempts
+spread across at least 3 distinct sessions (app launches). It then keeps its copy
+read-only and offers "start a new space" with ideas copied across, the same as
+leave. Until then it shows "cannot reach your space since <date>" and keeps
+retrying. The tombstone lets a partner who was offline learn of a leave and
 verify `leave_sig` against its roster; it exists for `TOMBSTONE_TTL` (D15).
+**Clock skew:** a call whose `ts` is more than 300 s from the relay's clock fails
+with the distinct error `clock_skew` (not `unauthenticated`), carrying
+`{"server_time": ms}`; the phone shows "your phone's clock looks wrong (off by
+about N minutes); fix the date and time" and never treats it as a lost space.
+
+**Reinstall and lost keys.** On iOS the Keychain can survive an uninstall, so a
+reinstalled app may find old keys and an empty database. If the app finds
+**keys present and the local database empty** (or the reverse), it treats this as
+a lost phone: it wipes the keys and offers leave-and-recreate or a new pairing,
+and never resumes with a possibly rolled-back counter. Reason: reusing a counter
+with different content raises an equivocation alarm on the partner's phone
+(3.3 rule 8).
 
 ### 5.3 Leave and delete
 
