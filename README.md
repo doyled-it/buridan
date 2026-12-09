@@ -36,6 +36,18 @@ Cloudflare account: `pnpm --filter @buridan/relay test`. To run it locally, use
 Its limits are in `relay/src/limits.ts` and its measured free-plan cost is in
 `docs/research/05-relay-cost-probe.md`.
 
+Sync test vectors: `core/src/sync/` is the only crypto and wire code. Rewrite
+the vector file with `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`, then
+check it with the independent Python implementation:
+
+```sh
+pip install --require-hashes -r core/vectors-check/requirements.txt
+python core/vectors-check/verify.py --check core/test/vectors/sync-1a.json
+```
+
+The Python check runs in CI in its own workflow (`vectors-check.yml`), outside
+`pnpm check`.
+
 Layout:
 
 - `core/`: pure TypeScript (no React Native), tested with Vitest and fast-check.

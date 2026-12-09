@@ -5,6 +5,7 @@ export * from './ops';
 export { OP, parseOp, parseConditions, isKnownType, isDecisionEventType } from './payloads';
 export type { Effect, Parsed } from './payloads';
 export * from './state';
+export * from './sync';
 export * from './views';
 export * from './writer';
 export * from './rng';

@@ -212,6 +212,33 @@ ciphertext stop a member re-signing another device's ciphertext.
    show "sync problem". Our own `vv` entry must be `<=` our highest sent counter.
 9. Type known? Else section 7. Otherwise apply, idempotent by (device, counter).
 
+**Outcome table for rules 6 to 8 (clarified 2026-12-09, ratified by the owner;
+the rules above and the happy path are unchanged).** Rule 6 says to consume the
+counter, yet the list opens the item (6) and checks its inner fields (7) before
+the counter rule (8). A receiver therefore classifies the item by the signed
+header counter first, then opens only what it will apply:
+
+| Position of the counter | Bad signature | Open fails or inner, padding, `vv` or flag check fails | Good |
+| --- | --- | --- | --- |
+| `<= applied[d]` (duplicate) | dropped | not opened; compare ciphertext hash: identical is ignored, different is an equivocation alarm | n/a |
+| `== applied[d]+1` | dropped, counter not advanced | counter consumed, nothing applied, local notice | applied |
+| `> applied[d]+1` (gap) | dropped | buffered unopened (at most `MAX_PENDING` 500), checked when it becomes next | buffered |
+
+- Open only the next-in-line item. A duplicate is never opened, and a gap item
+  is not opened until it becomes next.
+- A bad signature is dropped and never advances a counter, in every row.
+- A signer not yet in the roster (rule 3) is parked: the raw bytes are kept,
+  counted in `MAX_PENDING`, and retried after each roster change, while a roster
+  slot is free. Nothing is applied while parked.
+- "Opened but invalid at the next position" covers an open failure, an inner
+  field that differs from the header, bad padding, a `vv` entry for ourselves
+  ahead of our highest sent counter, a `device_add` that is invalid (so that
+  author's later items are not stuck behind it; ratified by the owner
+  2026-12-09), and (from the implementation) reserved flag bits set. All of them
+  consume the counter, apply nothing and raise a local notice.
+- Rule 5 still applies to a validly signed item at the next position and stops
+  that author's stream.
+
 **3.4 Counters, replay, withholding.**
 - One counter per (device, `couple_id`); a new space starts at 1. An **outbox item** is an op sealed and persisted but
   not yet acked; the phone writes it, with its counter, before sending. On
@@ -312,7 +339,7 @@ Authenticated calls carry `Authorization: Buridan device=<id>, ts=<ms>, sig=<b64
 | `POST /spaces` | SIG_CREATE | `couple_id, couple_nonce, DR (slot 0), ts, proto, sig` | 201 `{limits, unpaired_expires_at}`; relay checks the `couple_id` derivation; registers slot 0 only | `exists`, `rate_limited`, `bad_request` |
 | `PUT /spaces/{c}/invite` | device | `verifier b32, kind (1), expires_at` | 200; replaces any older invite (a new QR kills the old one) | `forbidden`, `quota_full` if already paired |
 | `POST /spaces/{c}/joins` | `jt` in body | `jt, DR_joiner, name_nonce, name_ct, mac, sig_join` | 202 `{join_id}` (one join per invite) | `not_found`, `expired`, `used`, `rate_limited` (5 wrong tokens burn the invite) |
-| `GET /spaces/{c}/joins/{j}` | `jt` header | | 200 `{status: pending, approved, final, aborted, expired}`; approved adds `{welcome, welcome_sig}` | `not_found`, `pair_aborted` |
+| `GET /spaces/{c}/joins/{j}` | `jt` header | | 200 `{status: pending, approved, final, aborted, expired}`; approved adds `{inviter_id, welcome, welcome_sig}` (`inviter_id` b16, only in the approved state; clarified 2026-12-09, ratified by the owner) | `not_found`, `pair_aborted` |
 | `DELETE /spaces/{c}/joins/{j}/welcome` | `jt` header | | 200; relay deletes the welcome (also at `JOIN_TTL`) | `not_found` |
 | `POST /spaces/{c}/joins/{j}/decision` | inviter device | `{approve, welcome?, welcome_sig?}` (Allow) | 200; stores the welcome for the joiner; registers no one | `forbidden`, `expired` |
 | `POST /spaces/{c}/joins/{j}/confirm` | `jt` header | `{confirm b32}` (joiner to inviter) | 200; relay forwards `join_confirm` to the inviter | `not_found`, `pair_aborted` |
@@ -409,7 +436,10 @@ pair_id = KDF(s,"","pair-id",couple_id,16)
    (from the relay's `join_request` or `join_extra`, which carries the full join
    fields) is checked like the first (MAC and `sig_join`). If both verify, A
    raises a loud alarm, "someone else has your secret, start over", never drops
-   it silently, and aborts the pairing (two parties know `s`). If either fails
+   it silently, and aborts the pairing (two parties know `s`). A redelivery of
+   the same join (same JOIN_HASH and joiner fingerprint) is idempotent, and only
+   a different valid join raises the alarm (clarified 2026-12-09, ratified by
+   the owner). If either fails
    (anyone who knows `jt` can post garbage) A shows a plain "a pairing attempt
    failed" notice and the current pairing continues. If A restarts without the
    persisted lock the pairing aborts; if Allow had been sent the space is
@@ -425,6 +455,10 @@ pair_id = KDF(s,"","pair-id",couple_id,16)
    B shows "Start over" at once (also if no valid welcome arrives within
    `WELCOME_WAIT` = 30 s of approval, or 2 minutes of waiting). B installs `CK_1`
    and `couple_nonce` in memory only.
+   (Clarified 2026-12-09, ratified by the owner.) B uses `inviter_id` from the
+   approved status response (5.2) to rebuild AAD_WELCOME before decrypting.
+   After opening, B checks `device_id == deviceIdOf(inviter DR sign_pk)` and
+   that the DR hashes to `inviter_fp`, and aborts pairing on any mismatch.
 6. **B confirms:** `POST .../confirm {CONFIRM}`; the relay forwards
    `join_confirm`. A verifies CONFIRM with its own `CK_1`, proving B holds the
    key. B now shows "Paired with <A's name>". In state `allowed` A **ignores

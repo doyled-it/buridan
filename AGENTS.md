@@ -70,3 +70,11 @@ between two equally good haystacks.
   writes 4 rows and reads a flat 13; a hint checks the push budget before any
   write; a replay of more than one batch is limited to one per device per
   minute. Re-measure rows written and read when a handler changes.
+- `core/src/sync/` is the only crypto and wire code; nothing else in the repo
+  touches keys, ciphers or wire layouts.
+- Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with
+  `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`. The independent Python
+  check is `pip install --require-hashes -r core/vectors-check/requirements.txt`
+  then `python core/vectors-check/verify.py --check core/test/vectors/sync-1a.json`.
+  It runs in CI in its own workflow (`.github/workflows/vectors-check.yml`),
+  outside `pnpm check`.
