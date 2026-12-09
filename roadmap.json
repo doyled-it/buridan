@@ -76,19 +76,31 @@
       "title": "Set up the repository and checks",
       "detail": "Workspace with core, app and relay; type checks, lint and unit tests, plus Maestro on an iOS simulator and an Android emulator in GitHub Actions",
       "epic": "foundations",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [],
       "gates": [
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/3"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48239341696"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/3"
+        }
       ],
       "merge_requests": [
         {
           "ref": "doyled-it/buridan#3",
           "url": "https://github.com/doyled-it/buridan/pull/3",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
       ]
     },
@@ -568,6 +580,12 @@
       "date": "Dec 9",
       "title": "The look is Stackyard",
       "text": "The Foundations lead pushed its four pieces of work as draft pull requests 3 to 6. The owner chose the Stackyard look (ink blue and hay gold), one tap to cut with an Undo, both Later and Not tonight on the decision screen, and kept the Buridan name and donkey as the owner's brand while the code stays AGPL.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Repository setup merged",
+      "text": "The workspace, checks and CI are on main, and CI now runs on every pull request. The owner gave the root session standing authority to merge once CI is green, an independent review has signed off and every owner approval is recorded.",
       "author": "claude"
     }
   ],
