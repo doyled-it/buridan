@@ -37,9 +37,31 @@ describe('inviterOnJoin', () => {
     expect(r2.state).toEqual({ phase: 'idle' });
   });
 
-  it('a second valid join with the same hash is still a second join', () => {
-    const locked: InviterState = { phase: 'locked', lock: lockOf(1) };
-    expect(inviterOnJoin(locked, join(true, 1)).outcome).toBe('alarm_abort');
+  it('identical redelivery of the locked join is ignored and leaves the lock', () => {
+    for (const phase of ['locked', 'allowed'] as const) {
+      const state: InviterState = { phase, lock: lockOf(1) };
+      const r = inviterOnJoin(state, join(true, 1));
+      expect(r.outcome).toBe('ignored');
+      expect(r.state).toEqual({ phase, lock: lockOf(1) });
+    }
+  });
+
+  it('valid join with the same joinHash but a different joinerFp alarms', () => {
+    for (const phase of ['locked', 'allowed'] as const) {
+      const state: InviterState = { phase, lock: lockOf(1) };
+      const r = inviterOnJoin(state, { valid: true, joinHash: hash(1), joinerFp: hash(9) });
+      expect(r.outcome).toBe('alarm_abort');
+      expect(r.state).toEqual({ phase: 'idle' });
+    }
+  });
+
+  it('valid join with a different joinHash and the same joinerFp alarms', () => {
+    for (const phase of ['locked', 'allowed'] as const) {
+      const state: InviterState = { phase, lock: lockOf(1) };
+      const r = inviterOnJoin(state, { valid: true, joinHash: hash(9), joinerFp: hash(101) });
+      expect(r.outcome).toBe('alarm_abort');
+      expect(r.state).toEqual({ phase: 'idle' });
+    }
   });
 
   it('second invalid join is a notice and the pairing continues', () => {
