@@ -127,9 +127,7 @@ export class DraftWriter {
     if (!target) throw new RangeError('unknown history entry');
     const keys = [...state.history.values()]
       .filter(
-        (e) =>
-          e.key === entry ||
-          (target.decision !== null && e.decision === target.decision && e.idea === target.idea),
+        (e) => e.key === entry || (target.decision !== null && e.decision === target.decision),
       )
       .filter((e) => state.historyVoid.get(e.key)?.value !== true)
       .map((e) => e.key);

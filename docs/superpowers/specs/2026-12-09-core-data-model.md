@@ -90,6 +90,8 @@ conditions. A "changed by" line needs only these.
 
 ## Guards in code
 
-ESLint stops `core/src` from calling `Date.now`, `Math.random` or
-`crypto.getRandomValues`, and from importing `reactionsForDrawing` anywhere but
-the drawing code.
+ESLint stops `core/src` from reading the clock or random numbers (`Date.now`,
+`new Date()` with no argument, `Math.random`, `crypto.getRandomValues`,
+`crypto.randomUUID`, `performance.now`), and stops `core/src` and `app/` from
+using `reactionsForDrawing` except in the drawing code. One-line text also
+refuses U+2028 and U+2029, and a clock value outside the u64 is refused.

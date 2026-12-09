@@ -675,6 +675,9 @@ describe('hostile and odd input', () => {
     expect(create({ name: 'evil‮gnp.exe' })).toBe('rejected');
     expect(create({ name: 'bad\ud800' })).toBe('rejected');
     expect(create({ name: 'two\nlines' })).toBe('rejected');
+    expect(create({ name: 'a\u2028b' })).toBe('rejected');
+    expect(create({ name: 'ok', notes: 'a\u2029b' })).toBe('rejected');
+    expect(create({ name: 'ok', link: 'https:///nohost' })).toBe('rejected');
     expect(create({ name: 'ok', notes: 'two\nlines\tand a tab' })).toBe('applied');
     expect(create({ name: 'ok', link: 'https://example.com/a?b=c' })).toBe('applied');
     expect(create({ name: 'ok', link: 'http://example.com' })).toBe('applied');
@@ -687,6 +690,13 @@ describe('hostile and odd input', () => {
     ]) {
       expect(create({ name: 'ok', link })).toBe('rejected');
     }
+  });
+
+  it('refuses a clock value that is not a u64', () => {
+    expect(() => hlcSend((1n << 64n) + 5n, 0)).toThrow(RangeError);
+    expect(() => hlcSend(-1n, 0)).toThrow(RangeError);
+    expect(() => new HlcClock(1n << 64n)).toThrow(RangeError);
+    expect(() => hlcReceive(5n, 1n << 64n, 0)).toThrow(RangeError);
   });
 
   it('refuses hlc inputs outside the u64 and whole milliseconds', () => {
@@ -734,5 +744,24 @@ describe('who changed what', () => {
     expect(lastDone(p.state(), id)).toBeNull();
     expect(p.state().history.size).toBe(2);
     expect(p.b.historyUndo(3100, p.state(), first)).toEqual([]);
+  });
+
+  it('undo matches the view: entries for one decision are one entry, even for different ideas', () => {
+    const p = new Pair();
+    const a = p.send(DEV_A, p.a.ideaCreate(1000, 'eat', { name: 'Pizza' }));
+    const b = p.send(DEV_A, p.a.ideaCreate(1001, 'eat', { name: 'Tacos' }));
+    const decision = `${DEV_A}:77`;
+    const entry = (idea: string, name: string) => ({
+      idea,
+      name,
+      kind: 'eat' as const,
+      date: '2026-12-01',
+      decision,
+    });
+    const first = p.send(DEV_A, p.a.historyAdd(2000, entry(a, 'Pizza')));
+    p.send(DEV_B, p.b.historyAdd(2100, entry(b, 'Tacos')));
+    expect(historyView(p.state())).toHaveLength(1);
+    for (const draft of p.a.historyUndo(3000, p.state(), first)) p.send(DEV_A, draft);
+    expect(historyView(p.state())).toEqual([]);
   });
 });

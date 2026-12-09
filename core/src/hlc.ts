@@ -40,6 +40,7 @@ export function isHlc(value: unknown): value is Hlc {
 /** The hlc for the next local operation: strictly greater than `last`. */
 export function hlcSend(last: Hlc, nowMs: number): Hlc {
   checkNow(nowMs);
+  checkClock(last);
   const lastMs = last >> LOGICAL_BITS;
   const now = BigInt(nowMs);
   if (now > lastMs) return now << LOGICAL_BITS;
@@ -47,6 +48,10 @@ export function hlcSend(last: Hlc, nowMs: number): Hlc {
   if (logical <= LOGICAL_MASK) return (lastMs << LOGICAL_BITS) | logical;
   if (lastMs + 1n > MS_MAX) throw new RangeError('hlcSend: clock is exhausted');
   return (lastMs + 1n) << LOGICAL_BITS;
+}
+
+function checkClock(clock: Hlc): void {
+  if (!isHlc(clock)) throw new RangeError('the clock value is not a u64');
 }
 
 function checkNow(nowMs: number): void {
@@ -70,6 +75,8 @@ export interface HlcReceive {
  */
 export function hlcReceive(last: Hlc, remote: Hlc, nowMs: number): HlcReceive {
   checkNow(nowMs);
+  checkClock(last);
+  checkClock(remote);
   const limit = (BigInt(nowMs) + BigInt(HLC_MAX_FUTURE_MS)) << LOGICAL_BITS;
   if (remote > limit) return { hlc: last, flagged: true };
   return { hlc: remote > last ? remote : last, flagged: false };
@@ -91,6 +98,7 @@ export class HlcClock {
   private last: Hlc;
 
   constructor(initial: Hlc = 0n) {
+    checkClock(initial);
     this.last = initial;
   }
 

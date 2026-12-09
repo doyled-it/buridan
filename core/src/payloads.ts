@@ -113,6 +113,8 @@ function isForbiddenUnit(code: number): boolean {
   return (
     (code <= 0x1f && code !== 0x09 && code !== 0x0a) ||
     (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
     (code >= 0x202a && code <= 0x202e) ||
     (code >= 0x2066 && code <= 0x2069)
   );
@@ -172,7 +174,7 @@ function fieldValue(name: FieldName, value: unknown): R<FieldValue> {
   const checked = text(value, spec.max, name, name === 'name', name === 'notes');
   if (!checked.ok) return checked;
   // Only web links: the app opens these, so no javascript: or intent: schemes.
-  if (name === 'link' && !/^https?:\/\/\S+$/i.test(checked.value))
+  if (name === 'link' && !/^https?:\/\/[^/\s?#]+\S*$/i.test(checked.value))
     return bad('link must be http or https');
   return ok(checked.value);
 }

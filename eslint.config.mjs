@@ -35,6 +35,38 @@ const pureCoreRestrictedImports = ['error', { paths: bannedPaths, patterns: bann
 // Matches the package names themselves, not lookalikes such as reactive-x or expose-x.
 const dynamicImportRegex = '^(react|react-dom|react-native|expo)([^a-z]|$)|^@(expo|react-native)';
 
+const dynamicImportRules = [
+  {
+    selector: `ImportExpression > Literal.source[value=/${dynamicImportRegex}/]`,
+    message: 'core must stay free of React, React Native and Expo.',
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > Literal:first-child[value=/${dynamicImportRegex}/]`,
+    message: 'core must stay free of React, React Native and Expo.',
+  },
+];
+const clockMessage = 'core/src takes the time and random numbers as arguments.';
+const clockRules = [
+  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: clockMessage },
+  { selector: "CallExpression[callee.name='Date']", message: clockMessage },
+  { selector: "MemberExpression[property.name='randomUUID']", message: clockMessage },
+  { selector: "MemberExpression[property.name='getRandomValues']", message: clockMessage },
+  {
+    selector: "MemberExpression[object.name='performance'][property.name='now']",
+    message: clockMessage,
+  },
+];
+const reactionRules = [
+  {
+    selector: "ImportSpecifier[imported.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "MemberExpression[property.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -122,6 +154,11 @@ export default tseslint.config(
     },
   },
   {
+    // Time and randomness reach core only as arguments, so results are repeatable.
+    files: ['core/src/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...dynamicImportRules, ...clockRules] },
+  },
+  {
     // A partner's single reaction must not reach a screen: only drawing code may read both.
     files: ['core/src/**/*.ts'],
     ignores: [
@@ -131,22 +168,11 @@ export default tseslint.config(
       'core/src/index.ts',
     ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "ImportSpecifier[imported.name='reactionsForDrawing']",
-          message:
-            'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
-        },
-        {
-          selector: `ImportExpression > Literal.source[value=/${dynamicImportRegex}/]`,
-          message: 'core must stay free of React, React Native and Expo.',
-        },
-        {
-          selector: `CallExpression[callee.name='require'] > Literal:first-child[value=/${dynamicImportRegex}/]`,
-          message: 'core must stay free of React, React Native and Expo.',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...dynamicImportRules, ...clockRules, ...reactionRules],
     },
+  },
+  {
+    files: ['app/**/*.{ts,tsx,js,jsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...reactionRules] },
   },
 );
