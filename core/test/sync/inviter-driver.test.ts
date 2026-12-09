@@ -21,6 +21,7 @@ import {
 } from '../../src/sync/pairing';
 import type { JoinFields, Pairing } from '../../src/sync/pairing';
 import type { PersistedInviter, PersistedPairing, RelayMessage } from '../../src/sync/ports';
+import { allZero, flush, hex, ramp } from './driver-helpers';
 import { FakeClock, FakeKeys, FakeOutbox, FakeRandom, FakeStore, FakeTimer } from './fakes';
 import { ScriptedTransport } from './scripted-transport';
 
@@ -76,17 +77,6 @@ declare const console: Record<
   'log' | 'info' | 'warn' | 'error' | 'debug',
   (...a: unknown[]) => void
 >;
-
-const ramp = (n: number, start = 0): Uint8Array =>
-  Uint8Array.from({ length: n }, (_, i) => (i + start) & 255);
-const allZero = (b: Uint8Array): boolean => b.every((x) => x === 0);
-const hex = (b: Uint8Array): string =>
-  Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-
-/** Runs the microtask queue dry: the driver and the fakes only use promises. */
-async function flush(): Promise<void> {
-  for (let i = 0; i < 200; i++) await Promise.resolve();
-}
 
 /** Derives without the spy seeing it: the joiner's own work is not the driver's. */
 function unrecorded<T>(fn: () => T): T {

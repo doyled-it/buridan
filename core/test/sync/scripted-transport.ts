@@ -1,12 +1,16 @@
 // A scripted `Transport` for driver tests: it records every call, answers from a table the test
 // can change, and delivers inviter frames when the test pushes them. It is not a relay; nothing
-// here checks authentication or state. (A minimal in-memory relay is a later task.)
+// here checks authentication or state. It serves both drivers: the inviter's calls and frames, and
+// the joiner's calls (a `joinStatus` the test sets answers every poll).
 
 import type {
   CreateSpaceRequest,
   DeleteSpaceRequest,
   InviterCall,
   JoinStatus,
+  JoinerCall,
+  PostConfirmRequest,
+  PostJoinRequest,
   PutDecisionRequest,
   PutInviteRequest,
   RelayErrorCode,
@@ -22,13 +26,17 @@ type Requests = {
   finalize: InviterCall;
   abort: InviterCall;
   deleteSpace: DeleteSpaceRequest;
+  postJoin: PostJoinRequest;
+  getJoin: JoinerCall;
+  deleteWelcome: JoinerCall;
+  postConfirm: PostConfirmRequest;
 };
 type Call = { [N in keyof Requests]: { name: N; request: Requests[N] } }[keyof Requests];
 
 type Scripted = 'ok' | { error: RelayErrorCode } | 'throw';
 
 /** One consumer's view of the frame stream. */
-class Channel implements AsyncIterableIterator<RelayMessage> {
+export class Channel implements AsyncIterableIterator<RelayMessage> {
   private readonly queue: RelayMessage[] = [];
   private waiting: ((r: IteratorResult<RelayMessage>) => void) | null = null;
   closed = false;
@@ -80,6 +88,9 @@ export class ScriptedTransport implements Transport {
     finalize: Scripted;
     abort: Scripted;
     deleteSpace: Scripted;
+    postJoin: Scripted;
+    deleteWelcome: Scripted;
+    postConfirm: Scripted;
   } = {
     createSpace: 'ok',
     putInvite: 'ok',
@@ -87,7 +98,14 @@ export class ScriptedTransport implements Transport {
     finalize: 'ok',
     abort: 'ok',
     deleteSpace: 'ok',
+    postJoin: 'ok',
+    deleteWelcome: 'ok',
+    postConfirm: 'ok',
   };
+  /** The join id `postJoin` answers with. */
+  joinId: Uint8Array = Uint8Array.from({ length: 16 }, (_, i) => 200 + i);
+  /** What every `getJoin` answers: a status, a relay refusal, or `'throw'` for a transport fault. */
+  joinStatus: JoinStatus | { error: RelayErrorCode } | 'throw' = { status: 'pending' };
   /** The streams opened by `messages()`, oldest first. */
   readonly streams: Channel[] = [];
 
@@ -152,20 +170,26 @@ export class ScriptedTransport implements Transport {
     return this.answer('deleteSpace', {});
   }
 
-  // The joiner's calls are not part of the inviter driver; a test that reaches one is wrong.
-  postJoin(): Promise<RelayResult<{ joinId: Uint8Array }>> {
-    return Promise.reject(new Error('the inviter driver never posts a join'));
+  postJoin(r: PostJoinRequest): Promise<RelayResult<{ joinId: Uint8Array }>> {
+    this.calls.push({ name: 'postJoin', request: r });
+    return this.answer('postJoin', { joinId: this.joinId.slice() });
   }
 
-  getJoin(): Promise<RelayResult<{ join: JoinStatus }>> {
-    return Promise.reject(new Error('the inviter driver never reads a join status'));
+  getJoin(r: JoinerCall): Promise<RelayResult<{ join: JoinStatus }>> {
+    this.calls.push({ name: 'getJoin', request: r });
+    const s = this.joinStatus;
+    if (s === 'throw') return Promise.reject(new Error('network down'));
+    if ('error' in s) return Promise.resolve({ ok: false, error: s.error });
+    return Promise.resolve({ ok: true, join: s });
   }
 
-  deleteWelcome(): Promise<RelayResult> {
-    return Promise.reject(new Error('the inviter driver never deletes a welcome'));
+  deleteWelcome(r: JoinerCall): Promise<RelayResult> {
+    this.calls.push({ name: 'deleteWelcome', request: r });
+    return this.answer('deleteWelcome', {});
   }
 
-  postConfirm(): Promise<RelayResult> {
-    return Promise.reject(new Error('the inviter driver never posts a confirm'));
+  postConfirm(r: PostConfirmRequest): Promise<RelayResult> {
+    this.calls.push({ name: 'postConfirm', request: r });
+    return this.answer('postConfirm', {});
   }
 }

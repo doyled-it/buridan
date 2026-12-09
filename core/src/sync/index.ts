@@ -10,6 +10,7 @@ export * from './pairing';
 export * from './inviter';
 export * from './ports';
 export * from './inviter-driver';
+export * from './joiner-driver';
 export { step as inviterStep } from './inviter-session';
 export type {
   AbortReason,
