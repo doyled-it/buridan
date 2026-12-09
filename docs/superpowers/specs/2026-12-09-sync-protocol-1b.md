@@ -433,14 +433,18 @@ Same flow as 1a section 6 (one scan, signed join, signed welcome, confirmation, 
 replaced phone's slot; the invite has `kind = 2`; the remaining phone R (always
 the remover, always in the **other** slot than the replaced phone) after the human taps Yes (nothing is sealed or revoked before) freezes the
 old device if it can reach the relay, then in place of `finalize` sends one
-`rotate` (6.6). The `welcome` carries `epoch = e+1`, `CK_{e+1}`, `couple_nonce`
+`rotate` (6.6). The 1a abort ("delete the space") does **not** apply here, because
+the space is the couple's live one: on No or timeout only the candidate
+`CK_{e+1}` is discarded and nothing else changes. The `CK_{e+1}` in the welcome
+must be exactly the key the later `rotate` commits (same key in its `grants`,
+`epoch_start` and `ops`). The `welcome` carries `epoch = e+1`, `CK_{e+1}`, `couple_nonce`
 and the **full ROSTER** (including revoked entries and registrations) so the
 joiner can verify history, including ops of devices no longer active. The joiner
 trusts the roster exactly as far as it trusts the inviter (authenticated by
 the QR's `inviter_fp`), then checks every signed roster op in the log against it; a contradiction
 aborts with a notice.
 
-## Decisions for the owner (1b rows; see the table in the 1a file for all D1 to D19)
+## Decisions for the owner (1b rows; see the table in the 1a file for all D1 to D20)
 
 | # | Decision | Options | Recommendation | Plain consequence |
 | --- | --- | --- | --- | --- |

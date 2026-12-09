@@ -24,9 +24,7 @@ changes in the decisions table (D20 changes the design's pairing text).
 - Pairing is one scan, then one yes/no tap on the inviting phone: one phone
   shows a QR code that expires in 2 minutes, the other scans it, and the
   inviting phone asks "Does <partner>'s phone show 'Paired with <you>'?" (D20).
-  Residual risk: someone who photographed the QR **and** controls the relay can
-  only get in if the inviter taps Yes while the real partner's phone does not
-  show that message.
+  Residual risk: Someone who photographed the QR (with or without the relay) can only get in if the inviter taps Yes while the partner's phone does not show 'Paired with <you>'; otherwise pairing fails visibly and they get nothing sealed under a real key.
 - In 1a there is **no key change**. A reinstalled or lost phone, or a phone you
   want to lock out, means "leave and start a new space": both of you keep a
   read-only copy and can copy ideas into the new space (design 7.9). Removing a
@@ -63,7 +61,7 @@ changes in the decisions table (D20 changes the design's pairing text).
 | D17 | 1b | pending | Freeze a phone before removing it (10 min, 5 a day) | A removed phone cannot write for up to 10 minutes; open item R4 may replace it. |
 | D18 | 1b | pending | Private list capped at 2 MiB per partner | "Private list is full" appears alone, never starving the shared list. |
 | D19 | 1b | pending | 2 key rotations a day | Caps how fast a hostile partner can churn devices; open item R5. |
-| D20 | 1a | **awaiting owner** | **Design change:** in-person pairing is one scan plus one yes/no tap on the inviting phone ("Does <partner>'s phone show 'Paired with <you>'?"), replacing the design's "needs no comparison step". Options: no tap (design text), the tap (recommended), a second scan (rejected by the owner) | A few seconds more than a bare scan, no second camera step. Until Yes nothing is sealed or uploaded and a No or timeout means start over with a new space. Residual risk as in the summary above. |
+| D20 | 1a | **awaiting owner** | **Design change:** in-person pairing is one scan plus one yes/no tap on the inviting phone ("Does <partner>'s phone show 'Paired with <you>'?"), replacing the design's "needs no comparison step". Options: no tap (design text), the tap (recommended), a second scan (rejected by the owner) | A few seconds more than a bare scan, no second camera step. Until Yes nothing is sealed or uploaded and a No or timeout means start over with a new space. Residual risk: Someone who photographed the QR (with or without the relay) can only get in if the inviter taps Yes while the partner's phone does not show 'Paired with <you>'; otherwise pairing fails visibly and they get nothing sealed under a real key. |
 
 ## 1. Summary, notation and primitives
 
@@ -296,7 +294,7 @@ State-changing calls are idempotent by design; a replayed signed call inside the
 | phone `hint` | none | Plain "partner's move" (design 8.6). Relay forwards `{"t":"hint","ts"}` to the other phone if connected, else sends one generic push, text "Your move in Buridan". `HINT_MIN_INTERVAL` per phone; `PUSH_BUDGET` per space; excess dropped silently |
 | relay `join_request` | `join_id, DR_joiner, name_nonce, name_ct, mac, sig_join` | to the inviter only |
 | relay `join_confirm` | `join_id, confirm` | to the inviter only (6.2 step 6) |
-| relay `join_extra` | `join_id` | a second join attempt on the same invite was refused; the inviter raises the alarm (6.2 step 3) |
+| relay `join_extra` | the full join fields (`join_id, DR_joiner, name_nonce, name_ct, mac, sig_join`) | a second join attempt on the same invite was refused; the inviter checks it and may raise the alarm (6.2 step 3) |
 | relay `space_deleted` | `deleted_at` | then close |
 | both: text `ping`/`pong` | | auto-response; keeps hibernation free |
 | reserved for 1b | `need_snapshot`, `epoch`, `freeze`, `snap_available`, `snap_confirm`, `restore_request` | see sync-protocol-1b |
@@ -382,7 +380,9 @@ scheme carries `s`, D16). `qr_v u8=1 || mode u8 (1 pair; 2 reserved for 1b) ||
 slot u8 (1) || relay_id u8 (0 production) || couple_id b16 || s b32 ||
 inviter_fp b32` (84 bytes), `inviter_fp = FP(inviter DR)`. It expires after
 `QR_TTL` = 2 minutes **by the inviter's clock** (the relay's `expires_at` is
-advisory); the inviter's phone regenerates a fresh `s` and QR after that.
+advisory); the inviter's phone regenerates a fresh `s` and QR after that, **only in state
+`invite`** (never in `locked` or `allowed`: it does not call `PUT invite` again
+or replace the invite once a join has been accepted).
 
 **6.2 Flow.**
 ```
@@ -396,16 +396,19 @@ pair_id = KDF(s,"","pair-id",couple_id,16)
 2. **Joiner B** scans (learns `inviter_fp`), makes keys, sends `POST joins`:
    `jt`, `DR_joiner` (slot 1), `name_nonce`, `name_ct = AEAD(kn, name_nonce,
    AAD_NAME, NAME_PT)` (display name and device model), `mac` = JOIN_MAC and
-   `sig_join` = SIG_JOIN. B shows "Waiting for <A> to allow".
+   `sig_join` = SIG_JOIN. B shows "Waiting for the other phone" (B learns A's name only from the welcome).
 3. **A accepts exactly one valid join per `s`.** On `join_request` A verifies,
    before showing Allow: `mac`; `sig_join` under the DR's own `sign_pk`; the
    device record (`device_id` derivation, `slot = 1`, key lengths); `couple_id`;
    the local expiry; and that this is the **first** join of this session. It then
    **persists the lock (`locked`, join hash) atomically before** the Allow
    prompt, which shows B's name and model. A second valid join after the lock
-   (from the relay's `join_request` or `join_extra`) raises a loud alarm,
-   "another phone tried to join, start over", is never dropped silently, and
-   aborts the pairing (two parties know `s`). If A restarts without the
+   (from the relay's `join_request` or `join_extra`, which carries the full join
+   fields) is checked like the first (MAC and `sig_join`). If both verify, A
+   raises a loud alarm, "someone else has your secret, start over", never drops
+   it silently, and aborts the pairing (two parties know `s`). If either fails
+   (anyone who knows `jt` can post garbage) A shows a plain "a pairing attempt
+   failed" notice and the current pairing continues. If A restarts without the
    persisted lock the pairing aborts; if Allow had been sent the space is
    discarded.
 4. **Allow:** A sends `decision` with `welcome = HybridSeal(B's kem_pk, extra =
@@ -421,14 +424,17 @@ pair_id = KDF(s,"","pair-id",couple_id,16)
    and `couple_nonce` in memory only.
 6. **B confirms:** `POST .../confirm {CONFIRM}`; the relay forwards
    `join_confirm`. A verifies CONFIRM with its own `CK_1`, proving B holds the
-   key. B now shows "Paired with <A's name>".
+   key. B now shows "Paired with <A's name>". In state `allowed` A **ignores
+   invalid CONFIRMs** (anyone who knows `jt` can post garbage). With no valid
+   CONFIRM within `YESNO_TTL` of Allow, A aborts and discards the space and shows
+   "Pairing did not finish. Nothing was shared. Start over."; B shows "Start over".
 7. **A asks the human:** "Does <B's name>'s phone show 'Paired with <A's name>'?"
    **Yes** or **No**, valid for `YESNO_TTL` = 2 minutes. **Until Yes, nothing is
    sealed or uploaded under `CK_1`**, A's pre-pairing ops stay local, and the
    pairing is not final. Yes: A sends `finalize` (the relay registers B), then
    sends the `device_add` op (authority 1) for B and uploads its pre-pairing ops.
    B, seeing status `final`, connects and syncs from `since = 0`. No or timeout:
-   A sends `abort`, **deletes the space and starts over with a new
+   (mode 1) A sends `abort`, **deletes the space and starts over with a new
    `couple_nonce` and a new `CK`** (counters restart at 1 in the new space).
 8. After success both phones show the other device's name and model with "Not
    this phone? Start over" (start over = leave, 5.3).
@@ -449,8 +455,7 @@ the lock without raising the alarm. Can, within 2 minutes: scan the QR (or a
 hostile relay holding a photo can) and send a join with its own keys while
 dropping B's. Then A's Allow prompt shows the attacker's chosen name, but B's
 phone cannot show "Paired with <A>": B never receives a welcome sealed to its
-keys, so A taps No. **Residual risk:** the attacker wins only if A taps Yes while
-the real partner's phone does not show "Paired with <A>" (W5).
+keys, so A taps No. **Residual risk:** Someone who photographed the QR (with or without the relay) can only get in if the inviter taps Yes while the partner's phone does not show 'Paired with <you>'; otherwise pairing fails visibly and they get nothing sealed under a real key. (W5)
 
 ## 7. Stage map, versions and extension rules
 
@@ -524,10 +529,7 @@ valid join after the lock (alarm, abort); a restart without the persisted lock
 
 - W1: a relay cutting both directions looks like an outage; a withheld final
   suffix shows only through later version vectors.
-- W5: pairing relies on the inviter's honest yes/no tap; a person who photographed
-  the QR and controls the relay wins only if the inviter taps Yes while the real
-  partner's phone does not show "Paired with <inviter>". There is no fallback
-  if a camera is broken.
+- W5: pairing relies on the inviter's honest yes/no tap; someone who photographed the QR (with or without the relay) can only get in if the inviter taps Yes while the partner's phone does not show 'Paired with <you>'; otherwise pairing fails visibly and they get nothing sealed under a real key. There is no fallback if a camera is broken.
 - W6: a hostile partner can fill the shared quota with valid ops; rate limits
   only slow it, and the victim can leave.
 - W7: space-creation abuse relies on per-IP limits at the edge.
