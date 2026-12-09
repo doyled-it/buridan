@@ -48,7 +48,7 @@ type Identity = {
   appGroupId: string;
   extensionBundleId: string;
   keychainAccessGroup: string;
-  placeholders: { bundleId: boolean; appleTeamId: boolean; easProjectId: boolean };
+  unset: { easProjectId: boolean };
 };
 
 function readIdentity(): Identity | null {
@@ -162,8 +162,8 @@ export default function App() {
     ['Extension id', identity?.extensionBundleId ?? '?'],
     ['Keychain group', identity?.keychainAccessGroup ?? '?'],
   ];
-  const placeholders = identity
-    ? Object.entries(identity.placeholders).filter(([, v]) => v).map(([k]) => k)
+  const unsetValues = identity
+    ? Object.entries(identity.unset).filter(([, v]) => v).map(([k]) => k)
     : [];
 
   return (
@@ -173,9 +173,9 @@ export default function App() {
         <Text style={[styles.title, { color: colors.text }]}>Buridan smoke build</Text>
         <Banner state={overall(checks)} colors={colors} />
 
-        {placeholders.length > 0 && (
+        {unsetValues.length > 0 && (
           <Text style={[styles.warn, { color: colors.warn }]}>
-            Placeholder values in use: {placeholders.join(', ')}.
+            Not set yet: {unsetValues.join(', ')}.
           </Text>
         )}
 

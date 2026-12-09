@@ -12,7 +12,8 @@ const dir = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(here
 const ios = path.join(dir, 'ios');
 const droid = path.join(dir, 'android');
 
-const bundle = process.env.BURIDAN_BUNDLE_ID ?? 'com.example.buridan.smoke';
+const bundle = process.env.BURIDAN_BUNDLE_ID ?? 'com.doyled-it.buridan.smoke';
+const androidPackage = process.env.BURIDAN_ANDROID_PACKAGE ?? 'com.doyledit.buridan.smoke';
 const group = `group.${bundle}`;
 const keychain = `$(AppIdentifierPrefix)${bundle}.shared`;
 
@@ -56,6 +57,7 @@ check('xcode: extension has its entitlements file', pbx.includes('CODE_SIGN_ENTI
 const manifest = read(path.join(droid, 'app/src/main/AndroidManifest.xml'));
 const gradleApp = read(path.join(droid, 'app/build.gradle'));
 check('android: SEND text/plain intent filter', has(manifest, 'android.intent.action.SEND"', 'android:mimeType="text/plain"'));
+check('android: applicationId is the hyphen-free package', gradleApp.includes(`applicationId '${androidPackage}'`));
 check('android: default notification channel meta-data', has(manifest, 'default_notification_channel_id'));
 const gsApplied = gradleApp.includes('com.google.gms.google-services');
 check(`android: google-services plugin ${expectGoogle ? 'applied' : 'NOT applied'} (file ${expectGoogle ? 'present' : 'absent'})`, gsApplied === expectGoogle);

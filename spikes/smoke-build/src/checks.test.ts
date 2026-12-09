@@ -15,7 +15,7 @@ import {
 const goodProbe = {
   ranAt: '2026-12-09T10:00:00Z',
   sharedCount: 1,
-  keychainGroup: 'ABCDE12345.com.example.buridan.smoke.shared',
+  keychainGroup: 'BT49H68QB4.com.doyled-it.buridan.smoke.shared',
   withGroup: { status: 0, value: 'secret' },
   withoutGroup: { status: 0, value: 'secret' },
 };

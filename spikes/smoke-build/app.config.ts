@@ -31,7 +31,7 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   ios: {
     bundleIdentifier: id.bundleId,
-    ...(id.placeholders.appleTeamId ? {} : { appleTeamId: id.appleTeamId }),
+    appleTeamId: id.appleTeamId,
     supportsTablet: false,
     buildNumber: '1',
     infoPlist: { ITSAppUsesNonExemptEncryption: false },
@@ -95,7 +95,7 @@ const config: ExpoConfig = {
       appGroupId: id.appGroupId,
       extensionBundleId: id.extensionBundleId,
       keychainAccessGroup: id.keychainAccessGroup,
-      placeholders: id.placeholders,
+      unset: id.unset,
     },
     googleServicesConfigured: Boolean(googleServicesFile),
   },

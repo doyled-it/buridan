@@ -4,10 +4,15 @@
 // This file is plain CommonJS JavaScript with JSDoc types on purpose: Expo loads app.config.ts and its
 // config plugins in Node, which cannot require sibling .ts files. TypeScript still checks it (checkJs).
 
-/** Placeholder bundle id / Android package. Registering a real one with Apple and Google is outward-facing. */
-const PLACEHOLDER_BUNDLE_ID = 'com.example.buridan.smoke';
-/** Placeholder Apple team id. A real one is 10 upper-case letters or digits. */
-const PLACEHOLDER_TEAM_ID = 'TEAMID0000';
+// The iOS bundle id and the Android package are DIFFERENT strings on purpose: Android package names
+// forbid hyphens, Apple bundle ids allow them. The owner uses the same pattern for another app
+// (iOS com.doyled-it.sotto, Android com.doyledit.sotto). Both are defined here and nowhere else.
+/** iOS bundle id (the app group, extension id and keychain group are derived from it). */
+const DEFAULT_IOS_BUNDLE_ID = 'com.doyled-it.buridan.smoke';
+/** Android package (no hyphens allowed). Use this one for the Firebase Android app. */
+const DEFAULT_ANDROID_PACKAGE = 'com.doyledit.buridan.smoke';
+/** Apple Developer Team ID (10 characters, not a secret). */
+const DEFAULT_TEAM_ID = 'BT49H68QB4';
 
 const URL_SCHEME = 'buridan-smoke';
 /** Suffix of the shared keychain group, after the team id prefix. */
@@ -34,10 +39,12 @@ const SECRET_VALUE = 'buridan-smoke-secret-v1';
  * @property {string} keychainEntitlement Entitlement value, expanded by Xcode at build time.
  * @property {string} keychainAccessGroup Runtime access group for expo-secure-store (team id prefix is literal).
  * @property {string} scheme
- * @property {{ bundleId: boolean, appleTeamId: boolean, easProjectId: boolean }} placeholders
+ * @property {{ easProjectId: boolean }} unset Values that are not known yet.
  */
 
+// Apple: alphanumerics, hyphens and periods (CFBundleIdentifier docs). Android: letters, digits, underscores.
 const BUNDLE_ID_RE = /^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z][A-Za-z0-9-]*)+$/;
+const ANDROID_PACKAGE_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const TEAM_ID_RE = /^[A-Z0-9]{10}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -52,14 +59,14 @@ function clean(value) {
  * @returns {Identity}
  */
 function buildIdentity(env) {
-  const bundleId = clean(env.BURIDAN_BUNDLE_ID) ?? PLACEHOLDER_BUNDLE_ID;
-  const androidPackage = clean(env.BURIDAN_ANDROID_PACKAGE) ?? bundleId;
-  const appleTeamId = clean(env.APPLE_TEAM_ID) ?? PLACEHOLDER_TEAM_ID;
+  const bundleId = clean(env.BURIDAN_BUNDLE_ID) ?? DEFAULT_IOS_BUNDLE_ID;
+  const androidPackage = clean(env.BURIDAN_ANDROID_PACKAGE) ?? DEFAULT_ANDROID_PACKAGE;
+  const appleTeamId = clean(env.APPLE_TEAM_ID) ?? DEFAULT_TEAM_ID;
   // EAS_BUILD_PROJECT_ID is a built-in variable on the EAS build worker; it is only a fallback.
   const easProjectId = clean(env.EAS_PROJECT_ID) ?? clean(env.EAS_BUILD_PROJECT_ID);
 
   if (!BUNDLE_ID_RE.test(bundleId)) throw new Error(`Invalid bundle id: ${bundleId}`);
-  if (!BUNDLE_ID_RE.test(androidPackage)) throw new Error(`Invalid Android package: ${androidPackage}`);
+  if (!ANDROID_PACKAGE_RE.test(androidPackage)) throw new Error(`Invalid Android package: ${androidPackage}`);
   if (!TEAM_ID_RE.test(appleTeamId)) throw new Error(`Invalid Apple team id: ${appleTeamId}`);
   if (easProjectId !== undefined && !UUID_RE.test(easProjectId)) throw new Error(`Invalid EAS project id: ${easProjectId}`);
 
@@ -74,17 +81,14 @@ function buildIdentity(env) {
     keychainEntitlement: `$(AppIdentifierPrefix)${suffix}`,
     keychainAccessGroup: `${appleTeamId}.${suffix}`,
     scheme: URL_SCHEME,
-    placeholders: {
-      bundleId: bundleId === PLACEHOLDER_BUNDLE_ID,
-      appleTeamId: appleTeamId === PLACEHOLDER_TEAM_ID,
-      easProjectId: easProjectId === undefined,
-    },
+    unset: { easProjectId: easProjectId === undefined },
   };
 }
 
 module.exports = {
-  PLACEHOLDER_BUNDLE_ID,
-  PLACEHOLDER_TEAM_ID,
+  DEFAULT_IOS_BUNDLE_ID,
+  DEFAULT_ANDROID_PACKAGE,
+  DEFAULT_TEAM_ID,
   URL_SCHEME,
   KEYCHAIN_SERVICE,
   SECRET_KEY,

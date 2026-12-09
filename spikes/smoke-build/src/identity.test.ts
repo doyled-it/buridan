@@ -1,37 +1,45 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildIdentity, PLACEHOLDER_BUNDLE_ID } from './identity';
+import { buildIdentity, DEFAULT_IOS_BUNDLE_ID } from './identity';
 
-test('defaults to placeholders and flags them', () => {
+test('defaults are the real ids and nothing is a placeholder', () => {
   const id = buildIdentity({});
-  assert.equal(id.bundleId, PLACEHOLDER_BUNDLE_ID);
-  assert.deepEqual(id.placeholders, { bundleId: true, appleTeamId: true, easProjectId: true });
+  assert.equal(id.bundleId, DEFAULT_IOS_BUNDLE_ID);
+  assert.equal(id.bundleId, 'com.doyled-it.buridan.smoke');
+  assert.equal(id.androidPackage, 'com.doyledit.buridan.smoke');
+  assert.equal(id.appleTeamId, 'BT49H68QB4');
   assert.equal(id.easProjectId, undefined, 'no made-up project id: it would break every eas command');
+  assert.deepEqual(id.unset, { easProjectId: true });
 });
 
-test('derives group ids from the one bundle id', () => {
-  const id = buildIdentity({ BURIDAN_BUNDLE_ID: 'app.example.couple', APPLE_TEAM_ID: 'ABCDE12345' });
+test('derives group ids from the iOS bundle id only', () => {
+  const id = buildIdentity({});
+  assert.equal(id.appGroupId, 'group.com.doyled-it.buridan.smoke');
+  assert.equal(id.extensionBundleId, 'com.doyled-it.buridan.smoke.ShareExtension');
+  assert.equal(id.keychainEntitlement, '$(AppIdentifierPrefix)com.doyled-it.buridan.smoke.shared');
+  assert.equal(id.keychainAccessGroup, 'BT49H68QB4.com.doyled-it.buridan.smoke.shared');
+});
+
+test('the Android package has no hyphen and the iOS id differs from it', () => {
+  const id = buildIdentity({});
+  assert.doesNotMatch(id.androidPackage, /-/);
+  assert.notEqual(id.androidPackage, id.bundleId);
+  assert.throws(() => buildIdentity({ BURIDAN_ANDROID_PACKAGE: 'com.doyled-it.x' }));
+});
+
+test('env overrides work and blank values fall back to the defaults', () => {
+  const id = buildIdentity({ BURIDAN_BUNDLE_ID: 'app.example.couple', BURIDAN_ANDROID_PACKAGE: 'app.example.android', APPLE_TEAM_ID: 'ABCDE12345' });
   assert.equal(id.appGroupId, 'group.app.example.couple');
-  assert.equal(id.extensionBundleId, 'app.example.couple.ShareExtension');
-  assert.equal(id.keychainEntitlement, '$(AppIdentifierPrefix)app.example.couple.shared');
+  assert.equal(id.androidPackage, 'app.example.android');
   assert.equal(id.keychainAccessGroup, 'ABCDE12345.app.example.couple.shared');
-  assert.equal(id.androidPackage, 'app.example.couple');
-  assert.equal(id.placeholders.bundleId, false);
-});
-
-test('android package can differ from the bundle id', () => {
-  assert.equal(buildIdentity({ BURIDAN_ANDROID_PACKAGE: 'app.example.android' }).androidPackage, 'app.example.android');
-});
-
-test('blank env values fall back to placeholders', () => {
-  assert.equal(buildIdentity({ BURIDAN_BUNDLE_ID: '  ' }).bundleId, PLACEHOLDER_BUNDLE_ID);
+  assert.equal(buildIdentity({ BURIDAN_BUNDLE_ID: '  ' }).bundleId, DEFAULT_IOS_BUNDLE_ID);
 });
 
 test('accepts a real project id', () => {
   const id = buildIdentity({ EAS_PROJECT_ID: '11111111-2222-3333-4444-555555555555' });
   assert.equal(id.easProjectId, '11111111-2222-3333-4444-555555555555');
-  assert.equal(id.placeholders.easProjectId, false);
+  assert.deepEqual(id.unset, { easProjectId: false });
 });
 
 test('rejects malformed ids', () => {

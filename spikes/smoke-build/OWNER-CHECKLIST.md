@@ -24,7 +24,7 @@ current docs on 2026-12-09; the date next to each is the date the page was read.
 
 | # | Step | Who | Needs | Cost | Gives back |
 | --- | --- | --- | --- | --- | --- |
-| 0 | Choose the bundle id and find the Apple Team ID | Owner | Browser | $0 | Two short strings (not secret) |
+| 0 | Identifiers (already decided, see below) | Nobody | Nothing | $0 | Nothing |
 | 1 | Expo account and access token | Owner | Browser | $0 | Access token (secure form) |
 | 2 | Link the project, set variables | Claude | The token | $0 | Nothing |
 | 3 | Firebase project, FCM key, `google-services.json` | Owner | Browser, Google account | $0 | Nothing (you upload both) |
@@ -52,19 +52,22 @@ current docs on 2026-12-09; the date next to each is the date the page was read.
   - Registering the iPhone UDID: visible in your account, and a removed device still counts toward the 100.
   - Creating a Firebase project and an Android app with the package name: reversible by deleting the project
     (Google keeps it for a grace period).
-  - The bundle id itself: choose it once (step 0).
+  - The identifiers themselves (step 0): once registered they are awkward to change.
 - Everything else (Expo project, token, env variables, builds) can be deleted from expo.dev.
 
-## Step 0. Choose the identifiers (owner, 5 minutes)
+## Step 0. Identifiers (answered, nothing to do)
 
-1. Pick the bundle id for the smoke build, a reverse domain you control. The placeholder is
-   `com.example.buridan.smoke`. It will almost certainly be rejected or collide when registered with Apple (it
-   belongs to nobody), so a real one is needed before step 3. Recommendation: use your real final prefix plus
-   `.smoke`, for example `<your.reversed.domain>.buridan.smoke`, so the final app id stays unused. Tell the lead.
-2. Find your Apple Team ID: developer.apple.com/account, Membership details, "Team ID" (10 characters). Not a
-   secret. Tell the lead.
+Decided by the owner and defined only in `src/identity.js`:
 
-Unblocks: the identifiers are baked into every build and cannot be changed without new App IDs.
+- iOS bundle id `com.doyled-it.buridan.smoke`; share extension `com.doyled-it.buridan.smoke.ShareExtension`;
+  App Group `group.com.doyled-it.buridan.smoke`; keychain group `BT49H68QB4.com.doyled-it.buridan.smoke.shared`.
+- Android package `com.doyledit.buridan.smoke`. It differs from the iOS id because Android package names forbid
+  hyphens (same pattern as the sotto app).
+- Apple Team ID `BT49H68QB4` (not a secret).
+
+Apple documents hyphens as valid in bundle ids (CFBundleIdentifier, read 2026-12-09). I could not find a written
+rule for App Group ids or keychain group suffixes; hyphens in both are expected to work, and the first iOS
+build (step 7) is where Apple would reject them. Each can be overridden with an env variable if so.
 
 ## Step 1. Expo account and access token (owner, browser, free)
 
@@ -94,9 +97,7 @@ npm install
 export EXPO_TOKEN=<token from step 1>
 npx eas-cli init --non-interactive --account <expo username>   # creates the project, then prints the id and errors; expected
 export EAS_PROJECT_ID=<id printed above>                       # set this in EVERY later shell before any eas command
-npx eas-cli env:set preview --name BURIDAN_BUNDLE_ID --value <id from step 0> --visibility plaintext --non-interactive
-npx eas-cli env:set preview --name APPLE_TEAM_ID     --value <team id>       --visibility plaintext --non-interactive
-npx eas-cli env:set preview --name EAS_PROJECT_ID    --value <project id>    --visibility plaintext --non-interactive
+npx eas-cli env:set preview --name EAS_PROJECT_ID --value <project id> --visibility plaintext --non-interactive
 ```
 
 If the CLI route misbehaves, the same result comes from expo.dev: New project, slug `buridan-smoke`, then copy
@@ -112,8 +113,8 @@ sends Android push through FCM v1, which needs a Google service account key; the
 `google-services.json`.
 
 1. Go to https://console.firebase.google.com, Add project (analytics can stay off), stay on the Spark plan.
-2. In the project, Add app, Android. The Android package name must be exactly the bundle id from step 0
-   (the Android package defaults to the same string). Download `google-services.json`.
+2. In the project, Add app, Android. The Android package name must be exactly
+   `com.doyledit.buridan.smoke` (no hyphens), NOT the iOS id. Download `google-services.json`.
 3. Project settings, Service accounts, "Generate new private key", confirm, keep the JSON file safe.
 4. Upload the service account key to Expo yourself: expo.dev, the project, Credentials, Android, the
    application identifier, Service credentials, FCM V1 service account key, Add a service account key, upload.
@@ -202,7 +203,7 @@ On your computer (any OS, Node 20 or newer):
 ```
 cd spikes/smoke-build
 npm install
-export BURIDAN_BUNDLE_ID=<id from step 0> APPLE_TEAM_ID=<team id> EAS_PROJECT_ID=<project id>
+export EAS_PROJECT_ID=<project id>
 npx eas-cli login                      # or use the Expo token
 npx eas-cli build --platform ios --profile preview
 ```
@@ -212,7 +213,7 @@ distribution certificate, the ad hoc provisioning profile for the app and the sh
 Notifications key (an APNs key managed by EAS), choose the registered iPhone, and accept enabling the App
 Group and Push capabilities for the app and App Group for the extension. Keychain Sharing is not on EAS's
 capability list and needs no switch. Afterwards, open developer.apple.com/account, Identifiers, and check that
-both IDs exist with App Groups enabled. If capability sync fails, create the App Group `group.<bundle id>`
+both IDs exist with App Groups enabled. If capability sync fails, create the App Group `group.com.doyled-it.buridan.smoke`
 manually under Identifiers, App Groups, enable it on both App IDs, and re-run the build (EXPO_DEBUG=1 gives
 detail; EXPO_NO_CAPABILITY_SYNC=1 turns sync off).
 

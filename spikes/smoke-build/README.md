@@ -17,7 +17,7 @@ Facts about versions, plans and vendor docs below were checked on 2026-12-09 and
 
 | Path | Purpose |
 | --- | --- |
-| `app.config.ts` | Expo config, driven by environment variables (placeholders by default) |
+| `app.config.ts` | Expo config, driven by `src/identity.js` (env overrides allowed) |
 | `src/identity.js` | The ONE place that defines bundle id, team id, app group, keychain group |
 | `plugins/withShareExtensionExtras.js`, `plugins/patches.js` | Local config plugin that extends the expo-sharing extension |
 | `App.tsx`, `src/*.ts` | The check screen and its pure helpers |
@@ -29,6 +29,14 @@ Facts about versions, plans and vendor docs below were checked on 2026-12-09 and
 `src/identity.js` and the plugin files are plain CommonJS with JSDoc types on purpose. Expo loads
 `app.config.ts` and config plugins in Node, which cannot `require` sibling `.ts` files (found by trying: the
 prebuild failed with "Cannot find module './src/identity'"). TypeScript still checks them (`checkJs`).
+
+## Identifiers
+
+The iOS bundle id `com.doyled-it.buridan.smoke` and the Android package `com.doyledit.buridan.smoke` are
+defined in `src/identity.js` only. They differ because Android forbids hyphens. The App Group
+(`group.com.doyled-it.buridan.smoke`), extension id and keychain group derive from the iOS id. Apple documents
+hyphens in bundle ids; for App Group ids and keychain group suffixes I found no written rule (UNVERIFIED until
+the first iOS build). The Firebase Android app must use the Android package.
 
 ## EAS project id
 
@@ -102,7 +110,7 @@ Read from `node_modules/expo-secure-store` 58.0.4:
   `SecureStoreModule.swift` and fails if this logic changes.
 - So the runtime string must be the full `<TEAMID>.<suffix>`. Entitlements are different:
   `$(AppIdentifierPrefix)<suffix>` is expanded by Xcode at build time. `src/identity.js` builds both from one
-  suffix, and the team id comes from `APPLE_TEAM_ID`. A wrong team id gives status -34018.
+  suffix, and the team id is `BT49H68QB4` (`APPLE_TEAM_ID` overrides it). A wrong team id gives status -34018.
 - The entitlement `keychain-access-groups` is set on the app (`ios.entitlements` in `app.config.ts`) and on the
   extension (local plugin). The same `$(AppIdentifierPrefix)` is also written to the extension Info.plist key
   `BuridanKeychainGroup`, which the probe reads. Whether Xcode expands it in Info.plist is UNVERIFIED (see
@@ -118,8 +126,8 @@ npm run lint           eslint .                                      exit 0
 npm test               node:test, 15 tests                           15 pass, 0 fail
 npx expo-doctor        20/20 checks passed
 npx expo export --platform ios --platform android    both bundles built (696 modules each)
-npm run prebuild:scratch && npm run verify:prebuild  19 PASS, 0 FAIL (placeholders, no google-services)
-BURIDAN_BUNDLE_ID=app.example.couple APPLE_TEAM_ID=ABCDE12345 GOOGLE_SERVICES_JSON=<file> ...
+npm run prebuild:scratch && npm run verify:prebuild  all PASS (default ids, no google-services)
+BURIDAN_BUNDLE_ID=app.example.couple BURIDAN_ANDROID_PACKAGE=app.example.couple GOOGLE_SERVICES_JSON=<file> ...
   prebuild and verify:prebuild --expect-google-services      all PASS, google-services plugin applied
 ```
 
