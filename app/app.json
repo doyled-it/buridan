@@ -9,10 +9,10 @@
     "newArchEnabled": true,
     "plugins": ["expo-router"],
     "ios": {
-      "bundleIdentifier": "app.buridan.placeholder"
+      "bundleIdentifier": "com.doyled-it.buridan"
     },
     "android": {
-      "package": "app.buridan.placeholder"
+      "package": "com.doyledit.buridan"
     }
   }
 }
