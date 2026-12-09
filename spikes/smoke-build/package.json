@@ -1,0 +1,45 @@
+{
+  "name": "buridan-smoke-build",
+  "version": "0.0.1",
+  "private": true,
+  "description": "THROWAWAY smoke build: push, share extension and shared keychain on both phones",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --import tsx --test \"src/**/*.test.ts\" \"plugins/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "prebuild:scratch": "node scripts/prebuild-scratch.mjs",
+    "verify:prebuild": "node scripts/verify-prebuild.mjs",
+    "send-push": "node scripts/send-push.mjs"
+  },
+  "dependencies": {
+    "@types/react": "~19.3.0",
+    "expo": "58.1.2",
+    "expo-application": "~58.1.2",
+    "expo-build-properties": "~58.0.12",
+    "expo-clipboard": "~58.0.4",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.22",
+    "expo-device": "~58.0.5",
+    "expo-file-system": "~58.0.17",
+    "expo-linking": "~58.0.17",
+    "expo-notifications": "~58.1.11",
+    "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.24",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "typescript": "~6.0.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@expo/plist": "^0.10.2",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript-eslint": "^8.75.0"
+  }
+}
