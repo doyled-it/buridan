@@ -191,7 +191,7 @@ A **decision** is a set of options plus a method that narrows them to one.
   labels to require (for example "just us") or exclude (for example "alcohol").
   Saved presets such as "weeknight in" or "Saturday out" make this one tap.
 - **How many options:** 3 (default), or any number from 2 to 10.
-- **Method:** cut and pick (default) or one of the others below.
+- **Method:** blind cut (default) or one of the others below.
 
 **How Buridan draws the options.** From the shared list, it keeps ideas that
 match the kind and conditions and that neither partner marked "not for me"
@@ -209,52 +209,85 @@ It also:
 If fewer ideas match than requested, it offers what it has and says so; with
 none, it suggests relaxing one condition.
 
-**Who goes first.** The decision engine tracks a **next picker**. In cut and
-pick, the other partner makes the first cut and the next picker makes the
-final choice. After a decision completes, the next picker switches. The home
-screen shows only the pointer ("Next pick: you"), plus two actions:
-- **Pass it** hands the pick to the partner for this decision.
+**Learning from cuts.** Accommodating partners rarely mark anything "not for
+me," so the app learns from what they do instead. When a partner has cut the
+same idea three times, Buridan privately asks only that partner: "Hide this
+from your options?" Yes marks it "not for me," silently as usual. The app also
+records whether the "new or not lately" option survives cuts. If it is almost
+always cut, the slot appears less often.
+
+**Next picker.** The decision engine tracks a **next picker**, who makes the
+final choice whenever a method needs one person to decide (a tie in blind cut,
+the last choice in cut and pick). After a decision completes, the next picker
+is the partner who did not make its final choice. The home screen shows only
+the pointer ("Next pick: you"), plus two actions:
+- **Pass it** hands the pick to the partner for this decision only. Each
+  decision allows one pass and no pass-back, so "you pick / no, you pick"
+  cannot happen inside the app.
 - **I'd really like to choose tonight** asks the partner to swap, and they can
   accept.
 
-No counts, ratios or history of who picked are ever shown.
+A test checks that 20 decisions in which one partner always passes never leave
+the same partner making every final choice. No counts, ratios or history of who
+picked are ever shown.
 
 **Methods** (the first is the default; all are in the first version):
 
-1. **Cut and pick.** Partners take turns crossing off one option until one is
+1. **Blind cut (default).** Both partners privately cross off one option at
+   the same time. Neither sees the other's cut until both are in.
+   - With 3 options, if they cut different ones, the remaining option is the
+     answer and nobody had to decide.
+   - If they cut the same one, the next picker chooses between the other two.
+   - With more options, blind rounds repeat until one or two are left.
+
+   This is the research-backed default:
+   - it is a small set;
+   - cutting is easier than choosing;
+   - both answer before seeing the other's answer (the research's most
+     important protection, since partners guess each other's preferences
+     badly);
+   - nobody has to cut for the other;
+   - the options come from the app rather than one partner.
+
+   Live, both cut at once. Apart, each cuts when they see it.
+2. **Cut and pick.** Partners take turns crossing off one option until one is
    left; the next picker always makes the last cut. With 3 options: the
    partner cuts one, the next picker takes one of the remaining two. This is
-   the research-backed default: a small set, cutting is easier than choosing,
-   both get a say, and the options come from the app rather than from one
-   partner, which removes the proposer's advantage.
-2. **Knockout rounds.** Each round, both partners privately keep half of the
+   the owner's original "Indian, Thai or Mexican?" with the stuck point
+   removed.
+3. **Knockout rounds.** Each round, both partners privately keep half of the
    remaining options (rounded up). Options kept by both score 2, by one score
    1. The top half by score advances, ties broken at random. Rounds repeat
    until one is left. Suits larger sets (5 to 10).
-3. **Rate.** Both privately score every option from 1 to 10. Scores stay
+4. **Rate.** Both privately score every option from 1 to 10. Scores stay
    hidden until both are in, then revealed together. The winner has the best
    balanced score: each person's scores are converted to their rank among that
    person's own scores (so a generous rater counts the same as a stingy one),
    and options are ordered by the geometric mean of the two. Ties go to the
    option whose lower score is higher, then at random. A setting switches to
    "play it safe," which picks the option whose lower raw score is highest.
-4. **Rank.** Both privately put the options in order (dragging, or answering
+5. **Rank.** Both privately put the options in order (dragging, or answering
    "this or that" pairs with a "too close to call" answer). The winner is the
    option whose worse position of the two is best; ties go to the better
    combined position, then at random.
-5. **Surprise me.** Buridan suggests one option from the set, weighted toward
+6. **Surprise me.** Buridan suggests one option from the set, weighted toward
    ideas both love. It is a suggestion to react to, not a verdict: "Let's do
    it" or "Not this," which draws another.
-6. **You choose for us.** Either partner hands the whole set to the other, who
+7. **You choose for us.** Either partner hands the whole set to the other, who
    simply picks one. Choosing for someone else is easier than choosing for
    yourself, and handing over a hard choice is a real relief.
 
-**Sealed answers.** In the steps where both partners answer privately (rate,
-rank, the knockout keeps), each phone first sends a commitment (a hash of its
-answers plus a random value) and reveals the answers only after both
-commitments are in. Even a modified app cannot see the other's answers first or
-change its own after seeing them. Cut and pick needs none of this, because its
-moves are taken in turn.
+**Sealed answers.** Several steps have both partners answer privately: blind
+cut, rate, rank and the knockout keeps.
+- **Stage 1:** the screens hide each answer until both are in, like
+  reactions.
+- **Stage 2:** each phone first sends a commitment (a hash of its answers plus
+  a random value) and reveals the answers only after both commitments are in.
+  Even a modified app then cannot see the other's answers first or change its
+  own afterwards. A commitment never revealed within the decision's lifetime
+  closes the decision quietly.
+
+Cut and pick needs none of this, because its moves are taken in turn.
 
 **Ending.** A decision ends when an option is chosen, or when either partner
 taps **Not tonight** (no reason asked, the other partner is told only that the
@@ -263,8 +296,8 @@ decision was closed). A decision with no moves for 24 hours closes quietly.
 **Live or apart.** The same decision works in both situations:
 - **Both phones open:** moves appear on both screens within a second or two.
 - **One phone, passed between partners:** the decision screen shows whose
-  move it is in large type, and private steps (rating, ranking, knockout
-  picks) hide the previous answers before the hand-off.
+  move it is in large type, and private steps (blind cut, rating, ranking,
+  knockout picks) hide the previous answers before the hand-off.
 - **Apart:** a push notification tells the other partner it is their move.
 
 Two decisions of the same kind started at the same moment: the earlier one
@@ -305,9 +338,15 @@ idea itself.
    login.
 2. **Useful at once:** the creator can add ideas, accept starter ideas and use
    the private list immediately.
-3. **Invite:** a link (to send by text), a QR code (to scan in person) or a
-   6-character code typed into the partner's app. Any of these carries what
-   the joining phone needs to set up encryption (section 8.4).
+3. **Invite:**
+   - **Stage 1:** a QR code scanned in person, which carries a random 256-bit
+     pairing secret.
+   - **Stage 2:** a link to send by text, for partners who are apart.
+     - Links are single-use and expire after 10 minutes.
+     - The join must be confirmed on the inviter's screen.
+     - Both phones show a short code to compare (section 8.4).
+   - A typed short code can only look up an invite. It is too short to carry
+     a key, so it never replaces the comparison.
 4. **After joining:** both phones sync and the first decision can start.
 5. **Recovery key:** offered once both are in, and required before a
    partner's first private idea (section 7.3). It is a printable phrase or a
@@ -322,6 +361,9 @@ idea itself.
 - **Replacing a phone:**
   - The new phone pairs with the partner's phone, or restores with the
     recovery key.
+  - A recovery-key restore while the partner's phone is active needs that
+    partner's confirmation. The replaced phone also shows a notice. Otherwise
+    anyone who photographed a recovery key could take over a partner's place.
   - The relay then removes the old phone, and the couple key changes, so the
     old phone cannot read anything written afterwards.
   - If the old phone still works, it can hand over the private list and
@@ -329,7 +371,8 @@ idea itself.
 - **Leaving** (the owner's decision: both keep a copy). Either partner can
   leave, and leaving ends the couple space:
   - Each phone keeps a read-only copy of the shared list and history as they
-    were at that moment, plus its own private list.
+    were at that moment, plus its own private list. The other partner's
+    reactions and private answers are removed from the copy first.
   - The relay deletes the space, its backup and its key bundles.
   - An invite after that starts a new space with new keys, and ideas can be
     copied into it from the old copy (my call: ending the space for both is
@@ -404,20 +447,31 @@ cryptography later with a quantum computer.
     Seals all shared data.
   - **Personal key:** a random 256-bit key per partner. Seals that partner's
     private list.
-  - **Device signing key:** proves to the relay that a request comes from a
-    paired device.
+  - **Device keys:** each device has a signing key, which proves its requests
+    to the relay and signs each operation inside the seal. It also has a
+    key-agreement key pair (X25519 plus ML-KEM-768), which lets a new couple
+    key be sealed to each remaining device when keys rotate.
   - **Storage:** all keys live in the iOS Keychain or Android Keystore
     (`expo-secure-store`) and never leave the phone except as described here.
 - **Sealing:** each operation is encrypted with XChaCha20-Poly1305 under the
   couple key (or the personal key for private ideas). Symmetric 256-bit
   encryption is considered safe against quantum computers.
-- **Pairing:** the joining phone receives the couple key through a hybrid key
-  exchange, X25519 combined with ML-KEM-768 (post-quantum), so recorded
-  pairing traffic cannot be decrypted later.
-  - **QR code in person:** no extra step.
-  - **Link or typed code:** both phones show a short confirmation code that
-    the partners compare, by voice or a separate message, before the couple
-    key is released.
+- **Envelope:** every sealed item uses a versioned envelope that records:
+  - the format version;
+  - the key epoch;
+  - the author device, bound inside the seal and signed.
+
+  The relay therefore cannot reattribute, reorder into invalid moves or
+  replay operations unnoticed.
+- **Pairing in person (stage 1):** the QR code carries a random 256-bit
+  pairing secret. The couple key travels to the joining phone sealed under
+  that secret. This is purely symmetric, so it is post-quantum by design and
+  needs no comparison step.
+- **Pairing apart (stage 2):** a hybrid key exchange, X25519 combined with
+  ML-KEM-768. Both phones show a short confirmation code that the partners
+  compare, by voice or a separate message, before the couple key is released.
+- **Protocol spec first:** before any sync or crypto code, a one-page spec of
+  every message and envelope field is written and reviewed.
 - **Key epochs:** every sealed operation, snapshot and key bundle records the
   epoch of the key that sealed it. Removing a device starts a new epoch, and
   phones keep earlier keys so they can still read history.
@@ -431,9 +485,15 @@ cryptography later with a quantum computer.
 - **What the relay can still see, stated in the privacy policy:**
   - that a couple space exists and has two paired devices;
   - when devices connect and roughly how much data they store;
-  - device push tokens and IP addresses.
+  - device push tokens and IP addresses;
+  - the plain "it is the partner's move" hint used to trigger push.
 
   The relay never sees idea names, fields, reactions, decisions or history.
+- **The limit of "even the owner cannot see it":** the published app cannot
+  read anyone's data off the relay, but a malicious future version of any app
+  could. Two things make that visible:
+  - **Open source:** releases come from the public repository.
+  - **No unsigned over-the-air updates for public builds** (section 8.10).
 
 ### 8.5 Relay, backup and recovery
 
@@ -442,8 +502,10 @@ cryptography later with a quantum computer.
   - the list of paired device public keys;
   - a sequence of sealed operations (server-assigned sequence number, device
     id, ciphertext);
-  - the latest sealed snapshot uploaded by a phone, after which older
-    operations can be dropped.
+  - the latest sealed snapshot uploaded by a phone. Older operations are
+    dropped only after both phones have confirmed that snapshot, so one buggy
+    client cannot erase shared data. Stage 1a keeps the whole log with no
+    snapshots.
 - **Protocol:** phones connect over a WebSocket (with hibernation, so idle
   connections cost nothing). They push new operations and receive everything
   after the last sequence number they hold.
@@ -454,18 +516,24 @@ cryptography later with a quantum computer.
   it after pairing again with the partner's phone.
 - **Recovery key:** if both phones are lost, the recovery key unlocks a sealed
   key bundle stored on the relay, which restores the couple key and the
-  recovering partner's personal key. Without the recovery key, nobody can
+  recovering partner's personal key. Bundles are re-sealed whenever the keys
+  rotate. Without the recovery key, nobody can
   restore the data, the owner included. The app says this plainly when
   offering the key.
 - **Export:** any time, either partner can export the shared data (and their
   own private list) as an encrypted file through the share sheet.
 - **Limits:**
   - per-couple storage cap, initially 25 MB;
+  - a space that has not finished pairing gets a tiny quota and expires
+    after a day, so scripts cannot fill the free storage with empty spaces;
+  - a push budget per space;
   - operation size and rate limits;
   - couple spaces with no device activity for 12 months are deleted, after
     an in-app warning.
 
-  Values are the builder's call within these intents.
+  Values are the builder's call within these intents. A stage 2 load test
+  creates 10,000 spaces on a staging relay while one paired space keeps
+  syncing.
 - **Cost:** $0 on Cloudflare's free plan to start. The research estimates that
   the free daily write limit is reached at roughly 600 to 1,250 active
   couples, after which the $5 per month plan applies. Storage is small: the
@@ -478,6 +546,8 @@ cryptography later with a quantum computer.
   works on GrapheneOS with sandboxed Google Play) when it is someone's move
   and their device has no open connection.
 - **Content:** generic text only.
+- **Trigger:** a plain "partner's move" hint the relay cannot verify, so each
+  space has a push budget.
 - **Quiet hours:** applied on the relay from a per-device setting the phone
   sends. That setting is metadata the relay can see; keep it to a time range.
 - **Without push:** the app syncs whenever it opens.
@@ -523,6 +593,11 @@ approval. This document fixes behavior, not appearance.
   options: Google Play (the existing account, declared a non-trader, since no
   money moves through Play) and F-Droid or Accrescent. F-Droid would need a
   build without Google's push library, using UnifiedPush.
+- **Over-the-air updates:** whoever controls the update channel could ship
+  code that reads the keys. Expo's docs say update signing needs a paid plan.
+  - **Couple's own builds:** over-the-air updates are allowed in stage 1.
+  - **Public builds:** ship as store releases only, until signed updates are
+    in place.
 - **Encryption declaration:** both stores ask about encryption. Standard
   algorithms used for user data usually qualify for the exemptions; the
   builder confirms the right answers at submission.
@@ -535,8 +610,14 @@ approval. This document fixes behavior, not appearance.
     drawing, scoring and next picker.
   - Known-answer and round-trip tests for the crypto wrappers.
 - **Two-phone simulation:** in-process tests run two clients against a local
-  relay. They cover offline edits, reconnects, simultaneous decisions,
-  pairing, restore from snapshot and recovery-key restore.
+  relay. They cover:
+  - offline edits, reconnects and simultaneous decisions;
+  - pairing, restore from snapshot and recovery-key restore;
+  - a snapshot missing the partner's operations, which must lose nothing;
+  - a relay that swaps device ids or replays operations, which must be
+    rejected;
+  - a third client holding a stolen recovery key, which must not take over
+    while the partner's phone is active.
 - **Relay:** tests with Vitest and Cloudflare's Workers test pool, covering
   authentication, limits and push triggering.
 - **App:** component tests with Jest and React Native Testing Library.
@@ -569,35 +650,56 @@ approval. This document fixes behavior, not appearance.
 
 ## 10. Stages
 
-1. **Core for the two of you:**
-   - ideas, kinds, fields, labels, reactions, shared and private lists;
-   - all six decision methods, next picker, live and apart flows;
-   - history;
-   - pairing, encryption, relay sync, backup, recovery key, export;
-   - push;
-   - share in, widget and starter ideas;
-   - the visual design pass.
+0. **Before product code (week 1):**
+   - **A throwaway smoke build on both real phones:**
+     - push arrives on the GrapheneOS phone and the iPhone;
+     - the iOS share extension writes into the shared app storage;
+     - a shared keychain item is readable.
+   - **The one-page protocol spec,** reviewed.
+   - **The visual design pass** (section 8.9).
+   - **Optional:** a week of blind cut by hand from a shared note, timing each
+     decision.
+1. **Stage 1a, the core loop for the two of you:**
+   - ideas, kinds, fields, labels, reactions and the shared list (typed in,
+     plus starter ideas);
+   - blind cut, cut and pick, Surprise me and You choose for us, with the
+     pass rules;
+   - live and apart flows, and history;
+   - QR pairing in person, the versioned envelope and relay sync with the
+     whole log kept;
+   - push.
 
-   Done when both partners have used it for real decisions on their own
-   phones for two weeks.
-2. **Public launch:**
-   - website with donation links;
-   - privacy policy;
-   - the independent security review through a free audit program;
-   - store listings and declarations;
-   - abuse limits checked under load.
-3. **Watch catalog:** each couple lists their streaming services, and Watch
+   Then two weeks of real use. The goals (under a minute, not homework, not
+   one partner's app) are measured here before more is built.
+2. **Stage 1b, the rest of the first version:**
+   - share in and the widget;
+   - private lists;
+   - the recovery key, with the partner confirming a restore;
+   - export;
+   - snapshots that both phones confirm;
+   - Rate, Rank and Knockout, with answers hidden by the screens.
+3. **Stage 2, public launch:**
+   - **Pairing and sealing:** remote link pairing with the hybrid post-quantum
+     exchange, and sealed answers (commit then reveal).
+   - **Relay hardening:** abuse limits, checked under load.
+   - **Audit:** the independent security review through a free audit program.
+   - **Launch material:**
+     - website with donation links;
+     - privacy policy;
+     - store listings and declarations;
+     - public builds without unsigned over-the-air updates.
+4. **Watch catalog:** each couple lists their streaming services, and Watch
    decisions can offer real titles they can stream tonight, narrowed by genre
    or mood. Check the terms of the movie database (TMDB, whose streaming data
    comes from JustWatch) first.
-4. **Chore splitting:** each partner sets chore preferences (like, fine,
+5. **Chore splitting:** each partner sets chore preferences (like, fine,
    dislike). A split method proposes who does which chore:
    - Each chore goes to whoever minds it less.
    - The total effort stays balanced to within one chore.
    - Chores both dislike alternate.
 
    Both partners accept or swap before it is final.
-5. **Later ideas:**
+6. **Later ideas:**
    - custom lists for anything else (baby or pet names, couch options, gift
      ideas, whose family for the holidays), with every deciding method;
    - Play and Trips as their own kinds;
@@ -627,7 +729,10 @@ approval. This document fixes behavior, not appearance.
 - Name: Buridan.
 
 **My calls, open to the owner's correction:**
-- Cut and pick as the default method, with 3 options.
+- Blind cut as the default method, with 3 options (pending the owner's
+  answer); cut and pick one tap away.
+- One pass per decision, no pass-back; learning "not for me" from repeated
+  cuts.
 - Reactions private, with only "you both love this" shown.
 - The option-drawing rules (section 7.4): no repeats from the last two
   decisions, a new or not-done-in-60-days slot, mixing both partners' ideas.
@@ -636,11 +741,14 @@ approval. This document fixes behavior, not appearance.
 - The 24-hour quiet close.
 - Backup included for every couple, the 25 MB cap and the 12-month
   inactivity deletion.
-- Hybrid post-quantum pairing.
+- Pairing: symmetric QR in person first; hybrid post-quantum link pairing
+  in stage 2.
+- The stage split (0, 1a, 1b, 2) from the stress-test.
+- Public builds without unsigned over-the-air updates.
 - One phone per partner; the recovery key required before the first private
   idea; a key change when a phone is removed.
 - Reactions hidden by the screens, not by the encryption; sealed answers
-  (commit then reveal) for rate, rank and knockout.
+  (commit then reveal) in stage 2.
 - Leaving ends the space for both, with read-only copies.
 
 **Left to the builder:**
@@ -654,7 +762,35 @@ approval. This document fixes behavior, not appearance.
 
 **Open for the owner:** nothing at this point.
 
-## 12. Research references
+## 12. Review record
+
+- **Builder check:** a fresh agent read the design as a builder. Its five
+  questions were resolved:
+  - phones, keys and leaving;
+  - iPhone testing (repository made public for free CI);
+  - private list backup;
+  - what "hidden" means;
+  - the audit (a free audit program).
+- **Stress-test** (review: fresh agent), using the failure-modes,
+  assumptions and attack lenses. Accepted:
+  - splitting stage 1 and testing both phones in week 1;
+  - defining "pass";
+  - learning "not for me" from cuts;
+  - symmetric QR pairing first, with the versioned envelope and author
+    binding;
+  - no compaction without both phones' confirmation;
+  - partner confirmation of restores;
+  - removing the partner's reactions from a leaver's copy;
+  - relay abuse limits;
+  - the over-the-air update limit.
+- **Changed by the proposer in response:**
+  - **Blind cut** as the proposed default. It addresses the challenge that
+    cut and pick lets a cutter guess the partner's preferences.
+  - **Rate, Rank and Knockout stay in stage 1b,** with screen hiding, not in
+    stage 2. The owner asked for Rank in the first version, and their logic
+    is cheap.
+
+## 13. Research references
 
 - [Synthesis](../../research/00-synthesis.md)
 - [Existing apps](../../research/01-existing-apps.md)
