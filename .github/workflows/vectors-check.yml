@@ -1,0 +1,32 @@
+name: Vectors check
+
+# Reproduces the committed sync test vectors with an independent Python
+# implementation written from the protocol spec. Development only, not part of
+# `pnpm check`. See core/vectors-check/README.md.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vectors-check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vectors-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - run: pip install --require-hashes -r core/vectors-check/requirements.txt
+      - run: python -m unittest discover -s core/vectors-check -p 'test_*.py'
+      - run: python core/vectors-check/verify.py --check core/test/vectors/sync-1a.json
