@@ -271,6 +271,11 @@ export type PersistedInviter =
       join: PersistedJoin;
       /** CK_1, kept for the pre-pairing outbox. SECRET. */
       coupleKeyCk: Uint8Array;
+      /**
+       * False when the record is first stored. True once `Outbox.enqueuePrePairing` resolved; a
+       * restart in `final` with false asks for the enqueue again.
+       */
+      prePairingEnqueued: boolean;
     });
 
 type JoinerBase = { role: 'joiner'; coupleId: Uint8Array };
@@ -323,6 +328,9 @@ export interface Outbox {
   /**
    * Seals and queues A's pre-pairing ops under `coupleKey` and a `device_add` for B. Resolves
    * after one durable commit; the ordinary drain uploads.
+   *
+   * Must be idempotent: the driver calls it again after a crash between the call and the
+   * pairing record noting it, and a second call for the same pairing must not duplicate ops.
    */
   enqueuePrePairing(p: { coupleKey: Uint8Array; deviceAddFor: DeviceRecord }): Promise<void>;
 }

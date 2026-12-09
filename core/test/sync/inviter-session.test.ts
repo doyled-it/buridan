@@ -445,6 +445,7 @@ describe('InviterSession: the first join', () => {
       coupleNonce: l.state.coupleNonce,
       join: l.state.join,
       coupleKeyCk: ramp(32, 9),
+      prePairingEnqueued: false,
     };
     for (const state of [IDLE, final]) {
       const r = run(state, { type: 'join_request', join });
@@ -1035,6 +1036,7 @@ describe('InviterSession: yes or no', () => {
     expect(final).toBe(ok.state);
     if (final.phase !== 'final') throw new Error('expected final');
     expect(equalBytes(final.coupleKeyCk, c.ck)).toBe(true);
+    expect(final.prePairingEnqueued).toBe(false);
     expect(final.join).toEqual(c.state.join);
     // The pairing secret does not survive into the final record, and is wiped.
     expect('secretS' in final).toBe(false);
@@ -1045,13 +1047,21 @@ describe('InviterSession: yes or no', () => {
     expect(enq.deviceAddFor).toEqual(B.dr(1));
 
     const done = run(ok.state, { type: 'prepairing_enqueued' }, NOW + 5200n);
-    expect(types(done.effects)).toEqual(['wipe', 'report_final']);
-    expect(find(done.effects, 'wipe').buffers).toContain(final.coupleKeyCk);
+    expect(types(done.effects)).toEqual(['persist', 'wipe', 'report_final']);
+    const stored = persisted(done.effects);
+    expect(stored).toBe(done.state);
+    if (stored.phase !== 'final') throw new Error('expected final');
+    expect(stored.prePairingEnqueued).toBe(true);
+    expect(find(done.effects, 'wipe').buffers).toContain(stored.coupleKeyCk);
     expect(find(done.effects, 'report_final')).toEqual({
       type: 'report_final',
       joinerName: 'Sam',
       joinerModel: 'Pixel 9',
     });
+    // The enqueue answer repeated changes nothing.
+    const again = run(done.state, { type: 'prepairing_enqueued' }, NOW + 5300n);
+    expect(again.effects).toEqual([]);
+    expect(again.state).toBe(done.state);
   });
 
   it('prepairing_enqueued outside final does nothing, and final ignores everything else', () => {
@@ -1245,6 +1255,56 @@ describe('InviterSession: restart in allowed', () => {
       expect(find(r.effects, 'abort_pairing').discardSpace).toBe(true);
       expect(find(r.effects, 'wipe').buffers).toContain(a.state.secretS);
     }
+  });
+});
+
+describe('InviterSession: restart in final', () => {
+  function inFinal() {
+    const c = inConfirmed();
+    const ok = run(c.state, { type: 'finalize_result', ok: true }, NOW + 5100n);
+    const state = ok.state;
+    if (state.phase !== 'final') throw new Error('expected final');
+    return { ...c, state, okEffects: ok.effects };
+  }
+
+  it('restart in final before the enqueue completed re-enqueues', () => {
+    const f = inFinal();
+    // The record as the store holds it after a crash: copied, not the in-memory buffers.
+    const loaded = copy(f.state);
+    const r = run(loaded, { type: 'restart', self: SELF }, NOW + 60_000n);
+    expect(types(r.effects)).toEqual(['enqueue_prepairing']);
+    expect(r.state).toBe(loaded);
+    const enq = find(r.effects, 'enqueue_prepairing');
+    expect(equalBytes(enq.coupleKey, f.ck)).toBe(true);
+    expect(enq.coupleKey).not.toBe(loaded.coupleKeyCk);
+    expect(enq.deviceAddFor).toEqual(B.dr(1));
+    // The answer then completes the record as usual.
+    const done = run(r.state, { type: 'prepairing_enqueued' }, NOW + 60_100n);
+    expect(types(done.effects)).toEqual(['persist', 'wipe', 'report_final']);
+  });
+
+  it('restart in final after the enqueue does nothing', () => {
+    const f = inFinal();
+    const done = run(f.state, { type: 'prepairing_enqueued' });
+    const loaded = copy(persisted(done.effects));
+    const r = run(loaded, { type: 'restart', self: SELF }, NOW + 60_000n);
+    expect(r.effects).toEqual([]);
+    expect(r.state).toBe(loaded);
+  });
+
+  it('ck is wiped only after prepairing_enqueued', () => {
+    const f = inFinal();
+    const ck = f.state.coupleKeyCk;
+    // Finalize: only s is wiped, CK_1 stays readable for the enqueue.
+    expect(find(f.okEffects, 'wipe').buffers).not.toContain(ck);
+    expect(equalBytes(ck, f.ck)).toBe(true);
+    // A restart that re-enqueues does not wipe it either.
+    const re = run(f.state, { type: 'restart', self: SELF });
+    expect(types(re.effects)).toEqual(['enqueue_prepairing']);
+    expect(equalBytes(f.state.coupleKeyCk, f.ck)).toBe(true);
+    // The wipe effect arrives with the answer, and names the final record's buffer.
+    const done = run(f.state, { type: 'prepairing_enqueued' });
+    expect(find(done.effects, 'wipe').buffers).toContain(ck);
   });
 });
 

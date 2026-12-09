@@ -817,6 +817,7 @@ function onFinalizeResult(
     coupleNonce: state.coupleNonce,
     join: state.join,
     coupleKeyCk: state.coupleKeyCk,
+    prePairingEnqueued: false,
   };
   return {
     state: final,
@@ -835,10 +836,14 @@ function onFinalizeResult(
 }
 
 function onPrepairingEnqueued(state: InviterSessionState): InviterStepResult {
-  if (state.phase !== 'final') return nothing(state);
+  if (state.phase !== 'final' || state.prePairingEnqueued) return nothing(state);
+  const done: InviterSessionState = { ...state, prePairingEnqueued: true };
   return {
-    state,
+    state: done,
     effects: [
+      // The note is stored first. Then the in-memory CK_1 can go: the record is persisted and
+      // nothing persists this state again, and the sync client reads the key from the store.
+      { type: 'persist', state: done },
       { type: 'wipe', buffers: [state.coupleKeyCk] },
       {
         type: 'report_final',
@@ -907,6 +912,20 @@ function onRestart(
             type: 'prompt_yesno',
             joinerName: state.join.joinerName,
             joinerModel: state.join.joinerModel,
+          },
+        ],
+      };
+    case 'final':
+      // A crash between the final record and the end of the enqueue: ask again. The Outbox call
+      // is idempotent, so a repeat after a crash that did complete it adds nothing.
+      if (state.prePairingEnqueued) return nothing(state);
+      return {
+        state,
+        effects: [
+          {
+            type: 'enqueue_prepairing',
+            coupleKey: state.coupleKeyCk.slice(),
+            deviceAddFor: decodeDR(state.join.drJoiner),
           },
         ],
       };
