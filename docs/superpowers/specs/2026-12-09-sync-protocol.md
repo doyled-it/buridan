@@ -9,7 +9,7 @@ cleared for implementation**. Everything 1b needs is already reserved here
 (envelope fields, op type registry, relay message names, error codes), so 1b
 adds without any format break. Where this spec and the
 [design](2026-12-09-buridan-design.md) disagree, the design wins, except for the
-changes in the decisions table (D12 changes the design's pairing text).
+changes in the decisions table (D20 changes the design's pairing text).
 
 ## For the owner: what this protects, what the relay sees, what you decide
 
@@ -21,10 +21,12 @@ changes in the decisions table (D12 changes the design's pairing text).
 - The relay sees that a space exists with two phones, when phones connect, how
   big and how frequent changes are (sizes rounded up to 256 bytes), push tokens,
   IP addresses, each phone's quiet-hours range, and a plain "your move" hint.
-- Pairing is in person: one phone shows a QR code, the other scans it, then the
-  new phone shows its own QR and the first phone scans that. The second scan is
-  new (D12); it stops someone who photographed the first QR from taking your
-  partner's place.
+- Pairing is one scan, then one yes/no tap on the inviting phone: one phone
+  shows a QR code that expires in 2 minutes, the other scans it, and the
+  inviting phone asks "Does <partner>'s phone show 'Paired with <you>'?" (D20).
+  Residual risk: someone who photographed the QR **and** controls the relay can
+  only get in if the inviter taps Yes while the real partner's phone does not
+  show that message.
 - In 1a there is **no key change**. A reinstalled or lost phone, or a phone you
   want to lock out, means "leave and start a new space": both of you keep a
   read-only copy and can copy ideas into the new space (design 7.9). Removing a
@@ -34,32 +36,34 @@ changes in the decisions table (D12 changes the design's pairing text).
 - Reactions are hidden by the screens only; each phone holds both partners'
   reactions. A modified future app could read keys; releases come from the
   public repository.
-- You must decide D1, D6 to D9, D11, D12, D15 and D16 below; D2 to D5, D10 and
-  D13 to D19 only matter when 1b is cleared.
+- Awaiting you: D20 (the yes/no tap). Approved on 2026-12-09: D1, D6 (as a
+  relay abuse ceiling), D7, D8, D9, D11, D15, D16. D2 to D5, D10 and D13 to D19
+  stay pending until 1b.
 
 ## Decisions for the owner (D-numbers are stable across both files)
 
-| # | Applies | Decision and options | Recommendation | Plain consequence |
+| # | Applies | Status | Decision and options | Plain consequence |
 | --- | --- | --- | --- | --- |
-| D1 | 1a | Wrap the QR welcome in a hybrid KEM too (secret only, or secret plus KEM) | Both | A leaked photo of an old QR plus recorded relay traffic cannot open the welcome. One extra encrypt call. |
-| D2 | 1b | Recovery key shown once, never stored | as stated | Losing the paper means making a new key. |
-| D3 | 1b | Restore alone after 72 h when the partner's phone is inactive 14 days | as stated | A thief with the key and a dead partner phone could also get in, with notices. |
-| D4 | 1b | Any active phone may remove the other's | as stated | A hostile partner can lock the other out first. |
-| D5 | 1b | Private-list key never rotates | as stated | A copied phone or stolen recovery key can read private-list ciphertext if the relay leaks. |
-| D6 | 1a | Push: 30 pushes a day per couple, one generic text, quiet hours as a UTC range | as stated | The relay learns each phone's quiet range. Excess hints are dropped, so a flurry may give one buzz. |
-| D7 | 1a | Pad operations to 256 B (none, 256 B, 1 KiB) | 256 B | Hides exact idea length; about 128 bytes extra per op. |
-| D8 | 1a | Keys stay on one device, no OS backup (or allow backup) | Device-only | A phone restored from backup cannot use the old keys: it must leave and re-pair (1a) or recover (1b). |
-| D9 | 1a | "Partner has not received your changes" warning after 24 h (never, sooner) | 24 h | Reveals a stalled relay or a dead phone; may nag on holiday. |
-| D10 | 1b | After a denied restore: rotate, drop that key, ask the owner for a new one | as stated | The private-list key stays exposed. |
-| D11 | 1b | Replacement-join (reinstall, lost phone) and rotation in 1a? **Default: NOT in 1a (leave and recreate); the owner may pull it forward.** | Not in 1a | If pulled forward, 1a also carries key rotation and device removal, the code where review found most defects, so 1a starts later and the attack surface is bigger. If not, a reinstall costs a new space and copying ideas from the read-only copy. |
-| D12 | 1a | In-person pairing gets a mandatory second step: the inviter scans the joiner's phone (design says no comparison step). Options: none, second QR scan, short typed code | Second QR scan | A few more seconds and both cameras; stops a QR photographer plus a hostile relay. A short code was rejected: it can be ground offline. |
-| D13 | 1b | Private-list ops never compacted | as stated | They use reserved space for ever (small). |
-| D14 | 1b | Phones keep the recovery KEM seed to self-test | as stated | A broken recovery backup is noticed early. |
-| D15 | 1a | Leave tombstone kept 90 days (30, none) | 90 days | A partner offline up to three months still learns the space ended; about 150 bytes kept. |
-| D16 | 1a | QR opens only in the in-app scanner (or also a link) | In-app only | The system camera will not open Buridan, but no other app can intercept the secret. |
-| D17 | 1b | Freeze a phone before removing it (10 min, 5 a day) | as stated | A removed phone cannot write for up to 10 minutes; open item R4 may replace it. |
-| D18 | 1b | Private list capped at 2 MiB per partner | as stated | "Private list is full" appears alone, never starving the shared list. |
-| D19 | 1b | 2 key rotations a day | as stated | Caps how fast a hostile partner can churn devices; open item R5. |
+| D1 | 1a | approved by the owner 2026-12-09 | Wrap the QR welcome in a hybrid KEM too: yes | A leaked photo of an old QR plus recorded relay traffic cannot open the welcome. |
+| D2 | 1b | pending | Recovery key shown once, never stored | Losing the paper means making a new key. |
+| D3 | 1b | pending | Restore alone after 72 h when the partner's phone is inactive 14 days | A thief with the key and a dead partner phone could also get in, with notices. |
+| D4 | 1b | pending | Any active phone may remove the other's | A hostile partner can lock the other out first. |
+| D5 | 1b | pending | Private-list key never rotates | A copied phone or stolen recovery key can read private-list ciphertext if the relay leaks. |
+| D6 | 1a | approved by the owner 2026-12-09, as the relay's **abuse ceiling only** | The relay allows at most 30 pushes a day per couple, one generic text, quiet hours as a UTC range | A hard ceiling against abuse, not a target. The app's own sending rules (which events notify, batching, quiet hours) are separate, are not fixed by this protocol and stay easy to change; the owner will revisit the cadence after two weeks of real use. The relay learns each phone's quiet range. |
+| D7 | 1a | approved by the owner 2026-12-09 | Pad operations to 256 B | Hides exact idea length; about 128 bytes extra per op. |
+| D8 | 1a | approved by the owner 2026-12-09 | Keys stay on one device, no OS backup | A phone restored from backup cannot use the old keys: it must leave and re-pair. |
+| D9 | 1a | approved by the owner 2026-12-09 | "Partner has not received your changes" warning after 24 h | Reveals a stalled relay or a dead phone; may nag on holiday. |
+| D10 | 1b | pending | After a denied restore: rotate, drop that key, ask the owner for a new one | The private-list key stays exposed. |
+| D11 | 1a | approved by the owner 2026-12-09 | **1a has no rejoin.** A reinstalled, replaced or lost phone means a new space with ideas copied across; past decisions and reactions stay in the read-only copy. Key rotation and device removal stay in 1b | If both phones are lost at once they cannot be restored until recovery lands in 1b: the owner accepted this deferral of design 8.5. |
+| D12 | 1a | superseded by D20 | (second QR scan) | Replaced; see D20. |
+| D13 | 1b | pending | Private-list ops never compacted | They use reserved space for ever (small). |
+| D14 | 1b | pending | Phones keep the recovery KEM seed to self-test | A broken recovery backup is noticed early. |
+| D15 | 1a | approved by the owner 2026-12-09 | Leave tombstone kept 90 days | A partner offline up to three months still learns the space ended; about 150 bytes kept. |
+| D16 | 1a | approved by the owner 2026-12-09 | QR opens only in the in-app scanner | The system camera will not open Buridan, but no other app can intercept the secret. |
+| D17 | 1b | pending | Freeze a phone before removing it (10 min, 5 a day) | A removed phone cannot write for up to 10 minutes; open item R4 may replace it. |
+| D18 | 1b | pending | Private list capped at 2 MiB per partner | "Private list is full" appears alone, never starving the shared list. |
+| D19 | 1b | pending | 2 key rotations a day | Caps how fast a hostile partner can churn devices; open item R5. |
+| D20 | 1a | **awaiting owner** | **Design change:** in-person pairing is one scan plus one yes/no tap on the inviting phone ("Does <partner>'s phone show 'Paired with <you>'?"), replacing the design's "needs no comparison step". Options: no tap (design text), the tap (recommended), a second scan (rejected by the owner) | A few seconds more than a bare scan, no second camera step. Until Yes nothing is sealed or uploaded and a No or timeout means start over with a new space. Residual risk as in the summary above. |
 
 ## 1. Summary, notation and primitives
 
@@ -71,7 +75,7 @@ per couple) sees only an outer header, the ciphertext and the signature,
 checks that the signer is registered, stores the op under a relay sequence
 number and forwards it. Phones verify signature, author, counter chain and
 epoch themselves and trust only their own **roster**, which only signed
-operations change. Pairing uses a QR secret, then a second QR back.
+operations change. Pairing is one QR scan plus one yes/no tap on the inviting phone.
 
 Notation: `||` concatenation; `b(n)` n raw bytes; integers unsigned big-endian;
 `LEN16(x)`/`LEN32(x)` a u16/u32 length then x; `ts` a u64 of Unix ms.
@@ -115,7 +119,7 @@ layouts are hashed `H_list(items) = SHA-256(u16 count || LEN32(item) ...)`.
 | Device signing key / KEM key | Ed25519 / X-Wing pair, made on first launch, device-only, never exported | Keychain/Keystore | Public keys only |
 | `device_id` | `SHA-256(Z("device-id") \|\| sign_pk)[0..16]`, always re-derived and checked | derived | Yes |
 | Couple key `CK_1` | b(32) random, by the creator; epoch 1 only in 1a | Keychain/Keystore | Never |
-| Pairing secret `s` | b(32) random per invite | QR on the inviter's screen; zeroed at expiry, decision or decline | Never; derived verifier only |
+| Pairing secret `s` | b(32) random per invite | QR on the inviter's screen; zeroed at expiry, finalize or abort | Never; derived verifier only |
 
 Keys are stored "this device only, no backup" (iOS
 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, Android Keystore not backed up) so a restored
@@ -123,7 +127,7 @@ backup has no keys and cannot reuse counters (D8). Slot 0 = creator, slot 1 =
 joiner; one device per slot. `couple_id` is derived so that someone who only saw
 a QR (which holds `couple_id`, not `couple_nonce`) cannot re-claim an id after
 deletion. KDF labels in 1a: `hseal`, `pair-join`, `pair-seal`, `pair-name`,
-`pair-mac`. Reserved for 1b: `rec-*`.
+`pair-mac`, `pair-id`, `pair-confirm`. Reserved for 1b: `rec-*`.
 
 ### 2.2 Layouts (what is signed, MACed or AAD, exactly)
 
@@ -147,10 +151,16 @@ the inviter's DR, `status = 0`, `final_counter = 0`, `authority = 0`,
 | SIG_WS | `Z("sig/ws") \|\| couple_id \|\| origin \|\| nonce b32 \|\| device_id \|\| proto u8 \|\| epoch u32 \|\| since u64` | WS hello |
 | VERIFIER | `SHA-256(Z("pair-verifier") \|\| jt)` | invite |
 | AAD_NAME | `Z("join-name-aad") \|\| couple_id \|\| device_id` | joiner name (key `kn`, nonce b24) |
-| JOIN_MAC | `HMAC-SHA-256(mk, Z("join-mac") \|\| couple_id \|\| DR_joiner \|\| name_nonce \|\| LEN32(name_ct))` | join request |
-| WELCOME_PT | `epoch u32 \|\| CK b32 \|\| couple_nonce b32 \|\| LEN32(ROSTER)` (1350 bytes) | welcome |
-| AAD_WELCOME | `Z("welcome-aad") \|\| couple_id \|\| inviter_id \|\| joiner_id` | welcome seal |
-| SIG_WELCOME | `Z("sig/welcome") \|\| couple_id \|\| inviter_id \|\| joiner_id \|\| SHA-256(welcome blob)` | decision |
+| NAME_PT | `LEN16(display name, at most 64 UTF-8 bytes) \|\| LEN16(device model, at most 64 bytes)` | joiner name (AEAD key `kn`, nonce `name_nonce` b24, AAD_NAME) |
+| `pair_id` | `KDF(s, "", "pair-id", couple_id, 16)` | binds join, welcome, confirmation |
+| JOIN_MAC | `HMAC-SHA-256(mk, Z("join-mac") \|\| couple_id \|\| pair_id \|\| DR_joiner \|\| name_nonce \|\| LEN32(name_ct))` | join request |
+| SIG_JOIN (joiner's device key) | `Z("sig/join") \|\| couple_id \|\| pair_id \|\| DR_joiner \|\| name_nonce \|\| LEN32(name_ct)` | join request |
+| JOIN_HASH | `SHA-256(Z("join-hash") \|\| couple_id \|\| pair_id \|\| DR_joiner \|\| name_nonce \|\| LEN32(name_ct) \|\| mac b32 \|\| sig_join b64)` | welcome, confirmation |
+| WELCOME_PT | `epoch u32 \|\| CK b32 \|\| couple_nonce b32 \|\| LEN16(inviter display name, at most 64 bytes) \|\| LEN32(ROSTER)` (1352 bytes plus the name) | welcome |
+| AAD_WELCOME | `Z("welcome-aad") \|\| couple_id \|\| pair_id \|\| inviter_id \|\| joiner_id \|\| FP(DR_joiner)` | welcome seal |
+| SIG_WELCOME (inviter) | `Z("sig/welcome") \|\| couple_id \|\| pair_id \|\| FP(inviter DR) \|\| FP(DR_joiner) \|\| JOIN_HASH \|\| SHA-256(welcome blob)` | decision |
+| `confirm_key` | `KDF(CK_1, "", "pair-confirm", couple_id, 32)` | key confirmation |
+| CONFIRM | `HMAC-SHA-256(confirm_key, Z("pair-confirm-mac") \|\| couple_id \|\| pair_id \|\| JOIN_HASH \|\| SHA-256(welcome blob))` | joiner to inviter |
 | SIG_LEAVE | `Z("sig/leave") \|\| couple_id \|\| deleted_at u64` | delete, tombstone |
 
 Reserved for 1b (layouts in sync-protocol-1b): AAD_SNAP, SIG_SNAP, GRANT_PT,
@@ -202,7 +212,7 @@ ciphertext stop a member re-signing another device's ciphertext.
 9. Type known? Else section 7. Otherwise apply, idempotent by (device, counter).
 
 **3.4 Counters, replay, withholding.**
-- One counter per device. An **outbox item** is an op sealed and persisted but
+- One counter per (device, `couple_id`); a new space starts at 1. An **outbox item** is an op sealed and persisted but
   not yet acked; the phone writes it, with its counter, before sending. On
   connect it catches up to the relay head before sending and sets
   `next = max(local, highest own counter seen verified in the log) + 1`; a
@@ -251,10 +261,11 @@ on the relay and on each phone; there is no compaction in 1a.
 | `OPS_BURST` / `OPS_REFILL` | 300 / 2 per s | token bucket per device |
 | `OPS_PER_DAY` | 5000 | per space |
 | `SPACE_QUOTA` | 25 MiB | per paired space |
-| `UNPAIRED_QUOTA` / `UNPAIRED_TTL` | 1 MiB, 500 ops / 24 h | one-device space |
+| `UNPAIRED_QUOTA` / `UNPAIRED_TTL` | 64 KiB, 20 ops / 24 h | one-device space; nothing is uploaded before pairing is final (6.2), so it can be tiny |
 | `CATCHUP_BATCH` | 200 ops or 1 MiB | per `ops` message |
 | `CREATE_PER_IP_HOUR` | 10 | creations per IP |
-| `INVITE_TTL` | 10 min | QR and join lifetime |
+| `QR_TTL` | 2 min | QR lifetime, judged by the inviter's clock (the relay's expiry is advisory) |
+| `YESNO_TTL` / `WELCOME_WAIT` / `JOIN_TTL` | 2 min / 30 s / 10 min | inviter's yes/no wait; joiner's wait for a valid welcome after approval; relay deletes pending joins and welcomes |
 | `HINT_MIN_INTERVAL` / `PUSH_BUDGET` | 5 s / 30 per 24 h per space | 5.1 |
 | `TOMBSTONE_TTL` / `INACTIVITY_TTL` | 90 d / 12 months | 5.2 |
 
@@ -263,7 +274,7 @@ on the relay and on each phone; there is no compaction in 1a.
 Errors: `{"error": code, "retry_after_ms"?, "min"?, "max"?, "expected"?, "server_time"?}`. Codes:
 `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `exists`, `gone`,
 `expired`, `used`, `rate_limited`, `quota_full`, `too_large`, `counter_gap`,
-`unsupported_version`, `clock_skew`; reserved for 1b: `stale_epoch`, `future_epoch`,
+`unsupported_version`, `clock_skew`, `pair_aborted`; reserved for 1b: `stale_epoch`, `future_epoch`,
 `epoch_conflict`, `final_counter_stale`, `frozen`, `personal_full`, `revoked`,
 `not_confirmed`. A repeated accepted op returns `ack` with its original `seq`.
 State-changing calls are idempotent by design; a replayed signed call inside the
@@ -283,7 +294,9 @@ State-changing calls are idempotent by design; a replayed signed call inside the
 | relay `ops` | `items:[{seq, env}]` | catch-up and live; includes own ops |
 | relay `caught_up` | `head_seq` | end of catch-up |
 | phone `hint` | none | Plain "partner's move" (design 8.6). Relay forwards `{"t":"hint","ts"}` to the other phone if connected, else sends one generic push, text "Your move in Buridan". `HINT_MIN_INTERVAL` per phone; `PUSH_BUDGET` per space; excess dropped silently |
-| relay `join_request` | `join_id, DR_joiner, name_nonce, name_ct, mac` | to the inviter only |
+| relay `join_request` | `join_id, DR_joiner, name_nonce, name_ct, mac, sig_join` | to the inviter only |
+| relay `join_confirm` | `join_id, confirm` | to the inviter only (6.2 step 6) |
+| relay `join_extra` | `join_id` | a second join attempt on the same invite was refused; the inviter raises the alarm (6.2 step 3) |
 | relay `space_deleted` | `deleted_at` | then close |
 | both: text `ping`/`pong` | | auto-response; keeps hibernation free |
 | reserved for 1b | `need_snapshot`, `epoch`, `freeze`, `snap_available`, `snap_confirm`, `restore_request` | see sync-protocol-1b |
@@ -296,11 +309,14 @@ Authenticated calls carry `Authorization: Buridan device=<id>, ts=<ms>, sig=<b64
 | Request | Auth | Body | Success | Errors |
 | --- | --- | --- | --- | --- |
 | `POST /spaces` | SIG_CREATE | `couple_id, couple_nonce, DR (slot 0), ts, proto, sig` | 201 `{limits, unpaired_expires_at}`; relay checks the `couple_id` derivation; registers slot 0 only | `exists`, `rate_limited`, `bad_request` |
-| `PUT /spaces/{c}/invite` | device | `verifier b32, kind (1), expires_at` | 200; replaces any older invite | `forbidden`, `quota_full` if already paired |
-| `POST /spaces/{c}/joins` | `jt` in body | `jt, DR_joiner, name_nonce, name_ct, mac` | 202 `{join_id}` | `not_found`, `expired`, `used`, `rate_limited` (5 wrong tokens burn the invite) |
-| `GET /spaces/{c}/joins/{j}` | `jt` header | | 200 `{status: pending, approved, rejected, expired}`; approved adds `{welcome, welcome_sig}` | `not_found` |
-| `DELETE /spaces/{c}/joins/{j}/welcome` | `jt` header | | 200; relay deletes the welcome (also at `INVITE_TTL`) | `not_found` |
-| `POST /spaces/{c}/joins/{j}/decision` | inviter device | `{approve, welcome?, welcome_sig?, device_add_env?}` | 200; on approve registers the joiner, marks the space paired, lifts the unpaired quota | `forbidden`, `expired` |
+| `PUT /spaces/{c}/invite` | device | `verifier b32, kind (1), expires_at` | 200; replaces any older invite (a new QR kills the old one) | `forbidden`, `quota_full` if already paired |
+| `POST /spaces/{c}/joins` | `jt` in body | `jt, DR_joiner, name_nonce, name_ct, mac, sig_join` | 202 `{join_id}` (one join per invite) | `not_found`, `expired`, `used`, `rate_limited` (5 wrong tokens burn the invite) |
+| `GET /spaces/{c}/joins/{j}` | `jt` header | | 200 `{status: pending, approved, final, aborted, expired}`; approved adds `{welcome, welcome_sig}` | `not_found`, `pair_aborted` |
+| `DELETE /spaces/{c}/joins/{j}/welcome` | `jt` header | | 200; relay deletes the welcome (also at `JOIN_TTL`) | `not_found` |
+| `POST /spaces/{c}/joins/{j}/decision` | inviter device | `{approve, welcome?, welcome_sig?}` (Allow) | 200; stores the welcome for the joiner; registers no one | `forbidden`, `expired` |
+| `POST /spaces/{c}/joins/{j}/confirm` | `jt` header | `{confirm b32}` (joiner to inviter) | 200; relay forwards `join_confirm` to the inviter | `not_found`, `pair_aborted` |
+| `POST /spaces/{c}/joins/{j}/finalize` | inviter device | `{}` (after the human tapped Yes) | 200; registers the joiner (slot 1), marks the space paired, lifts the unpaired quota, sets status `final` | `forbidden`, `pair_aborted` |
+| `POST /spaces/{c}/joins/{j}/abort` | inviter device | `{}` | 200; status `aborted`; the inviter then deletes the space (leave) and starts over | `not_found` |
 | `PUT /spaces/{c}/devices/me/push` | device | `{platform: ios or android, token, quiet: {enabled, start_utc_min, end_utc_min}}` | 200 | `bad_request` |
 | `DELETE /spaces/{c}/devices/me/push` | device | | 200 | |
 | `DELETE /spaces/{c}` (leave) | device | `{deleted_at, leave_sig}` (SIG_LEAVE) | 200; deletes space, ops, tokens, invite; keeps tombstone `{couple_id, deleted_at, device_id, leave_sig}` | `forbidden` |
@@ -313,7 +329,8 @@ and deny, `PUT invite` with `kind` 2.
 **Expiry, deletion and loss.** An **unpaired** space is deleted after
 `UNPAIRED_TTL`; a creator phone that never paired it (local flag) may recreate
 it with `POST /spaces` (same `couple_id`, same `couple_nonce`), because only slot
-0 is registered. A **paired** space with no device activity for `INACTIVITY_TTL`
+0 is registered and nothing was uploaded; the space is first created when the
+first QR is shown. A **paired** space with no device activity for `INACTIVITY_TTL`
 is deleted, with `expires_at` in `ready` driving the in-app warning from month
 11. In 1a a paired space is never recreated. A single `not_found` or
 `unauthenticated` must **not** end it (a transient relay fault looks the same).
@@ -358,54 +375,82 @@ holds a push inside the range, keeps one pending flag per phone and sends one
 generic push at the end. A live WebSocket always gets the hint at once. Tokens
 are deleted after an Expo `DeviceNotRegistered` receipt.
 
-## 6. QR pairing in person (QR mode 1, mandatory second scan)
+## 6. QR pairing in person (QR mode 1: one scan, one yes/no tap)
 
-**6.1 Payloads** (binary, base64url, scanned only by the in-app scanner; no URL
-scheme carries `s`, D16). QR1, shown by the inviter: `qr_v u8=1 || mode u8 (1
-pair; 2 reserved for 1b) || slot u8 (1) || relay_id u8 (0 production) ||
-couple_id b16 || s b32 || inviter_fp b32` (84 bytes), `inviter_fp = FP(inviter
-DR)`. QR2, shown by the joiner: `qr2_v u8=1 || couple_id b16 || joiner_fp b32`
-(49 bytes).
+**6.1 Payload** (binary, base64url, scanned only by the in-app scanner; no URL
+scheme carries `s`, D16). `qr_v u8=1 || mode u8 (1 pair; 2 reserved for 1b) ||
+slot u8 (1) || relay_id u8 (0 production) || couple_id b16 || s b32 ||
+inviter_fp b32` (84 bytes), `inviter_fp = FP(inviter DR)`. It expires after
+`QR_TTL` = 2 minutes **by the inviter's clock** (the relay's `expires_at` is
+advisory); the inviter's phone regenerates a fresh `s` and QR after that.
 
 **6.2 Flow.**
 ```
 jt = KDF(s,"","pair-join",couple_id,32)   sk = KDF(s,"","pair-seal",couple_id,32)
 kn = KDF(s,"","pair-name",couple_id,32)   mk = KDF(s,"","pair-mac", couple_id,32)
+pair_id = KDF(s,"","pair-id",couple_id,16)
 ```
-1. Inviter: `PUT invite {VERIFIER, kind 1, expires_at = now + INVITE_TTL}`; shows
-   QR1. The inviter's phone enforces the invite itself: it remembers
-   `expires_at`, accepts at most one MAC-valid join request, and zeroes `s` at
-   expiry, decision or decline.
-2. Joiner scans QR1 (learns `inviter_fp`), makes keys, sends `POST joins` with
+1. **Inviter A** creates the space if needed (`POST /spaces`), then
+   `PUT invite {VERIFIER, kind 1, expires_at}` and shows the QR. A's pairing
+   state is persisted: `idle`, `invite`, `locked`, `allowed`, `final`.
+2. **Joiner B** scans (learns `inviter_fp`), makes keys, sends `POST joins`:
    `jt`, `DR_joiner` (slot 1), `name_nonce`, `name_ct = AEAD(kn, name_nonce,
-   AAD_NAME, display name <= 64 bytes)` and `mac` = JOIN_MAC, then **shows QR2**.
-3. Inviter receives `join_request`, verifies `mac`, decrypts the name, and
-   **scans QR2**. Confirm is enabled only when `joiner_fp` equals
-   `FP(DR_joiner)` of the pending MAC-valid request (D12). Otherwise the screen
-   says "not the phone in front of you" and Decline burns the invite.
-4. Confirm: `welcome = HybridSeal(joiner kem_pk, extra = sk, AAD_WELCOME,
-   WELCOME_PT)` (epoch 1, `CK_1`, `couple_nonce`, ROSTER with the inviter), plus
-   `welcome_sig` and a signed `device_add` (authority 1) for the joiner, sent in
-   `decision`. The relay registers the joiner and deletes the welcome after the
-   joiner's `DELETE`.
-5. Joiner decrypts (needs `sk` and its KEM secret key), checks the ROSTER holds
-   a DR hashing to `inviter_fp`, verifies `welcome_sig`, installs `CK_1`,
-   `couple_nonce` and the roster, zeroes `s`, syncs from `since = 0`.
+   AAD_NAME, NAME_PT)` (display name and device model), `mac` = JOIN_MAC and
+   `sig_join` = SIG_JOIN. B shows "Waiting for <A> to allow".
+3. **A accepts exactly one valid join per `s`.** On `join_request` A verifies,
+   before showing Allow: `mac`; `sig_join` under the DR's own `sign_pk`; the
+   device record (`device_id` derivation, `slot = 1`, key lengths); `couple_id`;
+   the local expiry; and that this is the **first** join of this session. It then
+   **persists the lock (`locked`, join hash) atomically before** the Allow
+   prompt, which shows B's name and model. A second valid join after the lock
+   (from the relay's `join_request` or `join_extra`) raises a loud alarm,
+   "another phone tried to join, start over", is never dropped silently, and
+   aborts the pairing (two parties know `s`). If A restarts without the
+   persisted lock the pairing aborts; if Allow had been sent the space is
+   discarded.
+4. **Allow:** A sends `decision` with `welcome = HybridSeal(B's kem_pk, extra =
+   sk, AAD_WELCOME, WELCOME_PT)` (epoch 1, `CK_1`, `couple_nonce`, A's name,
+   ROSTER = exactly A) and `welcome_sig` (SIG_WELCOME, over `pair_id`, both
+   fingerprints, JOIN_HASH and the blob hash). State `allowed`.
+5. **B** accepts only a welcome that decrypts (needs `sk` and its KEM secret
+   key), has a ROSTER entry whose DR hashes to `inviter_fp` and passes the 1a
+   ROSTER rule (2.2), verifies `welcome_sig` under that DR with B's own
+   `pair_id`, `FP(DR_joiner)` and JOIN_HASH, and matches B's own join. Otherwise
+   B shows "Start over" at once (also if no valid welcome arrives within
+   `WELCOME_WAIT` = 30 s of approval, or 2 minutes of waiting). B installs `CK_1`
+   and `couple_nonce` in memory only.
+6. **B confirms:** `POST .../confirm {CONFIRM}`; the relay forwards
+   `join_confirm`. A verifies CONFIRM with its own `CK_1`, proving B holds the
+   key. B now shows "Paired with <A's name>".
+7. **A asks the human:** "Does <B's name>'s phone show 'Paired with <A's name>'?"
+   **Yes** or **No**, valid for `YESNO_TTL` = 2 minutes. **Until Yes, nothing is
+   sealed or uploaded under `CK_1`**, A's pre-pairing ops stay local, and the
+   pairing is not final. Yes: A sends `finalize` (the relay registers B), then
+   sends the `device_add` op (authority 1) for B and uploads its pre-pairing ops.
+   B, seeing status `final`, connects and syncs from `since = 0`. No or timeout:
+   A sends `abort`, **deletes the space and starts over with a new
+   `couple_nonce` and a new `CK`** (counters restart at 1 in the new space).
+8. After success both phones show the other device's name and model with "Not
+   this phone? Start over" (start over = leave, 5.3).
 
-**6.3 Why no typed code, and the assumptions.** The QRs are shown on and scanned
-between two phones in person, a channel the relay is not on; `s` never goes
-through the relay; QR1 expires in 10 minutes and is single use. QR1 authenticates
-the inviter's keys to the joiner and QR2 the joiner's keys to the inviter, so a
-relay that swaps keys is caught and there is no code to guess or grind. The
-couple key rests on `s`; the KEM layer means a later leak of the QR plus
-recorded traffic still needs the joiner's secret keys (D1).
+**6.3 Why this is safe, and the assumptions.** The QR is shown on and scanned
+by a phone in person (an optical channel the relay is not on), `s` never goes
+through the relay, and the QR lives 2 minutes. `inviter_fp` in the QR
+authenticates A's keys to B. B's keys reach A through the relay, but they are
+protected three ways: the MAC under `mk` and B's own signature (`sig_join`) bind
+them to `s`, the signed welcome binds them to this exact join (JOIN_HASH and
+both fingerprints, so a welcome cannot be replayed to another joiner), and the
+human step checks that the phone in front of A really finished pairing. The
+couple key rests on `s` and the hybrid KEM (D1).
 
-**6.4 An attacker who sees the QR.** Cannot: learn `s` from the relay, produce a
-QR2 that matches a request it did not make for the real phone, open the welcome
-without the joiner's KEM key, or join after the real join. Can, within 10
-minutes: scan QR1 first and send a join request (a hostile relay can drop the
-real one). The inviter cannot confirm it, because the phone in front of them
-shows a different QR2, so the attack ends as denial of service.
+**6.4 An attacker who sees the QR.** Cannot: learn `s` from the relay, open the
+welcome without B's KEM key, reuse a welcome for another joiner, or join after
+the lock without raising the alarm. Can, within 2 minutes: scan the QR (or a
+hostile relay holding a photo can) and send a join with its own keys while
+dropping B's. Then A's Allow prompt shows the attacker's chosen name, but B's
+phone cannot show "Paired with <A>": B never receives a welcome sealed to its
+keys, so A taps No. **Residual risk:** the attacker wins only if A taps Yes while
+the real partner's phone does not show "Paired with <A>" (W5).
 
 ## 7. Stage map, versions and extension rules
 
@@ -432,21 +477,27 @@ The envelope issue must produce (script, fixed test-only keys and nonces,
 committed, reproduced by a second implementation): KDF output per label;
 `device_id`, `couple_id`, `FP`; `HDR`, AAD and signature input; a sealed padded
 op; HybridSeal with injected randomness (noble accepts `msgRand` for tests);
-`jt`, VERIFIER, `sk`, `kn`, `mk`, JOIN_MAC; the welcome. Negative vectors: each
+`jt`, VERIFIER, `sk`, `kn`, `mk`, `pair_id`, JOIN_MAC, SIG_JOIN, JOIN_HASH; the
+welcome and its SIG_WELCOME; `confirm_key` and CONFIRM. Negative vectors: each
 header field flipped; wrong AAD or key; duplicate (device, counter) with
 identical and different content; a gap; swapped `device_id`; cross-couple;
 S >= L and non-canonical A or R; non-zero padding; inner field not matching
 header; unknown `v`; unknown op type with and without CRITICAL; reserved
 `key_class` or `epoch` (rule 5); `vv` ahead of our counter; welcome with any
-roster other than exactly the inviter entry; `device_add` into an occupied slot.
+roster other than exactly the inviter entry; `device_add` into an occupied slot; a welcome bound to another joiner (wrong
+`FP(DR_joiner)` or JOIN_HASH); a wrong `pair_id`; a bad `sig_join`; a second
+valid join after the lock (alarm, abort); a restart without the persisted lock
+(abort); a wrong CONFIRM.
 
 | Attack (design 8.11 and others) | Rule that defeats it |
 | --- | --- |
 | Relay swaps device ids | AAD and signature bind `device_id` (3.3 rules 3, 4, 6) |
 | Relay replays operations | (device, counter) idempotence, equivocation alarm (3.3 rule 8) |
 | Relay drops then reorders | per-author counters, gap buffer (3.3, 3.4) |
-| Relay swaps joiner or inviter keys | `inviter_fp`, `joiner_fp`, `mac` (6.2) |
-| Photographer plus hostile relay joins first | QR2 match required (6.2 step 3) |
+| Relay swaps joiner or inviter keys | `inviter_fp` in the QR, `mac` and `sig_join`, signed welcome (6.2 steps 3 to 5) |
+| Photographer plus hostile relay joins first | `sig_join`, the signed welcome bound to JOIN_HASH, and the yes/no tap (6.2 steps 4 to 7) |
+| Welcome replayed to another joiner | AAD_WELCOME and SIG_WELCOME bind `pair_id`, both fingerprints, JOIN_HASH (2.2) |
+| Second phone tries to join | the persisted lock and the loud alarm (6.2 step 3) |
 | Relay claims a new device | roster only from signed ops (4) |
 | Relay rollback or data loss | cursor reset and re-upload (3.4); paired space not recreated (5.2) |
 | Counter reuse after a restore | device-only keys, catch-up before send (2, 3.4) |
@@ -473,7 +524,10 @@ roster other than exactly the inviter entry; `device_add` into an occupied slot.
 
 - W1: a relay cutting both directions looks like an outage; a withheld final
   suffix shows only through later version vectors.
-- W5: pairing relies on the second scan; no fallback if a camera is broken.
+- W5: pairing relies on the inviter's honest yes/no tap; a person who photographed
+  the QR and controls the relay wins only if the inviter taps Yes while the real
+  partner's phone does not show "Paired with <inviter>". There is no fallback
+  if a camera is broken.
 - W6: a hostile partner can fill the shared quota with valid ops; rate limits
   only slow it, and the victim can leave.
 - W7: space-creation abuse relies on per-IP limits at the edge.
@@ -491,7 +545,7 @@ Weak points W2 to W4, W8, W11, W12 and W14 belong to 1b (see that file).
 Rounds one to three of independent review moved the spec from a first draft to
 this contract: inner author copy and equivocation alarm, verified counters,
 device-only keys, strict signature checks, layouts for every signed value,
-mutual QR confirmation, derived `couple_id`. Round three split the spec: 1a
+one-scan pairing with a signed join, a signed welcome, key confirmation and a human yes/no tap, derived `couple_id`. Round three split the spec: 1a
 keeps only what the first build needs, with every 1b field reserved; the risky
 rotation, freeze and restore design moved to the 1b draft with its open items.
 Checks run: a noble script (versions in section 1) for sizes, strict verify,

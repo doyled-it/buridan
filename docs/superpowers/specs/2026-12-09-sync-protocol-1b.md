@@ -249,8 +249,8 @@ epochs by walking `epoch_start` backwards.
 remaining active phone R ("Add a new phone"): R is always the remover and sits
 in the **other** slot than the phone being replaced. R makes an invite with
 `kind = 2` (QR mode 2, `slot` = the replaced phone's slot); the new phone joins
-exactly as in section 8 (same secret, name, MAC, mutual QR confirmation). Instead
-of `decision`, R freezes the old device (if it can still reach the relay), then
+exactly as in section 8 (one scan, signed join, signed welcome, key confirmation and the yes/no tap). After Yes, instead
+of `finalize`, R freezes the old device (if it can still reach the relay), then
 sends one `rotate`: mode 1 revoking the old device, `add` with authority 1,
 `welcome` = HybridSeal of `CK_{e+1}` with `epoch = e+1` and the full roster
 (section 8), no recovery grants (1a). If the old phone still exists it is simply
@@ -429,15 +429,15 @@ key unless it is added; the relay can also always delete data.
 
 ## 8. QR pairing mode 2 (replacement-join)
 
-Same flow as 1a section 6 with these differences: QR1 `mode = 2` and `slot` = the
+Same flow as 1a section 6 (one scan, signed join, signed welcome, confirmation, yes/no tap) with these differences: the QR `mode = 2` and `slot` = the
 replaced phone's slot; the invite has `kind = 2`; the remaining phone R (always
-the remover, always in the **other** slot than the replaced phone) freezes the
-old device if it can reach the relay, then in place of `decision` sends one
+the remover, always in the **other** slot than the replaced phone) after the human taps Yes (nothing is sealed or revoked before) freezes the
+old device if it can reach the relay, then in place of `finalize` sends one
 `rotate` (6.6). The `welcome` carries `epoch = e+1`, `CK_{e+1}`, `couple_nonce`
 and the **full ROSTER** (including revoked entries and registrations) so the
 joiner can verify history, including ops of devices no longer active. The joiner
 trusts the roster exactly as far as it trusts the inviter (authenticated by
-QR1), then checks every signed roster op in the log against it; a contradiction
+the QR's `inviter_fp`), then checks every signed roster op in the log against it; a contradiction
 aborts with a notice.
 
 ## Decisions for the owner (1b rows; see the table in the 1a file for all D1 to D19)
@@ -449,7 +449,7 @@ aborts with a notice.
 | D4 | May either partner remove the other's phone | any active device, or only the owner or via recovery | Any active device | A hostile partner can lock the other out first (they can also leave and delete). |
 | D5 | Private-list key never rotates | rotate on replacement, or not | Not rotating | A copied lost phone, or a thief with the recovery key, can read private-list ciphertext if the relay ever leaks it. The app must say so after a denied restore. |
 | D10 | After a denied restore | rotate the couple key, drop that recovery key, ask its owner for a new one | As stated | The private-list key stays exposed (D5). |
-| D11 | **Scope.** Replacement-join and rotation in 1a? **Default: NOT in 1a (leave and recreate).** | in 1a, or in 1b | In 1b | In 1a, key rotation, device removal and freeze would be in the first build: bugs there can lock the couple out or leak new writes, and review found most defects there. If pulled forward the open items above must be fixed first. |
+| D11 | **Scope: approved by the owner 2026-12-09.** 1a has no rejoin; a reinstalled, replaced or lost phone means a new space with ideas copied across and the old decisions and reactions kept read-only. Replacement-join and rotation are 1b. | in 1a, or in 1b | In 1b (approved) | Both phones lost at once cannot be restored until recovery lands in 1b (an accepted deferral of design 8.5). Pulling it forward would put rotation, removal and freeze in the first build, where review found most defects; the open items must be fixed first. |
 | D13 | Private-list operations never compacted | never drop, or owner-confirmed personal snapshot later | Never drop in v1 | They keep using their reserved space for ever (small). |
 | D14 | The phone keeps the recovery KEM seed (not the key) | keep and self-test, or keep nothing | Keep and self-test | A broken recovery backup is noticed within one key change; the seed cannot reveal the phrase. |
 | D17 | Removing a phone first freezes it | freeze up to 10 min (5 a day), or the alternative in the open items | Decide with R4 | A removed phone cannot write for up to 10 minutes. |
