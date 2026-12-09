@@ -1,0 +1,8 @@
+/* Direction A, Stackyard: indigo dusk, hay gold. Flat-fill donkey, tonal cards, display grotesque. */
+[data-dir="stackyard"] {
+  --font-display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --font-body: "Figtree", system-ui, sans-serif;
+  --display-weight: 700; --display-tracking: -0.02em; --display-style: normal;
+  --card-radius: 22px; --card-pad: 16px;
+  --m-sw: 0; --m-line: none;
+}

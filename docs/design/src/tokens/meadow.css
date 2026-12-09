@@ -1,0 +1,8 @@
+/* Direction B, Meadow Line: sage paper, berry ink. Monoline donkey, outlined cards, serif voice. */
+[data-dir="meadow"] {
+  --font-display: "Newsreader", Georgia, serif;
+  --font-body: "Schibsted Grotesk", system-ui, sans-serif;
+  --display-weight: 500; --display-tracking: -0.01em; --display-style: italic;
+  --card-radius: 14px; --card-pad: 16px;
+  --m-sw: 3.2; --m-line: var(--ink);
+}

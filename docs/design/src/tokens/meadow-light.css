@@ -1,0 +1,25 @@
+[data-dir="meadow"][data-mode="light"] {
+  color-scheme: light;
+  --bg: oklch(0.975 0.012 150);        /* Paper */
+  --surface: oklch(0.992 0.006 150);
+  --surface2: oklch(0.94 0.02 150);
+  --ink: oklch(0.27 0.045 165);        /* Leaf ink */
+  --ink2: oklch(0.45 0.04 165);
+  --line: oklch(0.86 0.03 150);
+  --edge: oklch(0.6 0.05 160);
+  --accent: oklch(0.46 0.17 12);       /* Berry */
+  --on-accent: oklch(0.99 0.01 10);
+  --accent-text: oklch(0.46 0.17 12);
+  --hay: oklch(0.87 0.1 100);          /* Straw */
+  --on-hay: oklch(0.27 0.045 165);
+  --cut: oklch(0.5 0.17 12);
+  --moss: oklch(0.45 0.09 165);
+  --on-moss: oklch(0.99 0.01 165);
+  --p1-bg: oklch(0.46 0.17 12); --p1-fg: oklch(0.99 0.01 10);
+  --p2-bg: oklch(0.45 0.09 165); --p2-fg: oklch(0.99 0.01 165);
+  --card-bg: var(--surface); --card-border: 1.5px solid var(--edge); --card-shadow: none;
+  --m-body: oklch(0.9 0.03 160); --m-muzzle: oklch(0.985 0.01 100); --m-inner: oklch(0.86 0.07 10);
+  --m-mane: oklch(0.27 0.045 165); --m-ink: oklch(0.27 0.045 165); --m-eyew: oklch(0.995 0.004 150);
+  --m-hay: oklch(0.9 0.09 100); --m-straw: oklch(0.27 0.045 165); --m-band: oklch(0.46 0.17 12);
+  --m-ground: oklch(0.3 0.04 165 / 0.07); --m-tile: oklch(0.46 0.17 12); --m-ink2: oklch(0.6 0.05 160);
+}

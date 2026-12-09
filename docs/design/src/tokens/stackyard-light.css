@@ -1,0 +1,26 @@
+[data-dir="stackyard"][data-mode="light"] {
+  color-scheme: light;
+  --bg: oklch(0.962 0.014 290);        /* Mist */
+  --surface: oklch(0.995 0.005 290);
+  --surface2: oklch(0.925 0.025 290);
+  --ink: oklch(0.26 0.07 285);         /* Dusk */
+  --ink2: oklch(0.47 0.055 285);
+  --line: oklch(0.87 0.025 290);
+  --edge: oklch(0.62 0.05 290);         /* control outline, 3:1 on surface */
+  --accent: oklch(0.36 0.15 285);      /* primary button fill */
+  --on-accent: oklch(0.985 0.01 290);
+  --accent-text: oklch(0.42 0.17 285);
+  --hay: oklch(0.86 0.155 90);         /* Hay */
+  --on-hay: oklch(0.27 0.07 285);
+  --cut: oklch(0.55 0.15 55);          /* Rope: the straw strike */
+  --moss: oklch(0.5 0.11 155);         /* Moss: done, positive */
+  --on-moss: oklch(0.99 0.01 155);
+  --p1-bg: oklch(0.36 0.15 285); --p1-fg: oklch(0.985 0.01 290);
+  --p2-bg: oklch(0.5 0.11 155);  --p2-fg: oklch(0.99 0.01 155);
+  --card-bg: var(--surface); --card-border: 1px solid transparent;
+  --card-shadow: 0 1px 2px oklch(0.3 0.08 285 / 0.08), 0 6px 16px oklch(0.3 0.08 285 / 0.07);
+  --m-body: oklch(0.66 0.045 300); --m-muzzle: oklch(0.93 0.02 90); --m-inner: oklch(0.8 0.06 10);
+  --m-mane: oklch(0.32 0.05 290); --m-ink: oklch(0.25 0.06 285); --m-eyew: oklch(0.99 0.005 290);
+  --m-hay: oklch(0.86 0.155 90); --m-straw: oklch(0.6 0.13 80); --m-band: oklch(0.45 0.15 285);
+  --m-ground: oklch(0.3 0.06 285 / 0.08); --m-tile: oklch(0.3 0.13 285); --m-ink2: oklch(0.6 0.04 290);
+}

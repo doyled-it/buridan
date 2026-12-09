@@ -1,0 +1,14 @@
+/* Direction-independent tokens: spacing (4 px base), radius hierarchy, type scale, elevation, targets. */
+:root {
+  --fs: 1; /* text scale; the large-text render sets 1.5 */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --r-chip: 8px; --r-field: 12px; --r-sheet: 28px; --r-full: 999px;
+  --t-xs: calc(13px * var(--fs)); --t-sm: calc(15px * var(--fs)); --t-md: calc(17px * var(--fs));
+  --t-lg: calc(20px * var(--fs)); --t-xl: calc(24px * var(--fs)); --t-2xl: calc(32px * var(--fs)); --t-3xl: calc(44px * var(--fs));
+  --lh-body: 1.45; --lh-tight: 1.15;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1); --ease-in: cubic-bezier(0.3, 0, 1, 1);
+  --d-press: 120ms; --d-menu: 200ms; --d-sheet: 300ms; /* collapse to a crossfade under reduced motion */
+}
+.ios { --hit: 44px; --r-chip-ui: 999px; --r-btn: 999px; }
+.android { --hit: 48px; --r-chip-ui: 8px; --r-btn: 999px; }
+@media (prefers-reduced-motion: reduce) { :root { --d-press: 0ms; --d-menu: 0ms; --d-sheet: 0ms; } }

@@ -1,0 +1,47 @@
+{
+  "stackyard": {
+    "label": "A. Stackyard",
+    "tagline": "Indigo dusk and hay gold. A flat-fill donkey, soft tonal cards and a display grotesque with a wry edge.",
+    "fonts": { "display": "Bricolage Grotesque", "body": "Figtree" },
+    "mascotStyle": "Flat fills, no outline",
+    "cardStyle": "Tonal fill, 22 px radius, soft shadow in light and hairline in dark",
+    "palette": [
+      { "name": "Mist", "var": "bg", "role": "Canvas" },
+      { "name": "Card", "var": "surface", "role": "Cards and fields" },
+      { "name": "Dusk", "var": "ink", "role": "Text" },
+      { "name": "Action", "var": "accent", "role": "Primary button (Dusk in light, Hay in dark)" },
+      { "name": "Hay", "var": "hay", "role": "Highlights, reveal, badges" },
+      { "name": "Rope", "var": "cut", "role": "The straw strike" }
+    ]
+  },
+  "meadow": {
+    "label": "B. Meadow Line",
+    "tagline": "Sage paper and berry ink. A single-line donkey, outlined cards and a serif voice that can afford to be funny.",
+    "fonts": { "display": "Newsreader", "body": "Schibsted Grotesk" },
+    "mascotStyle": "Monoline outline, 3 px",
+    "cardStyle": "Outlined 1.5 px, 14 px radius, no shadow",
+    "palette": [
+      { "name": "Paper", "var": "bg", "role": "Canvas" },
+      { "name": "Card", "var": "surface", "role": "Cards and fields" },
+      { "name": "Leaf ink", "var": "ink", "role": "Text and lines" },
+      { "name": "Berry", "var": "accent", "role": "Primary button and the strike" },
+      { "name": "Straw", "var": "hay", "role": "Highlights, reveal, badges" },
+      { "name": "Fern", "var": "moss", "role": "Partner avatar, done" }
+    ]
+  },
+  "barndoor": {
+    "label": "C. Barn Door",
+    "tagline": "Sky, tomato and sun. A sticker donkey, hard-shadow cards and a chunky display face. Loud on purpose.",
+    "fonts": { "display": "Caprasimo", "body": "DM Sans" },
+    "mascotStyle": "Sticker, 4.5 px ink outline",
+    "cardStyle": "2 px outline, hard 4 px shadow, 20 px radius",
+    "palette": [
+      { "name": "Sky", "var": "bg", "role": "Canvas" },
+      { "name": "Card", "var": "surface", "role": "Cards and fields" },
+      { "name": "Night", "var": "ink", "role": "Text and outlines" },
+      { "name": "Tomato", "var": "accent", "role": "Primary button and the strike" },
+      { "name": "Sun", "var": "hay", "role": "Highlights, reveal, badges" },
+      { "name": "Pond", "var": "moss", "role": "Partner avatar, done" }
+    ]
+  }
+}
