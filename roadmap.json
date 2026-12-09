@@ -107,7 +107,7 @@
     {
       "id": "smoke-build",
       "title": "Prove push, sharing and keychain on both phones",
-      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable",
+      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Local simulator and emulator proof passed; the real phones and the first signed device build remain",
       "epic": "foundations",
       "status": "in_progress",
       "depends_on": [],
@@ -280,7 +280,7 @@
       "title": "Seal and sign every change",
       "detail": "Versioned envelope with key epoch and author binding, XChaCha20-Poly1305, known-answer tests",
       "epic": "sync",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "protocol-spec",
         "repo-setup"
@@ -292,9 +292,29 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         },
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/13"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48355355436"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/13"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#13",
+          "url": "https://github.com/doyled-it/buridan/pull/13",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -317,6 +337,14 @@
         "R",
         "G",
         "M"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#14",
+          "url": "https://github.com/doyled-it/buridan/pull/14",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -753,6 +781,26 @@
       "title": "Relay cost probe: build locally, decide at hardening",
       "author": "claude",
       "text": "One attacker could use about 8.6 times the free daily request allowance, which would stop the relay for every couple until midnight UTC; the relay cannot block requests counted before its code runs. The owner chose to keep building and testing locally with four cheap fixes, accept the free plan for the two of them during real use, and decide the abuse plan at relay-hardening before public launch."
+    },
+    {
+      "date": "Dec 9",
+      "title": "Envelope merged",
+      "author": "claude",
+      "text": "Sealing and signing every change is on main (#13), with the protocol test vectors reproduced by an independent Python implementation in CI and 407 core tests. Relay (#14) is reviewed and needs only an update from main before it merges; qr-pairing designs next.",
+      "children": [
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Three more protocol clarifications ratified",
+          "text": "The owner ratified that the relay hands the joining phone the inviter's device id with the welcome (the joiner verifies it against the QR), that an identical redelivered join is not an attack, and that an invalid \"phone added\" change is consumed without blocking that phone's later changes."
+        }
+      ]
+    },
+    {
+      "date": "Dec 9",
+      "title": "No hyphens in app ids",
+      "author": "claude",
+      "text": "The owner chose one id form everywhere: com.doyledit.buridan on iOS as on Android, with matching App Group and keychain group ids. The smoke build passed its simulator and emulator checks and moves to the real phones: the owner approved the first signed device build, Expo push first with a direct APNs fallback, USB installs at the desk plus a way to install away from it, and the local Xcode route when the partner's iPhone is at the Mac Mini, with the cloud route as fallback."
     }
   ],
   "agreed_by": "the owner",
