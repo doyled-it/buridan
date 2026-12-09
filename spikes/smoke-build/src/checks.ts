@@ -1,4 +1,5 @@
 // Pure helpers that turn raw results into PASS/FAIL rows. No React Native imports, so they are unit tested in Node.
+import { isBefore, isStaleItem, type InboxItem } from './inbox';
 
 export type CheckState = 'pass' | 'fail' | 'pending';
 
@@ -19,7 +20,6 @@ export type ExtensionProbe = {
   withoutGroup: KeychainRead;
 };
 
-export type SharedItem = { value: string; shareType: string; mimeType?: string };
 
 const PUSH_TOKEN_RE = /^Expo(nent)?PushToken\[[^\]]+\]$/;
 
@@ -50,13 +50,22 @@ export function evaluateSecretStore(
   return { ...base, state: 'pass', detail: 'Wrote and read back a value with expo-secure-store.' };
 }
 
-export function evaluateShareReceived(items: readonly SharedItem[]): Check {
-  const base = { id: 'share-received', title: 'Share received by app' };
-  if (items.length === 0) {
-    return { ...base, state: 'pending', detail: 'Share some text or a link to this app from another app.' };
+export function evaluateShareImported(items: readonly InboxItem[], builtAt: string | null): Check {
+  const base = { id: 'share-imported', title: 'Saved from share sheet, imported by app' };
+  const fresh = items.filter((i) => !isStaleItem(i, builtAt));
+  if (fresh.length === 0) {
+    const detail =
+      items.length > 0
+        ? 'Only items from an older build. Tap Reset results, then share and tap Save again.'
+        : 'Share text or a link to Buridan Smoke from another app, tap Save, then come back here.';
+    return { ...base, state: 'pending', detail };
   }
-  const first = items[0] as SharedItem;
-  return { ...base, state: 'pass', detail: `${items.length} item(s). First (${first.shareType}): ${first.value}` };
+  const first = fresh[0] as InboxItem;
+  return {
+    ...base,
+    state: 'pass',
+    detail: `${fresh.length} item(s). Newest: "${first.name}" (${first.kind}), saved ${first.savedAt}.`,
+  };
 }
 
 function isRead(v: unknown): v is KeychainRead {
@@ -97,10 +106,7 @@ export function parseProbe(text: string): ExtensionProbe | null {
  * survives installing a new build over the old one.
  */
 export function isStaleProbe(probe: ExtensionProbe, builtAt: string | null): boolean {
-  if (!builtAt) return false;
-  const ran = Date.parse(probe.ranAt);
-  const built = Date.parse(builtAt);
-  return Number.isFinite(ran) && Number.isFinite(built) && ran < built;
+  return isBefore(probe.ranAt, builtAt);
 }
 
 function staleDetail(probe: ExtensionProbe): string {

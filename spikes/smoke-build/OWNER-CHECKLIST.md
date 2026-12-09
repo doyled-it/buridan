@@ -162,8 +162,9 @@ The build page on expo.dev gives an install link and a QR code for the APK.
    With the app open, the row Push arrived turns PASS. Then close the app completely, have Claude send one
    more, and tap the notification: the app opens and Push arrived turns PASS (the launch tap is read at
    start-up).
-6. From a browser or any app, Share text or a link to "Buridan Smoke" (Android lists it by the app name).
-   Share received turns PASS.
+6. From a browser or any app, Share text or a link to "Buridan Smoke" (Android lists it by the app name). A
+   "Saved to Buridan" toast appears and you stay in the source app (there is no sheet on Android). Open Buridan
+   Smoke: the row "Saved from share sheet, imported by app" turns PASS.
 
 Needs your phone; Claude cannot do this. Unblocks: the Android half of stage 0.
 
@@ -235,8 +236,11 @@ The iPhone must run iOS 18 or later (the app and the share extension are built f
    Claude sends the push with `node scripts/send-push.mjs "<token>"`. Push arrived turns PASS (also after a
    tap from a closed app).
 5. In Safari open any page, tap Share, scroll the app row and choose **Buridan Smoke** (the extension's
-   display name; if it is not in the row, tap More and enable it). The app opens by itself. Expect PASS on
-   Share received, Extension wrote to shared container and Extension read shared keychain item.
+   display name; if it is not in the row, tap More and enable it). A sheet shows the page title (you can edit
+   it) and a button titled Save. Tap **Save**. The sheet closes and you stay in Safari; the app does NOT open.
+6. Now open Buridan Smoke yourself. It imports the saved item when it comes to the foreground. Expect PASS on
+   "Saved from share sheet, imported by app" (with the page title and the save time), Extension wrote to shared
+   container and Extension read shared keychain item.
 
 ## Step 9. Report back
 

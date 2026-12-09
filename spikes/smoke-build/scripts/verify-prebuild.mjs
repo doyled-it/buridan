@@ -13,6 +13,7 @@ const ios = path.join(dir, 'ios');
 const droid = path.join(dir, 'android');
 
 const bundle = process.env.BURIDAN_BUNDLE_ID ?? 'com.doyled-it.buridan.smoke';
+const androidShareMode = process.env.ANDROID_SHARE_MODE === 'main' ? 'main' : 'activity';
 const androidPackage = process.env.BURIDAN_ANDROID_PACKAGE ?? 'com.doyledit.buridan.smoke';
 const group = `group.${bundle}`;
 const keychain = `$(AppIdentifierPrefix)${bundle}.shared`;
@@ -45,6 +46,11 @@ check('extension Info.plist: app group id', has(extInfo, '<key>AppGroupId</key>'
 check('extension Info.plist: share sheet name', has(extInfo, '<key>CFBundleDisplayName</key>', '<string>Buridan Smoke</string>'));
 check('extension Swift: probe queries the :no-auth service', has(swift, 'static let service = "buridan-smoke:no-auth"'));
 check('extension Swift: import Security at top', swift.startsWith('import Security\n'));
+check('extension Swift: Save writes inbox item and probe, then completes', has(swift, 'BuridanInbox.save(payloads: payload', 'enum BuridanInbox', 'static let dirName = "buridan-inbox"'));
+const saveBlock = swift.slice(swift.indexOf('BuridanInbox.save(payloads'), swift.indexOf('} else {', swift.indexOf('BuridanInbox.save(payloads')));
+check('extension Swift: Save closes the sheet and never opens the host app', has(saveBlock, 'BuridanProbe.run', 'completeRequest') && !/openParentApp|saveToUserDefaults/.test(saveBlock));
+check('extension Swift: sheet waits for Save (viewWillAppear does not process)', !/handleShare\(\)\n\s*super\.viewWillAppear/.test(swift));
+check('extension Swift: action button titled Save', has(swift, 'override func presentationAnimationDidFinish', 'title = "Save"'));
 check('extension Swift: probe patched in', has(swift, 'enum BuridanProbe', 'BuridanProbe.run(appGroupId'));
 check('xcode: extension target exists as app-extension', has(pbx, 'name = expo-sharing-extension;', 'com.apple.product-type.app-extension'));
 check('xcode: extension bundle id', pbx.includes(`PRODUCT_BUNDLE_IDENTIFIER = "${bundle}.ShareExtension";`));
@@ -59,6 +65,13 @@ const gradleApp = read(path.join(droid, 'app/build.gradle'));
 check('android: SEND text/plain intent filter', has(manifest, 'android.intent.action.SEND"', 'android:mimeType="text/plain"'));
 check('android: applicationId is the hyphen-free package', gradleApp.includes(`applicationId '${androidPackage}'`));
 check('android: default notification channel meta-data', has(manifest, 'default_notification_channel_id'));
+if (androidShareMode === 'activity') {
+  const kt = path.join(droid, 'app/src/main/java', ...androidPackage.split('.'), 'ShareReceiverActivity.kt');
+  check('android: share activity Kotlin file generated', existsSync(kt) && read(kt).startsWith(`package ${androidPackage}\n`));
+  check('android: share activity is a task-less translucent SEND text/plain target', has(manifest, 'android:name=".ShareReceiverActivity"', 'Theme.Translucent.NoTitleBar', 'android:taskAffinity=""', 'android:excludeFromRecents="true"'));
+  const main = manifest.slice(manifest.indexOf('android:name=".MainActivity"'), manifest.indexOf('</activity>', manifest.indexOf('android:name=".MainActivity"')));
+  check('android: main activity does not take the share (app stays in the background)', !main.includes('android.intent.action.SEND'));
+}
 const gsApplied = gradleApp.includes('com.google.gms.google-services');
 check(`android: google-services plugin ${expectGoogle ? 'applied' : 'NOT applied'} (file ${expectGoogle ? 'present' : 'absent'})`, gsApplied === expectGoogle);
 

@@ -22,7 +22,15 @@ const constants = { keychainService: 'svc', secretKey: 'key' };
 
 test('swift patch applies to the installed expo-sharing template', () => {
   const out = patchExtensionSwift(template, constants);
-  assert.ok(out.indexOf('BuridanProbe.run') < out.indexOf('openParentApp()'));
+  // Save writes the inbox item and the probe, then closes the sheet; it never opens the host app.
+  const saveBlock = out.slice(out.indexOf('BuridanInbox.save(payloads'), out.indexOf('} else {', out.indexOf('BuridanInbox.save(payloads')));
+  assert.match(saveBlock, /BuridanProbe\.run/);
+  assert.match(saveBlock, /completeRequest/);
+  assert.doesNotMatch(saveBlock, /openParentApp|saveToUserDefaults/);
+  assert.doesNotMatch(out, /\n {4}handleShare\(\)\n {4}super\.viewWillAppear/, 'sheet must wait for Save');
+  assert.match(out, /override func presentationAnimationDidFinish/);
+  assert.match(out, /enum BuridanInbox/);
+  assert.match(out, /static let dirName = "buridan-inbox"/);
   assert.ok(out.startsWith('import Security\n'), 'import Security is at the top');
   assert.equal(out.split('import Security').length - 1, 1);
   assert.match(out, /static let service = "svc:no-auth"/);
@@ -39,7 +47,8 @@ test('swift patch is idempotent and fails loudly without its anchor', () => {
 
 test('installed expo-sharing template still has what the plugin relies on', () => {
   assert.match(template, /Bundle\.main\.object\(forInfoDictionaryKey: "AppGroupId"\)/);
-  assert.match(template, /func openParentApp\(\)/);
+  assert.match(template, /override func didSelectPost\(\)/);
+  assert.match(template, /handleShare\(\)/);
 });
 
 test('expo-secure-store builds the service name the probe queries', () => {

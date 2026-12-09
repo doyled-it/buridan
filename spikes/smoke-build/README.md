@@ -4,8 +4,10 @@ A disposable Expo development build that proves, on the two real phones, the thr
 the design (docs/superpowers/specs/2026-12-09-buridan-design.md, section 10, stage 0) depends on:
 
 1. A push notification arrives on the GrapheneOS phone and on the iPhone (Expo push service).
-2. On iPhone, a Share extension writes shared text or a link into shared app-group storage, and the main
-   app reads it back. On Android, the same app is a share target for text.
+2. Share-in saves WITHOUT leaving the source app (owner decision, design 7.2). On iPhone, the Share extension
+   shows the item's name and a Save button, writes the item into an app-group inbox, and closes; the main app
+   imports the inbox the next time it launches or comes to the foreground. On Android, a UI-less share target
+   writes the item into the app's inbox and finishes, with the same import.
 3. On iPhone, a keychain item written by the app is readable by the share extension through a keychain
    access group. The same secret-store call also works on Android (`expo-secure-store`).
 
@@ -52,11 +54,11 @@ step 2. Without it the app shows "EAS project id is not set" instead of a push t
 | Push token | `expo-notifications` asks permission, creates the Android channel, then `getExpoPushTokenAsync({ projectId })`. The token is shown with a copy button. |
 | Push arrived | A received listener fires for a push while the app is open (the foreground handler shows the banner). A tap on a notification fires the response listener, and a tap that launched the app from a killed state is read once at start-up with `getLastNotificationResponseAsync`. A push that arrives in the background only counts after you tap it. |
 | Secret store | `expo-secure-store` writes `buridan-smoke-secret-v1` and reads it back. On iOS it passes `accessGroup`. |
-| Share received by app | `useIncomingShare()` from `expo-sharing` returns the payload. On iOS the extension stored it in `UserDefaults(suiteName: appGroup)` and the library reads it from there. On Android it comes from the `ACTION_SEND` intent (an in-process hand-off, not storage). |
+| Saved from share sheet, imported by app | The extension (iOS) or share activity (Android) wrote one JSON file per item (`id`, `savedAt`, `name`, `kind`, `value`) into `buridan-inbox/`: in the app group container on iOS, in the app files folder on Android. At launch and on every return to the foreground the app moves each readable file to `buridan-imported/` and lists them. PASS needs an item saved after this build was made; the row shows the item name and the time it was saved. That the source app stayed open is part of the manual flow, not something the app can measure. |
 | Extension wrote to shared container (iOS) | The patched extension writes `buridan-extension-probe.json` into the app group container. The app finds the container with `Paths.appleSharedContainers` (expo-file-system) and reads the file. |
 | Extension read shared keychain item (iOS) | The same probe file records the extension's `SecItemCopyMatching` result for the item the app wrote (service `buridan-smoke:no-auth`). PASS needs status 0 and the identical value. The file also records a second query without a group, which helps diagnose a failure. |
 
-Reset results deletes the extension's probe file, clears shared payloads and the launch tap, and re-writes the secret. This is needed after installing a new build over an old one, because app-group storage survives it. A probe file written before the build was made (`extra.builtAt`) is shown as WAITING, never PASS.
+Reset results deletes the extension's probe file and both inbox folders, clears the launch tap, and re-writes the secret. This is needed after installing a new build over an old one, because app-group storage survives it. A probe file written before the build was made (`extra.builtAt`) is shown as WAITING, never PASS.
 
 The top banner is ALL CHECKS PASS only when every row is PASS. Rows start as WAITING. The bottom of the screen
 lists app version and build, Expo SDK, platform and OS version, device model, application id, team id,
@@ -66,34 +68,45 @@ app group, the groups the app can actually reach (from its entitlements), extens
 
 Android (owner): open the app and tap Reset results. Expect PASS on Push token and Secret store straight away. Run
 `node scripts/send-push.mjs "<token>"` from any computer; the row Push arrived turns PASS. Then share any text
-or link from another app to "Buridan Smoke"; Share received turns PASS. Read the rows top to bottom.
+or link from another app to "Buridan Smoke": a "Saved to Buridan" toast appears and you stay in the source app. Open Buridan Smoke; the imported row turns PASS. Read the rows top to bottom.
 
 iPhone (partner, iOS 18 or later): open the app, tap Reset results and allow notifications. Expect PASS on Push token and Secret store.
-Receive a push. Then in Safari tap Share, choose "Buridan Smoke" (the extension display name; it may be under "More"); the app opens by
-itself. Expect PASS on Share received, Extension wrote to shared container and Extension read shared keychain
-item. If a row says FAIL, read its detail line; keychain status numbers are Apple OSStatus codes
+Receive a push. Then in Safari tap Share, choose "Buridan Smoke" (the extension display name; it may be under "More"),
+check the name shown, tap **Save**. You stay in Safari. Then open Buridan Smoke: expect PASS on Saved from share sheet, Extension wrote to
+shared container and Extension read shared keychain item. If a row says FAIL, read its detail line; keychain status numbers are Apple OSStatus codes
 (-34018 means the entitlement is missing, -25300 means the item was not found).
 
-## Share route comparison
+## Share route comparison (save without leaving the source app)
 
-Verified by reading the installed packages and npm metadata on 2026-12-09.
+Verified by reading the installed packages and npm metadata on 2026-12-09. Swift cannot be compiled here, so
+the route was chosen by how little new native code it adds.
 
-| Option | Version, support | Maintenance | What it does | Verdict |
+| Option | Version, support | What it would take | Risk | Verdict |
 | --- | --- | --- | --- | --- |
-| `expo-sharing` plugin (first party) | 58.0.24, same SDK line, MIT | Released 2026-12-02 with the SDK | Adds a Swift `SLComposeServiceViewController` extension target, app group entitlement, `activationRule`, Android intent filters. The extension saves the payload to app-group `UserDefaults`, then opens the main app through the URL scheme. JS reads with `getSharedPayloads()` / `useIncomingShare()`. | CHOSEN: least risk, no extra dependency, same vendor as the SDK |
-| `expo-share-intent` | 9.0.0, `expo: ^58`, MIT | Released 2026-10-21 | Community plugin with the same open-the-app model | Fallback if expo-sharing fails |
-| `expo-share-extension` | 5.0.6, README lists SDK 54 as the newest | Last release 2026-02-23 (beta 6.0.0 the same day) | Extension with its own React Native UI, can save without opening the app | Rejected: ten months old and not stated for SDK 58. Revisit only if the final UX needs an in-extension UI |
-| Hand-written native extension through a config plugin | n/a | Ours | Full control | Not needed unless the above fail |
+| Patch the `expo-sharing` template (`ShareIntoViewController`, a system `SLComposeServiceViewController`) | 58.0.24, same SDK line, MIT, released 2026-12-02 | About 60 lines of Swift added by text patch: stop auto-processing in `viewWillAppear`, let Apple's own compose sheet show the item name with a button titled Save, on Save write the inbox file and the keychain probe, then `completeRequest` | Lowest. The sheet, button, attachment parsing and Xcode target are Apple and Expo code that already builds; only small anchored edits and one extra enum are new. The patch throws if the template changes | CHOSEN |
+| `expo-share-extension` | still 5.0.6 (checked today), last release 2026-02-23, README compatibility table ends at SDK 54, `6.0.0-beta` the same day | A second React Native bundle inside the extension, a custom entry and Metro setup; its JS `close()` ends the sheet and it supports app groups | High: a whole extra JS runtime in a memory-limited extension, unstated SDK 58 support, stale for ten months | Rejected for now; revisit if the real share UI needs React |
+| `expo-share-intent` 9.0.0 (SDK 58, released 2026-10-21) | | Same open-the-app model as `expo-sharing` | Would need the same Swift patch anyway | Fallback only |
+| Hand-written extension target | n/a | A new Xcode target, plist, entitlements and Swift written from scratch | Highest without a compiler | Not needed |
 
-The docs call the expo-sharing receive feature experimental. Its extension opens the main app with a
-responder-chain `UIApplication.open` call, which the template itself describes as discouraged by Apple that
-others have shipped. This is a store-review risk for later, not a risk for this spike.
+The `expo-sharing` template opened the host app by a responder-chain `UIApplication.open` call that its own
+comments call discouraged by Apple. The patch removes that call from the Save path (the method stays in the
+file, unused), so no URL scheme is needed for sharing. This also removes the main store-review worry of the
+open-the-app route.
+
+Android: Expo's intent filter lives on `MainActivity`, which always comes to the front. The cheapest way to
+save without that is a separate UI-less activity, generated by `plugins/withAndroidShareActivity.js` (about 35
+lines of Kotlin): a translucent theme, empty task affinity, excluded from recents, it writes the inbox file,
+shows a "Saved to Buridan" toast and calls `finish()`. It has no name-and-Save sheet (a possible later
+addition). Set `ANDROID_SHARE_MODE=main` to fall back to expo-sharing's main-activity filter (app comes to the
+front, and the app then needs `useIncomingShare`, which this screen no longer shows) if the generated Kotlin
+ever fails to compile. Kotlin was not compiled here either.
 
 Quirks found in the source (so nobody is surprised later): the docs say the default extension bundle id is
 `<app>.ShareExtension` but the code default is `<app>.expo-sharing-extension`, so `app.config.ts` sets it
 explicitly; the extension deployment target is hardcoded to 16.4 (the local plugin raises it to 18.0); the
 extension target is always named `expo-sharing-extension`; the generated `SEND_MULTIPLE` Android filter has no
-MIME type.
+MIME type (only when `ANDROID_SHARE_MODE=main`). A share with several attachments saves several inbox items
+with the same name.
 
 ## Shared keychain: how the access group is built
 
@@ -123,7 +136,7 @@ Read from `node_modules/expo-secure-store` 58.0.4:
 ```
 npm run typecheck      tsc --noEmit                                  exit 0
 npm run lint           eslint .                                      exit 0
-npm test               node:test, 15 tests                           15 pass, 0 fail
+npm test               node:test, 28 tests                           28 pass, 0 fail
 npx expo-doctor        20/20 checks passed
 npx expo export --platform ios --platform android    both bundles built (696 modules each)
 npm run prebuild:scratch && npm run verify:prebuild  all PASS (default ids, no google-services)
@@ -133,9 +146,9 @@ BURIDAN_BUNDLE_ID=app.example.couple BURIDAN_ANDROID_PACKAGE=app.example.couple 
 
 `verify:prebuild` asserts: app and extension both carry the app group and keychain group entitlements; the
 extension Info.plist has the share-services point, text and URL activation rule, app group id and keychain
-group key; the Swift probe is patched in; the Xcode project has an `app-extension` target with bundle id
+group key; the Swift patch is in (Save writes the inbox item and the probe, closes the sheet and never opens the host app; the sheet waits for Save; the button is titled Save); the Xcode project has an `app-extension` target with bundle id
 `<app>.ShareExtension`, deployment target 18.0 on app and extension, the extension embedded in the app and its
-own entitlements file; the Android manifest has the `SEND` `text/plain` intent filter and the default
+own entitlements file; the Android manifest has the share activity (task-less, translucent, `SEND` `text/plain`) and the generated Kotlin file, and the main activity has no `SEND` filter and the default
 notification channel meta-data; the google-services Gradle plugin is applied only when the file exists.
 
 ## Unverified (needs a real EAS build or a phone)
@@ -149,7 +162,11 @@ notification channel meta-data; the google-services Gradle plugin is applied onl
   and registers the App Group (needs an interactive Apple ID login, see the checklist).
 - That `aps-environment: development` is right for an ad hoc signed build. The plugin default is used; set
   `APS_ENVIRONMENT=production` if iPhone push is silent, then rebuild.
-- That the share sheet shows the extension, that the app opens after sharing, and that the keychain read works.
+- That the share sheet shows the extension, that its button can be retitled Save the way the patch does
+  (`navigationController?.navigationBar.topItem?.rightBarButtonItem`, a common but undocumented route), that
+  Save closes the sheet and leaves the source app in front, that the inbox file lands in the container and
+  the app imports it, and that the keychain read works.
+- That the generated Kotlin share activity compiles and the Android share sheet lists it.
 - That FCM push reaches the GrapheneOS phone (sandboxed Google Play, see checklist).
 - That an EAS file variable path is visible when `app.config.ts` is evaluated (the `existsSync` guard is the
   reason the config never fails without the file).
@@ -160,17 +177,27 @@ notification channel meta-data; the google-services Gradle plugin is applied onl
 A full PASS proves, for this plugin route (`expo-sharing` on Expo SDK 58, EAS Build, ad hoc signing):
 
 - push through the Expo push service reaches both phones, including FCM on GrapheneOS with sandboxed Google Play;
-- a Share extension can hand text and URLs to the app through app-group storage;
+- an iOS Share extension can SAVE a shared item (name, text or link) into an app-group inbox without opening or
+  leaving the source app, and the main app imports it on its next foreground; an Android share target can do
+  the same into the app files folder;
 - an item in a keychain access group is readable from both the app and a share extension target;
 - the same secret-store API works on Android.
 
 It does NOT prove:
 
-- the final share UX. This extension has no UI of its own and opens the app; spec 7.2 wants an idea to be
-  saved immediately. An in-extension save (sealing and writing an idea without opening the app) is a
-  different design and might need `expo-share-extension` or a native extension;
-- that the route survives App Store review, TestFlight or iOS point releases (the open-the-app call is
-  discouraged by Apple);
+- the final share UX. The sheet is Apple's plain compose sheet (item name, Save), not Buridan's design, and
+  Android has no sheet at all;
+- idea creation. A real save has to turn the shared item into an idea. Ideas are sealed with the couple key
+  (design 8.4), but this inbox item is PLAINTEXT, and writing it needs no key. The real extension must either
+  queue the raw item (name, link, text) in the app group and let the app seal it on import, or hold a key
+  the extension can use. **Security decision for the lead:** what may the extension store unencrypted in the
+  app group container, and for how long? Queued items are readable by any process with the group (only this
+  app and its extension), by device backups of the container, and by anyone with the unlocked device. Options:
+  plaintext queue deleted at import (this spike), a queue sealed to a public key held by the app (the
+  extension needs no secret, only the public key), or the couple key shared through the keychain group (the
+  probe proves that read works). This is for stage 1b;
+- that the route survives App Store review and iOS point releases: the patched sheet uses only documented
+  extension APIs except the button retitle (see above);
 - anything about real-world sources (Google Maps, Instagram and others share different payload shapes);
 - reliability of push over days (Doze, battery limits, iOS delivery delays), quiet hours, or push budgets;
 - crypto, sync, relay or widget behaviour (the widget has its own spike);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import type { ExpoConfig } from 'expo/config';
 
 import { buildIdentity, KEYCHAIN_SERVICE, SECRET_KEY } from './src/identity';
+import withAndroidShareActivity from './plugins/withAndroidShareActivity';
 import withShareExtensionExtras from './plugins/withShareExtensionExtras';
 
 const id = buildIdentity(process.env);
@@ -19,6 +20,11 @@ const apsMode = process.env.APS_ENVIRONMENT === 'production' ? 'production' : 'd
 
 // Also the name shown for the share extension in the iOS share sheet.
 const APP_NAME = 'Buridan Smoke';
+// Android share target. 'activity' (default): a UI-less activity saves into the inbox and finishes, so the
+// source app stays in front. 'main': expo-sharing's intent filter on the main activity, which brings the
+// app to the front. Use 'main' as a fallback if the generated Kotlin ever fails to compile.
+const androidShareMode = process.env.ANDROID_SHARE_MODE === 'main' ? 'main' : 'activity';
+
 const IOS_DEPLOYMENT_TARGET = '18.0';
 const ANDROID_MIN_SDK = 29;
 
@@ -68,9 +74,10 @@ const config: ExpoConfig = {
           appGroupId: id.appGroupId,
           activationRule: { supportsText: true, supportsWebUrlWithMaxCount: 1 },
         },
-        android: { enabled: true, singleShareMimeTypes: ['text/plain'] },
+        android: { enabled: androidShareMode === 'main', singleShareMimeTypes: ['text/plain'] },
       },
     ],
+    ...(androidShareMode === 'activity' ? [withAndroidShareActivity] : []),
     // Must stay AFTER expo-sharing (the plugin throws otherwise).
     [
       withShareExtensionExtras,

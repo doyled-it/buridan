@@ -2,10 +2,10 @@ import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import { useIncomingShare } from 'expo-sharing';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   Platform,
   Pressable,
   ScrollView,
@@ -21,13 +21,15 @@ import {
   evaluatePushReceived,
   evaluatePushToken,
   evaluateSecretStore,
-  evaluateShareReceived,
+  evaluateShareImported,
   overall,
   type Check,
   type CheckState,
   type ExtensionProbe,
 } from './src/checks';
 import { SECRET_VALUE } from './src/identity';
+import type { InboxItem } from './src/inbox';
+import { resetInbox, syncInbox } from './src/inboxStore';
 import {
   clearLaunchPush,
   installForegroundHandler,
@@ -74,7 +76,7 @@ export default function App() {
   const [probe, setProbe] = useState<ExtensionProbe | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const { sharedPayloads, clearSharedPayloads, refreshSharePayloads } = useIncomingShare();
+  const [items, setItems] = useState<InboxItem[]>([]);
 
   const registerPush = useCallback(async () => {
     setPushError(null);
@@ -122,23 +124,43 @@ export default function App() {
     } catch {
       // nothing to delete
     }
-    clearSharedPayloads();
+    if (identity) resetInbox(identity.appGroupId);
+    setItems([]);
     await clearLaunchPush().catch(() => undefined);
     setReceived(null);
     setProbe(null);
     await runSecret();
-  }, [isIos, identity, clearSharedPayloads, runSecret]);
+  }, [isIos, identity, runSecret]);
 
   // A share opens the app: re-read both the payload and the extension probe.
+  const loadInbox = useCallback(async () => {
+    if (!identity) return;
+    try {
+      setItems(await syncInbox(identity.appGroupId));
+    } catch {
+      setItems([]);
+    }
+  }, [identity]);
+
+  // The share extension (or Android share activity) saves into the inbox WITHOUT opening this app, so the
+  // app imports the inbox at launch and every time it comes to the foreground.
   useEffect(() => {
+    void loadInbox();
     void loadProbe();
-  }, [sharedPayloads, loadProbe]);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void loadInbox();
+        void loadProbe();
+      }
+    });
+    return () => sub.remove();
+  }, [loadInbox, loadProbe]);
 
   const checks: Check[] = [
     evaluatePushToken(token, pushError),
     evaluatePushReceived(received),
     evaluateSecretStore(Platform.OS, SECRET_VALUE, secretRead, secretError),
-    evaluateShareReceived(sharedPayloads),
+    evaluateShareImported(items, builtAt),
     ...(isIos ? [evaluateExtensionWrite(probe, builtAt), evaluateExtensionKeychain(probe, SECRET_VALUE, builtAt)] : []),
   ];
 
@@ -192,18 +214,18 @@ export default function App() {
           <Button label="Retry push" onPress={registerPush} colors={colors} />
         </View>
 
-        <Text style={[styles.section, { color: colors.text }]}>Shared with this app</Text>
-        {sharedPayloads.length === 0 ? (
+        <Text style={[styles.section, { color: colors.text }]}>Imported from the inbox</Text>
+        {items.length === 0 ? (
           <Text style={{ color: colors.sub }}>Nothing yet.</Text>
         ) : (
-          sharedPayloads.map((p, i) => (
-            <Text key={`${i}-${p.value}`} selectable style={[styles.mono, { color: colors.text, backgroundColor: colors.card }]}>
-              {p.shareType}: {p.value}
+          items.map((p) => (
+            <Text key={p.id} selectable style={[styles.mono, { color: colors.text, backgroundColor: colors.card }]}>
+              {p.name}{'\n'}{p.kind}: {p.value}{'\n'}saved {p.savedAt}
             </Text>
           ))
         )}
         <View style={styles.buttons}>
-          <Button label="Re-read" onPress={() => { refreshSharePayloads(); void loadProbe(); }} colors={colors} />
+          <Button label="Re-read" onPress={() => { void loadInbox(); void loadProbe(); }} colors={colors} />
           <Button label="Reset results" onPress={() => void resetResults()} colors={colors} />
         </View>
 

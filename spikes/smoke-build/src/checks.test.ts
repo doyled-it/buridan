@@ -7,7 +7,7 @@ import {
   isStaleProbe,
   evaluatePushToken,
   evaluateSecretStore,
-  evaluateShareReceived,
+  evaluateShareImported,
   overall,
   parseProbe,
 } from './checks';
@@ -34,11 +34,16 @@ test('secret store compares written and read values', () => {
   assert.equal(evaluateSecretStore('ios', 'a', null, 'boom').state, 'fail');
 });
 
-test('share received reports the first item', () => {
-  assert.equal(evaluateShareReceived([]).state, 'pending');
-  const c = evaluateShareReceived([{ value: 'https://example.com', shareType: 'url' }]);
+test('share imported needs a fresh inbox item', () => {
+  const item = { id: 'a', savedAt: '2026-12-10T10:00:00Z', name: 'Cafe Lune', kind: 'url', value: 'https://example.com' };
+  assert.equal(evaluateShareImported([], null).state, 'pending');
+  const c = evaluateShareImported([item], '2026-12-10T09:00:00Z');
   assert.equal(c.state, 'pass');
-  assert.match(c.detail, /example\.com/);
+  assert.match(c.detail, /Cafe Lune/);
+  assert.match(c.detail, /2026-12-10T10:00:00Z/);
+  const stale = evaluateShareImported([item], '2026-12-11T00:00:00Z');
+  assert.equal(stale.state, 'pending');
+  assert.match(stale.detail, /Reset results/);
 });
 
 test('parseProbe accepts a good file and rejects bad ones', () => {

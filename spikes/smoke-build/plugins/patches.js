@@ -2,7 +2,7 @@
 // They throw when an anchor is missing, so a changed expo-sharing template fails the prebuild loudly
 // instead of silently producing an extension without the keychain probe.
 
-const { PROBE_FILE_NAME } = require('../src/identity');
+const { INBOX_DIR_NAME, PROBE_FILE_NAME } = require('../src/identity');
 
 const INFO_PLIST_KEY = 'BuridanKeychainGroup';
 
@@ -17,23 +17,81 @@ const SECURE_STORE_NO_AUTH_SUFFIX = ':no-auth';
 /** @typedef {{ keychainService: string, secretKey: string }} ProbeConstants */
 
 const CALL_ANCHOR = '        saveToUserDefaults(payload)\n';
+const OPEN_ANCHOR = '        openParentApp()\n';
+const VIEW_WILL_APPEAR_ANCHOR = '    // Immediately start processing when view appears\n    handleShare()\n';
+const LIFECYCLE_ANCHOR = '  // MARK: - Lifecycle\n';
 
 /**
+ * Turns the expo-sharing template from "save, then open the host app" into "show the compose sheet, and on
+ * Save write an inbox item plus the keychain probe, then close without opening anything":
+ * - viewWillAppear no longer processes the share immediately, so the sheet stays until Save is tapped
+ *   (didSelectPost already calls handleShare);
+ * - the UserDefaults write and the URL-scheme open are replaced by the inbox write, the probe and
+ *   completeRequest.
  * @param {string} source
  * @param {ProbeConstants} constants
  * @returns {string}
  */
 function patchExtensionSwift(source, constants) {
   if (source.includes('BuridanProbe')) return source; // idempotent
-  if (!source.includes(CALL_ANCHOR)) {
-    throw new Error('withShareExtensionExtras: saveToUserDefaults anchor not found in ShareIntoViewController.swift');
+  for (const anchor of [CALL_ANCHOR, OPEN_ANCHOR, VIEW_WILL_APPEAR_ANCHOR, LIFECYCLE_ANCHOR]) {
+    if (!source.includes(anchor)) {
+      throw new Error(`withShareExtensionExtras: anchor not found in ShareIntoViewController.swift: ${anchor.trim()}`);
+    }
   }
-  const withCall = source.replace(
-    CALL_ANCHOR,
-    `${CALL_ANCHOR}        BuridanProbe.run(appGroupId: appGroupId, sharedCount: payload.count)\n`
-  );
+  const patched = source
+    .replace(VIEW_WILL_APPEAR_ANCHOR, '')
+    .replace(
+      LIFECYCLE_ANCHOR,
+      `  override func presentationAnimationDidFinish() {
+    super.presentationAnimationDidFinish()
+    // The compose sheet shows the shared text or page title (editable). Its action button says Save.
+    navigationController?.navigationBar.topItem?.rightBarButtonItem?.title = "Save"
+  }
+
+${LIFECYCLE_ANCHOR}`
+    )
+    .replace(
+      CALL_ANCHOR,
+      `        BuridanInbox.save(payloads: payload, name: self.contentText ?? "", appGroupId: appGroupId)
+        BuridanProbe.run(appGroupId: appGroupId, sharedCount: payload.count)
+`
+    )
+    .replace(OPEN_ANCHOR, '        self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)\n');
   // Imports belong at the top of the file.
-  return `import Security\n${withCall}\n${probeSwift(constants)}`;
+  return `import Security\n${patched}\n${inboxSwift()}\n${probeSwift(constants)}`;
+}
+
+function inboxSwift() {
+  return `// Added by plugins/withShareExtensionExtras.js (smoke build only).
+// Inbox: one small JSON file per saved item in the app group container. The main app imports and removes
+// them the next time it launches or comes to the foreground. No keys are needed to write an item.
+enum BuridanInbox {
+  static let dirName = "${INBOX_DIR_NAME}"
+
+  static func save(payloads: [SharePayload], name: String, appGroupId: String) {
+    guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) else {
+      print("BuridanInbox: no app group container")
+      return
+    }
+    let dir = container.appendingPathComponent(dirName, isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let savedAt = ISO8601DateFormatter().string(from: Date())
+    for payload in payloads {
+      let id = UUID().uuidString
+      let item: [String: Any] = [
+        "id": id,
+        "savedAt": savedAt,
+        "name": name.isEmpty ? payload.value : name,
+        "kind": payload.type.rawValue,
+        "value": payload.value,
+      ]
+      guard let data = try? JSONSerialization.data(withJSONObject: item, options: [.sortedKeys]) else { continue }
+      try? data.write(to: dir.appendingPathComponent("\\(id).json"), options: .atomic)
+    }
+  }
+}
+`;
 }
 
 /** @param {ProbeConstants} constants */

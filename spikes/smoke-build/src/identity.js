@@ -23,6 +23,10 @@ const KEYCHAIN_SERVICE = 'buridan-smoke';
 const SECRET_KEY = 'smoke.secret';
 /** File the iOS share extension writes into the app group container. */
 const PROBE_FILE_NAME = 'buridan-extension-probe.json';
+/** Folder (in the app group container on iOS, in the app files folder on Android) where shares are queued. */
+const INBOX_DIR_NAME = 'buridan-inbox';
+/** Where the app moves items after importing them. */
+const IMPORTED_DIR_NAME = 'buridan-imported';
 /** The value the app writes and the share extension must read back. */
 const SECRET_VALUE = 'buridan-smoke-secret-v1';
 
@@ -93,6 +97,8 @@ module.exports = {
   KEYCHAIN_SERVICE,
   SECRET_KEY,
   PROBE_FILE_NAME,
+  INBOX_DIR_NAME,
+  IMPORTED_DIR_NAME,
   SECRET_VALUE,
   buildIdentity,
 };
