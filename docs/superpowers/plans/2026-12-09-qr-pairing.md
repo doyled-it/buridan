@@ -108,6 +108,8 @@
 
 ---
 
-## Part B: sync client (blocked until the gate D addendum passes)
+## Part B: sync client (gate D addendum passed 2026-12-09; separate PR)
+
+Part B ships as its own pull request on `feat/sync-client`, started from main after Part A has merged. Its detailed task list is written then, in its own plan file.
 
 Tasks to be written after root records the addendum: B1 `ReceiverState` serializer with property tests; B2 `Store.commit` batch shape and op log; B3 `SyncClient` reducer (connect, catch up, ack, backoff, rollback); B4 receive path with `knownOpTypes` export from the data model and the data-model `Op` mapping; B5 outbox and `write`; B6 the real `Outbox` (pre-pairing seal and upload, `device_add` at `n+1`) replacing the stub; B7 selectors (`status`, `needsUpdate`, `notices`, `partnerStalled`); B8 two-phone sync simulation.

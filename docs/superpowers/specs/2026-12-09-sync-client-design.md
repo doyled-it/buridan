@@ -175,13 +175,17 @@ and an exported `knownOpTypes` set in the data model. No op format change.
 Names of the events and effects, the backoff constants (in `limits.ts`), the
 `commit` batch shape, and the on-disk field names of the serializer.
 
-## Decision for the owner
+## Decisions by the owner (2026-12-09)
 
-A phone that already holds ideas of its own and then joins someone else's space
-(the joiner side): the protocol gives the joiner a fresh device in the creator's
-space and no way to merge a second list in. Recommendation: the joiner starts
-from the creator's list; any ideas already on the joining phone stay on it as a
-read-only copy (the same copy that leaving keeps) and can be copied into the
-shared list afterwards. The pairing screens must say this before the scan. If
-the owner wants a merge at pairing time instead, that needs a protocol change
-(a second batch of ops from the joiner), which I advise against for 1a.
+- **Gate D for this addendum: approved**, with the five stress-test amendments
+  recorded above.
+- **A joining phone that already has its own ideas keeps them as a read-only
+  copy.** The joiner starts from the creator's list; its existing ideas stay on
+  the phone as a read-only copy (the same copy that leaving keeps) and can be
+  copied into the shared list afterwards. The protocol gives a joiner a fresh
+  device in the creator's space and no way to merge a second list, and no
+  protocol change is made. **For the `pairing-screens` issue:** the screens must
+  say this before the scan.
+- **Two pull requests, one issue.** Pairing ships first on `feat/qr-pairing`,
+  reviewed and merged on its own. The sync client follows as `feat/sync-client`
+  from main after that merge. `qr-pairing` is Done only when both have merged.
