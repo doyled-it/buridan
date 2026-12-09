@@ -22,7 +22,7 @@ import { HYBRID_MIN_LEN } from './hybrid';
 import { coupleIdOf, deviceIdOf, fpOf } from './kdf';
 import { encodeDR, makeDeviceRecord } from './layouts';
 import type { RosterEntry } from './layouts';
-import { JOIN_POLL_MS, WELCOME_WAIT_MS } from './limits';
+import { JOIN_POLL_MS, JOIN_WAIT_MS, WELCOME_WAIT_MS } from './limits';
 import {
   confirmKey,
   confirmMac,
@@ -84,6 +84,8 @@ export type JoinerMemory =
       joinId: Uint8Array;
       drJoiner: Uint8Array;
       joinHash: Uint8Array;
+      /** When the overall wait for a valid welcome ends (JOIN_WAIT after the join was posted). */
+      joinDeadlineMs: bigint;
     }
   /** Approved; the driver is opening the welcome. `approvedAtMs` starts WELCOME_WAIT. */
   | {
@@ -93,6 +95,7 @@ export type JoinerMemory =
       joinId: Uint8Array;
       drJoiner: Uint8Array;
       joinHash: Uint8Array;
+      joinDeadlineMs: bigint;
       welcome: Uint8Array;
       approvedAtMs: bigint;
     }
@@ -155,6 +158,11 @@ export type JoinerEvent =
   | { type: 'confirm_failed'; error: RelayErrorCode }
   /** The `welcome_wait` timer fired. Counts only once WELCOME_WAIT has passed since approval. */
   | { type: 'welcome_wait_expired' }
+  /**
+   * The `join_wait` timer fired. Counts only once JOIN_WAIT has passed since the join was posted
+   * and the welcome has not opened yet (6.2 step 5: "or 2 minutes of waiting").
+   */
+  | { type: 'join_wait_expired' }
   /** The human cancelled. */
   | { type: 'give_up' }
   /** The process restarted; `state` is the reloaded record, which is the source of truth. */
@@ -179,6 +187,7 @@ export type OpenWelcomeInputs = Omit<OpenWelcomeParams, 'kemSk'>;
 /** The timer ids the session uses with the `Timer` port. */
 export const JOIN_POLL_TIMER = 'join_poll';
 export const WELCOME_WAIT_TIMER = 'welcome_wait';
+export const JOIN_WAIT_TIMER = 'join_wait';
 
 export type JoinerEffect =
   /** Commit this joining record (no secrets), or delete the stored record when null. Awaited. */
@@ -207,9 +216,9 @@ export type JoinerEffect =
   /** `Transport.postConfirm({ ...call, confirm })`; `confirm_failed` if the relay refuses. */
   | { type: 'post_confirm'; call: JoinerCall; confirm: Uint8Array }
   /**
-   * The only effect that stores secrets (CK_1, couple_nonce, roster). Commit `record` (and make
-   * `Keys` keep the device keys) and await it before the next effect. `record` is a copy the
-   * `wipe` effect does not touch.
+   * The only effect that stores secrets (CK_1, couple_nonce, roster). Commit `record` and await it
+   * before the next effect. `Keys` already holds the device keys durably, so they are not in
+   * `record`. `record` is a copy the `wipe` effect does not touch.
    */
   | { type: 'persist_paired'; record: FinalRecord }
   /** Zero these buffers in place. */
@@ -226,6 +235,7 @@ export type JoinerStepResult = { state: JoinerSessionState; effects: JoinerEffec
 // ---- helpers ----
 
 const WELCOME_WAIT = BigInt(WELCOME_WAIT_MS);
+const JOIN_WAIT = BigInt(JOIN_WAIT_MS);
 /** The longest a relay hint may slow the poll. */
 const POLL_MAX_MS = 30_000;
 /** The epoch of every 1a welcome. */
@@ -288,6 +298,7 @@ function startOver(
     effects.push(
       { type: 'cancel_timer', id: JOIN_POLL_TIMER },
       { type: 'cancel_timer', id: WELCOME_WAIT_TIMER },
+      { type: 'cancel_timer', id: JOIN_WAIT_TIMER },
     );
   }
   effects.push(
@@ -449,6 +460,7 @@ function onKeysReady(
 function onJoinPosted(
   state: JoinerSessionState,
   e: Extract<JoinerEvent, { type: 'join_posted' }>,
+  now: bigint,
 ): JoinerStepResult {
   const l = live(state);
   if (!l || l.memory.stage !== 'posting') return nothing(state);
@@ -464,6 +476,7 @@ function onJoinPosted(
     sigJoin: sized(e.sigJoin, 64, 'sigJoin').slice(),
   };
   const record: JoiningRecord = { ...l.record, joinId };
+  const joinDeadlineMs = now + JOIN_WAIT;
   const memory: JoinerMemory = {
     stage: 'waiting',
     jt: m.jt,
@@ -471,10 +484,16 @@ function onJoinPosted(
     joinId,
     drJoiner: m.drJoiner,
     joinHash: joinHash(fields),
+    joinDeadlineMs,
   };
   return {
     state: { persisted: record, memory },
-    effects: [{ type: 'persist', record }, poll(call(record, memory))],
+    effects: [
+      { type: 'persist', record },
+      // The overall bound on waiting for a valid welcome, whether or not approval comes.
+      { type: 'set_timer', id: JOIN_WAIT_TIMER, atMs: joinDeadlineMs },
+      poll(call(record, memory)),
+    ],
   };
 }
 
@@ -506,6 +525,7 @@ function onApproved(
         joinId: m.joinId,
         drJoiner: m.drJoiner,
         joinHash: m.joinHash,
+        joinDeadlineMs: m.joinDeadlineMs,
         welcome,
         approvedAtMs: now,
       },
@@ -662,6 +682,7 @@ function onWelcomeOpened(
     state: { persisted: record, memory },
     effects: [
       { type: 'cancel_timer', id: WELCOME_WAIT_TIMER },
+      { type: 'cancel_timer', id: JOIN_WAIT_TIMER },
       // `sk` opened the welcome and is not needed again.
       { type: 'wipe', buffers: [m.sk] },
       { type: 'delete_welcome', call: c },
@@ -708,6 +729,14 @@ function onWelcomeWaitExpired(state: JoinerSessionState, now: bigint): JoinerSte
   return startOver(state, 'welcome_timeout');
 }
 
+function onJoinWaitExpired(state: JoinerSessionState, now: bigint): JoinerStepResult {
+  const l = live(state);
+  // Only while no welcome has opened: in `confirming` the wait is over and `final` ends it.
+  if (!l || (l.memory.stage !== 'waiting' && l.memory.stage !== 'opening')) return nothing(state);
+  if (now < l.memory.joinDeadlineMs) return nothing(state);
+  return startOver(state, 'welcome_timeout');
+}
+
 function onGiveUp(state: JoinerSessionState): JoinerStepResult {
   // Nothing live, or already paired (leaving a finished pairing is a different flow, 5.3).
   if (state.persisted === null || state.persisted.phase === 'final') return nothing(state);
@@ -731,7 +760,7 @@ export function step(state: JoinerSessionState, event: JoinerEvent, now: bigint)
     case 'keys_ready':
       return onKeysReady(state, event);
     case 'join_posted':
-      return onJoinPosted(state, event);
+      return onJoinPosted(state, event, now);
     case 'join_failed':
       return onJoinFailed(state, event);
     case 'status':
@@ -744,6 +773,8 @@ export function step(state: JoinerSessionState, event: JoinerEvent, now: bigint)
       return onConfirmFailed(state, event);
     case 'welcome_wait_expired':
       return onWelcomeWaitExpired(state, now);
+    case 'join_wait_expired':
+      return onJoinWaitExpired(state, now);
     case 'give_up':
       return onGiveUp(state);
     case 'restart':

@@ -177,6 +177,10 @@ export interface Transport {
 /**
  * A phone's device keys. The Ed25519 and X-Wing secret halves stay inside; the driver supplies
  * seeds from `Random` and gets the public halves back.
+ *
+ * The implementation durably stores its own device keys when it generates them (the app's `Keys`
+ * uses secure storage) and forgets them only on `discard`. The joiner's `persist_paired` effect
+ * therefore carries only CK_1, the couple_nonce and the roster, never a device key.
  */
 export interface Keys {
   /** Derives the Ed25519 and X-Wing keypairs from the two 32-byte seeds and keeps the secrets. */

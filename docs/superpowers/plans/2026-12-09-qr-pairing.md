@@ -18,7 +18,7 @@
 - Restart rule: with the lock present A resumes (`locked`: re-emit Allow; `allowed`: keep waiting inside the remaining `YESNO_TTL`); without it `locked` aborts and `allowed` discards the space (`inviterOnRestart`, unchanged).
 - Constants: `QR_TTL` 2 min, `YESNO_TTL` 2 min, `WELCOME_WAIT` 30 s, `JOIN_TTL` 10 min (core `limits.ts`); the relay keeps its own `JOIN_TTL` and `INVITE_MAX_TTL`.
 - A late Allow or Yes after the relay's join expiry (`finalize` answers `expired`) takes the No path: abort, delete the space, new `couple_nonce` and `CK`, "Pairing did not finish".
-- The joiner persists keys, `CK_1`, `couple_nonce` and roster through `Store` only after status `final`; known limit (no spec change): dying before that write leaves a registered device without a key; recovery is leave and start over.
+- The joiner persists `CK_1`, `couple_nonce` and roster through `Store` only after status `final` (its `Keys` durably holds the device keys from generation); known limit (no spec change): dying before that write leaves a registered device without `CK_1`; recovery is leave and start over.
 - Commits: Conventional Commits, owner identity, no Co-Authored-By, no em dashes or emoji. `pnpm check` once per issue before the review gate. No `wrangler deploy` or login.
 
 ## Review Focus

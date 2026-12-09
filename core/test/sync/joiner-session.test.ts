@@ -13,7 +13,7 @@ import type {
 import { coupleIdOf, deviceIdOf, fpOf } from '../../src/sync/kdf';
 import { encodeDR, encodeRoster } from '../../src/sync/layouts';
 import type { DeviceRecord } from '../../src/sync/layouts';
-import { JOIN_POLL_MS, QR_TTL_MS, WELCOME_WAIT_MS } from '../../src/sync/limits';
+import { JOIN_POLL_MS, JOIN_WAIT_MS, QR_TTL_MS, WELCOME_WAIT_MS } from '../../src/sync/limits';
 import {
   JoinError,
   WelcomeError,
@@ -77,6 +77,7 @@ const JOIN_ID = ramp(16, 40);
 const NAME_NONCE = ramp(24, 150);
 const NOW = 1_800_000_000_000n;
 const WELCOME_WAIT = BigInt(WELCOME_WAIT_MS);
+const JOIN_WAIT = BigInt(JOIN_WAIT_MS);
 const QR_TTL = BigInt(QR_TTL_MS);
 
 const QR = encodeQr({ relayId: 0, coupleId, s, inviterFp });
@@ -392,7 +393,12 @@ describe('JoinerSession: scan, keys and the join', () => {
     const r2 = run(r1.state, { type: 'keys_ready', signPk: B.signPk, kemPk: B.kemPk });
     const sigJoin = ed25519.sign(find(r2.effects, 'post_join').signInput, B.signSeed);
     const r3 = run(r2.state, { type: 'join_posted', joinId: JOIN_ID.slice(), sigJoin });
-    expect(types(r3.effects)).toEqual(['persist', 'poll_status']);
+    expect(types(r3.effects)).toEqual(['persist', 'set_timer', 'poll_status']);
+    expect(find(r3.effects, 'set_timer')).toEqual({
+      type: 'set_timer',
+      id: 'join_wait',
+      atMs: NOW + JOIN_WAIT,
+    });
     expect(find(r3.effects, 'persist').record).toMatchObject({ joinId: JOIN_ID });
     expect(find(r3.effects, 'poll_status')).toEqual({
       type: 'poll_status',
@@ -486,6 +492,7 @@ describe('JoinerSession: polling', () => {
       'persist',
       'wipe',
       'discard_keys',
+      'cancel_timer',
       'cancel_timer',
       'cancel_timer',
       'show_start_over',
@@ -679,6 +686,7 @@ describe('JoinerSession: the welcome', () => {
       'discard_keys',
       'cancel_timer',
       'cancel_timer',
+      'cancel_timer',
       'show_start_over',
     ]);
     for (const b of secrets) expect(find(r2.effects, 'wipe').buffers).toContain(b);
@@ -697,6 +705,54 @@ describe('JoinerSession: the welcome', () => {
     expect(find(r2.effects, 'show_start_over').reason).toBe('welcome_timeout');
     expect(types(r2.effects)).toContain('wipe');
     expect(r2.state).toEqual(IDLE);
+  });
+
+  it('no valid welcome 2 minutes after the join was posted starts over even if approval never came', () => {
+    const postedAt = NOW + 1000n;
+    const j = joined(postedAt);
+    expect(j.state.memory).toMatchObject({
+      stage: 'waiting',
+      joinDeadlineMs: postedAt + JOIN_WAIT,
+    });
+    // Pending answers do not move the deadline.
+    const pending = run(j.state, statusEvent({ status: 'pending' }), postedAt + 60_000n);
+    expect(pending.state).toBe(j.state);
+    const early = run(j.state, { type: 'join_wait_expired' }, postedAt + JOIN_WAIT - 1n);
+    expect(early.effects).toEqual([]);
+    expect(early.state).toBe(j.state);
+    const secrets = memorySecrets(j.state);
+    const r = run(j.state, { type: 'join_wait_expired' }, postedAt + JOIN_WAIT);
+    expect(find(r.effects, 'show_start_over').reason).toBe('welcome_timeout');
+    expect(types(r.effects)).toContain('wipe');
+    for (const b of secrets) expect(find(r.effects, 'wipe').buffers).toContain(b);
+    expect(r.effects.filter((e) => e.type === 'cancel_timer')).toContainEqual({
+      type: 'cancel_timer',
+      id: 'join_wait',
+    });
+    expect(r.state).toEqual(IDLE);
+    // It also bounds an approval whose welcome is still being opened.
+    const opening = run(j.state, approved(goodWelcome(j)), postedAt + JOIN_WAIT - 1000n);
+    const late = run(opening.state, { type: 'join_wait_expired' }, postedAt + JOIN_WAIT);
+    expect(find(late.effects, 'show_start_over').reason).toBe('welcome_timeout');
+  });
+
+  it('join_wait is cancelled when the welcome opens', () => {
+    const j = joined();
+    const c = confirming(j);
+    expect(c.r2.effects).toContainEqual({ type: 'cancel_timer', id: 'join_wait' });
+    // And it is cancelled on every start over.
+    const r = run(j.state, { type: 'give_up' });
+    expect(r.effects).toContainEqual({ type: 'cancel_timer', id: 'join_wait' });
+  });
+
+  it('join_wait_expired after the welcome opened is ignored', () => {
+    const c = confirming(joined());
+    const r = run(c.state, { type: 'join_wait_expired' }, NOW + JOIN_WAIT * 5n);
+    expect(r.effects).toEqual([]);
+    expect(r.state).toBe(c.state);
+    const done = run(c.state, FINAL).state;
+    expect(run(done, { type: 'join_wait_expired' }, NOW + JOIN_WAIT * 5n).effects).toEqual([]);
+    expect(run(IDLE, { type: 'join_wait_expired' }, NOW + JOIN_WAIT * 5n).effects).toEqual([]);
   });
 
   it('welcome_wait_expired after the welcome opened is ignored', () => {
@@ -734,16 +790,17 @@ describe('JoinerSession: confirm and final', () => {
     const c = confirming(j);
     expect(types(c.r2.effects)).toEqual([
       'cancel_timer',
+      'cancel_timer',
       'wipe',
       'delete_welcome',
       'post_confirm',
       'poll_status',
     ]);
     const call = { coupleId, joinId: JOIN_ID, jt: P.jt };
-    expect(find(c.r2.effects, 'cancel_timer')).toEqual({
-      type: 'cancel_timer',
-      id: 'welcome_wait',
-    });
+    expect(c.r2.effects.filter((e) => e.type === 'cancel_timer')).toEqual([
+      { type: 'cancel_timer', id: 'welcome_wait' },
+      { type: 'cancel_timer', id: 'join_wait' },
+    ]);
     expect(find(c.r2.effects, 'delete_welcome').call).toEqual(call);
     expect(find(c.r2.effects, 'post_confirm').call).toEqual(call);
     expect(find(c.r2.effects, 'poll_status')).toEqual({

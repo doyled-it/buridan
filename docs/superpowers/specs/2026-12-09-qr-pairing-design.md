@@ -92,18 +92,19 @@ stream, signing SIG_CREATE and SIG_HTTP through `Keys`), `Keys` (generate the
 Ed25519 and X-Wing keys from seeds the `Random` port supplies, sign, decapsulate),
 `Clock`, `Timer` (set and cancel a deadline; the simulation advances it together
 with the relay's test clock), `Random`, `Store` (persist inviter state and the lock
-atomically, awaited before the next effect runs; the joiner persists its keys,
-`CK_1`, `couple_nonce` and roster through it too) and `Outbox` (the hook the future sync
+atomically, awaited before the next effect runs; the joiner persists `CK_1`,
+`couple_nonce` and the roster through it, while its `Keys` durably holds the device keys) and `Outbox` (the hook the future sync
 client implements: seal and queue A's pre-pairing ops and the `device_add` for
 B after Yes; the ordinary outbox uploads them, see the sync-client addendum). Secrets are plain `Uint8Array` that the driver zero-fills on the
 `wipe` effect (expiry, finalize, abort); a test asserts the buffers are zero
 afterwards. `core` cannot zero memory itself, so this is the driver's job.
 
 **Joiner hand-off.** B holds `CK_1` in memory until status `final` (spec 6.2 step
-5), then persists keys, `CK_1`, `couple_nonce` and the roster through `Store`;
+5), then persists `CK_1`, `couple_nonce` and the roster through `Store` (its `Keys`
+already holds the device keys durably since it generated them);
 the driver reports success only after that write completes. Known limit,
 recorded rather than closed: if B dies after A's `finalize` registers it and
-before the write, B is a registered device without a key. The spec's
+before the write, B is a registered device without `CK_1`. The spec's
 memory-only rule makes this unavoidable without a spec change, and D11 (no
 rejoin in 1a) makes "leave and start over" the recovery. A scenario proves that
 recovery works.

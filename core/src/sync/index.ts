@@ -21,7 +21,12 @@ export type {
   InviterStepResult,
   WelcomeSealInputs,
 } from './inviter-session';
-export { JOIN_POLL_TIMER, WELCOME_WAIT_TIMER, step as joinerStep } from './joiner-session';
+export {
+  JOIN_POLL_TIMER,
+  JOIN_WAIT_TIMER,
+  WELCOME_WAIT_TIMER,
+  step as joinerStep,
+} from './joiner-session';
 export type {
   JoinerEffect,
   JoinerEntropy,

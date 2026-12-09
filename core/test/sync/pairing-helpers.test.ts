@@ -8,6 +8,7 @@ import { KEM_PK_LEN, KEM_SK_LEN } from '../../src/sync/hybrid';
 import { makeDeviceRecord, xwingKeypair } from '../../src/sync';
 import {
   JOIN_POLL_MS,
+  JOIN_WAIT_MS,
   JOIN_TTL_MS,
   QR_TTL_MS,
   WELCOME_WAIT_MS,
@@ -59,5 +60,6 @@ describe('pairing helpers', () => {
     expect(WELCOME_WAIT_MS).toBe(30000);
     expect(JOIN_TTL_MS).toBe(600000);
     expect(JOIN_POLL_MS).toBe(2000);
+    expect(JOIN_WAIT_MS).toBe(120000);
   });
 });

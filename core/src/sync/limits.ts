@@ -24,6 +24,11 @@ export const QR_TTL_MS = 120000;
 export const YESNO_TTL_MS = 120000;
 /** How long the joiner waits for a valid welcome after approval (30 s). */
 export const WELCOME_WAIT_MS = 30000;
+/**
+ * How long the joiner waits for a valid welcome after posting its join (2 min), whether or not the
+ * inviter has approved yet. Sync protocol 6.2 step 5: "or 2 minutes of waiting".
+ */
+export const JOIN_WAIT_MS = 120000;
 /** How long the relay keeps a pending join or welcome (10 min). */
 export const JOIN_TTL_MS = 600000;
 /** How often the inviter and joiner poll the join status route (2 s). */
