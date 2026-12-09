@@ -39,6 +39,7 @@ import {
   openWelcome,
   sealName,
   sealWelcome,
+  sealWelcomeUnsigned,
   sigJoinInput,
   sigWelcomeInput,
   verifyConfirm,
@@ -546,6 +547,43 @@ describe('welcome layouts', () => {
     expect(bytesToHex(a.welcome)).toBe(bytesToHex(b.welcome));
     expect(bytesToHex(a.welcomeSig)).toBe(bytesToHex(b.welcomeSig));
     expect(a.welcome.length).toBe(1120 + 24 + 1356 + 16);
+  });
+
+  it('sealWelcomeUnsigned plus a signature over sigInput equals sealWelcome', () => {
+    const { welcome, sigInput } = sealWelcomeUnsigned({
+      drJoiner: drB,
+      inviterDr: drA,
+      sk: P.sk,
+      coupleId,
+      pairId: P.pairId,
+      joinHash: JH,
+      epoch: 1,
+      ck,
+      coupleNonce,
+      inviterName: 'Alex',
+      msgRand,
+      nonce: sealNonce,
+    });
+    const whole = sealed();
+    expect(bytesToHex(welcome)).toBe(bytesToHex(whole.welcome));
+    expect(bytesToHex(ed25519.sign(sigInput, A.signSk))).toBe(bytesToHex(whole.welcomeSig));
+    // The unsigned seal still refuses what it can check without the signing key.
+    const bad = {
+      drJoiner: drB,
+      inviterDr: drA,
+      sk: P.sk,
+      coupleId: flip(coupleId),
+      pairId: P.pairId,
+      joinHash: JH,
+      epoch: 1,
+      ck,
+      coupleNonce,
+      inviterName: 'Alex',
+      msgRand,
+      nonce: sealNonce,
+    };
+    expect(() => sealWelcomeUnsigned(bad)).toThrow(/couple/);
+    expect(() => sealWelcomeUnsigned({ ...bad, coupleId, inviterDr: A.dr(1) })).toThrow(/slot/);
   });
 
   it('sealWelcome refuses inconsistent inputs', () => {

@@ -386,18 +386,23 @@ export type SealWelcomeParams = {
   nonce: Uint8Array;
 };
 
-/** welcome = HybridSeal(joiner kem_pk, extra = sk, AAD_WELCOME, WELCOME_PT) and welcome_sig = SIG_WELCOME. */
-export function sealWelcome(p: SealWelcomeParams): { welcome: Uint8Array; welcomeSig: Uint8Array } {
+/**
+ * The welcome without its signature: the sealed blob and the exact SIG_WELCOME input. The caller
+ * signs `sigInput` with the inviter's Ed25519 key, which may live behind a port that never hands
+ * the secret out. Every `sealWelcome` check runs except the one that compares the signing secret
+ * with the inviter DR, since there is no secret here; whoever signs checks the signature against
+ * the DR's `sign_pk` (the driver does).
+ */
+export function sealWelcomeUnsigned(p: Omit<SealWelcomeParams, 'inviterSignSk'>): {
+  welcome: Uint8Array;
+  sigInput: Uint8Array;
+} {
   const joiner = decodeDR(p.drJoiner);
   const inviter = decodeDR(p.inviterDr);
   checkDR(joiner);
   checkDR(inviter);
   if (joiner.slot !== 1) throw new Error('the joiner must be slot 1');
   if (inviter.slot !== 0) throw new Error('the inviter must be slot 0');
-  sized(p.inviterSignSk, KEY_LEN, 'inviterSignSk');
-  if (!equalBytes(ed25519.getPublicKey(p.inviterSignSk), inviter.signPk)) {
-    throw new Error('inviterSignSk does not match the inviter DR sign_pk');
-  }
   if (!equalBytes(coupleIdOf(sized(p.coupleNonce, KEY_LEN, 'coupleNonce')), p.coupleId)) {
     throw new Error('couple_nonce does not derive couple_id');
   }
@@ -423,18 +428,26 @@ export function sealWelcome(p: SealWelcomeParams): { welcome: Uint8Array; welcom
     msgRand: p.msgRand,
     nonce: p.nonce,
   });
-  const welcomeSig = ed25519.sign(
-    sigWelcomeInput({
-      coupleId: p.coupleId,
-      pairId: p.pairId,
-      inviterFp: fpOf(p.inviterDr),
-      joinerFp,
-      joinHash: p.joinHash,
-      welcomeBlob: welcome,
-    }),
-    p.inviterSignSk,
-  );
-  return { welcome, welcomeSig };
+  const sigInput = sigWelcomeInput({
+    coupleId: p.coupleId,
+    pairId: p.pairId,
+    inviterFp: fpOf(p.inviterDr),
+    joinerFp,
+    joinHash: p.joinHash,
+    welcomeBlob: welcome,
+  });
+  return { welcome, sigInput };
+}
+
+/** welcome = HybridSeal(joiner kem_pk, extra = sk, AAD_WELCOME, WELCOME_PT) and welcome_sig = SIG_WELCOME. */
+export function sealWelcome(p: SealWelcomeParams): { welcome: Uint8Array; welcomeSig: Uint8Array } {
+  const { inviterSignSk, ...unsigned } = p;
+  sized(inviterSignSk, KEY_LEN, 'inviterSignSk');
+  if (!equalBytes(ed25519.getPublicKey(inviterSignSk), decodeDR(p.inviterDr).signPk)) {
+    throw new Error('inviterSignSk does not match the inviter DR sign_pk');
+  }
+  const { welcome, sigInput } = sealWelcomeUnsigned(unsigned);
+  return { welcome, welcomeSig: ed25519.sign(sigInput, inviterSignSk) };
 }
 
 export type WelcomeErrorCode =
