@@ -75,7 +75,34 @@ recipient choosing.
 Either partner can close ("Not tonight"). A decision with no accepted event for
 24 hours closes quietly, judged from event times. Two decisions of the same
 kind: the one that started first wins while it is open; a later start is
-superseded. A decision left open for over a day no longer blocks.
+superseded. A decision left open for over a day no longer blocks. Whether a
+decision is superseded, and who holds the pick, never depends on when the log
+is read: a quiet close always lands 24 hours after the last move, however late
+it is noticed.
+
+## A partner clock far ahead (sync protocol 1a rule 7)
+
+A partner op dated more than 24 hours ahead keeps its own hlc but does not move
+our clock, so our next ops sort before it. Ruling (root, 2026-12-09, no op
+format or data model change):
+
+- Every move and "Not tonight" in `DecisionDrafts` refuses, without ticking the
+  clock, when it would sort at or before the decision's latest accepted event,
+  and throws `ClockBehindError` with the decision id, the partner whose event
+  is ahead and roughly how far. Core has no wording for it; the words and the
+  offered way out go to the owner with the decide-screens design.
+- `DecisionState.aheadMs` and `DecisionView.aheadMs` give how far the latest
+  accepted event is ahead of the `nowMs` it was derived at (0 within the 24 hour
+  limit), so the app can label or hide the decision.
+- A decision that far ahead is not superseded by a new start, because it starts
+  more than 24 hours after it; it stays open and flagged until its time comes,
+  and it never blocks a start (ours sort before it). A decision whose start we
+  hold is still playable; a partner move more than 24 hours after our last
+  accepted move quiet-closes it, as for any gap.
+- Known and accepted: the check is conservative. If the partner already made a
+  future-dated blind cut, our own cut in that round is refused though it would
+  have been accepted. The relay refuses calls from a phone more than 300 s off
+  its clock, so this is expected to be rare.
 
 ## Drawing options (design 7.4)
 
@@ -85,7 +112,10 @@ It prefers both-love, then one-love, then the rest; holds back options offered
 in the last two decisions of that kind unless too few remain; fills one slot
 (when 3 or more options are asked for and the setting is on) with something new
 or not done in 60 days, or for chores the most overdue; keeps the two partners'
-ideas in balance; breaks ties at random. When fewer match it says so, and when
+ideas in balance (author balance is applied before the love tiers, so an
+under-represented partner's best idea is taken before a better-loved idea from
+the partner who already has more); breaks ties at random. The held-back ideas
+are also out of the fresh slot unless too few others remain. When fewer match it says so, and when
 none match it names the one condition whose removal frees the most ideas. The
 mapping from each kind to energy, time, place and cost is one table in
 `core/src/conditions.ts`.

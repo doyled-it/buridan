@@ -440,3 +440,31 @@ describe('drawing options (properties)', () => {
     );
   });
 });
+
+describe('the fresh slot and the holdback', () => {
+  it('does not give the fresh slot to a held-back idea while enough others remain', () => {
+    const duo = new Duo();
+    const older = [0, 1, 2, 3, 4, 5].map((i) => duo.idea((i % 2) as Slot, 'eat', `Done ${i}`));
+    const fresh = duo.idea(0, 'eat', 'Never done');
+    for (const id of older) done(duo, 0, id, 10);
+    // The last decision offered the never-done idea, then was closed.
+    const last = duo.start(0, 'blind_cut', [fresh, older[0] as string, older[1] as string]);
+    duo.act(1, (x, m, now) => x.close(now, m, last));
+    for (let seed = 1; seed <= 20; seed++) {
+      const result = drawOptions(duo.model(), req('eat', 3), mulberry32(seed));
+      expect(result.options).not.toContain(fresh);
+      expect(result.options).toHaveLength(3);
+    }
+  });
+
+  it('still uses a held-back idea for the fresh slot when too few others remain', () => {
+    const duo = new Duo();
+    const older = [0, 1].map((i) => duo.idea((i % 2) as Slot, 'eat', `Done ${i}`));
+    const fresh = duo.idea(0, 'eat', 'Never done');
+    for (const id of older) done(duo, 0, id, 10);
+    const last = duo.start(0, 'blind_cut', [fresh, older[0] as string]);
+    duo.act(1, (x, m, now) => x.close(now, m, last));
+    const result = drawOptions(duo.model(), req('eat', 3), mulberry32(1));
+    expect(result.options).toContain(fresh);
+  });
+});

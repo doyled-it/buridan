@@ -115,6 +115,8 @@ export function drawOptions(model: ModelState, req: DrawRequest, rng: Rng): Draw
   // One slot for something new or not done lately; for chores, the most overdue.
   if (useFresh) {
     for (const source of sources) {
+      // Held-back ideas come in only when too few others remain, for this slot as for the rest.
+      if (source === reserve && pool.length >= count) break;
       const list = req.kind === 'chore' ? source : source.filter((c) => c.age > FRESH_AFTER_DAYS);
       if (list.length === 0) continue;
       const pick =

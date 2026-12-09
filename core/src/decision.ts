@@ -1,4 +1,5 @@
 import { KINDS, LIMITS, METHODS, type Conditions, type Kind, type Method } from './kinds';
+import { HLC_MAX_FUTURE_MS } from './hlc';
 import { compareStamps, isOpKey, otherSlot, type Slot, type Stamp } from './ops';
 import { OP, parseConditions } from './payloads';
 import type { DecisionEventRec, ModelState } from './state';
@@ -87,6 +88,13 @@ export interface DecisionState {
   startedAt: Stamp;
   lastAt: Stamp;
   endedAt?: Stamp;
+  /**
+   * How far the decision's latest accepted event is ahead of the `nowMs` it was
+   * derived at, in ms, when that is over the 24 hour limit of sync rule 7; else 0.
+   * Such an event came from a phone with a wrong clock. The app can label or hide
+   * the decision and show the clock warning. Meaningless when derived at nowMs 0.
+   */
+  aheadMs: number;
 }
 
 const KIND_SET: readonly string[] = KINDS;
@@ -99,10 +107,11 @@ function hasOnly(obj: Record<string, unknown>, keys: readonly string[]): boolean
   return Object.keys(obj).every((key) => keys.includes(key));
 }
 
-/** Reads a start event. Returns null when the payload is not a valid start. */
-export function parseStart(rec: DecisionEventRec): StartInfo | null {
-  const b = rec.body;
-  if (rec.type !== DECISION_OP.START || !isPlain(b)) return null;
+type StartFields = Pick<StartInfo, 'kind' | 'method' | 'conditions' | 'options'>;
+
+/** Checks a start payload. Returns null when it is not a valid start. */
+export function parseStartBody(b: unknown): StartFields | null {
+  if (!isPlain(b)) return null;
   if (!hasOnly(b, ['kind', 'method', 'conditions', 'options'])) return null;
   const { kind, method, options } = b as Record<string, unknown>;
   if (typeof kind !== 'string' || !KIND_SET.includes(kind)) return null;
@@ -115,14 +124,19 @@ export function parseStart(rec: DecisionEventRec): StartInfo | null {
   const conditions = parseConditions(b['conditions'] ?? {});
   if (!conditions.ok) return null;
   return {
-    id: rec.key,
-    at: rec.at,
-    startedBy: rec.at.by,
     kind: kind as Kind,
     method: method as Method,
     conditions: conditions.value,
     options: [...(options as string[])],
   };
+}
+
+/** Reads a start event. Returns null when the payload is not a valid start. */
+export function parseStart(rec: DecisionEventRec): StartInfo | null {
+  if (rec.type !== DECISION_OP.START) return null;
+  const fields = parseStartBody(rec.body);
+  if (!fields) return null;
+  return { id: rec.key, at: rec.at, startedBy: rec.at.by, ...fields };
 }
 
 const ms = (stamp: Stamp): number => Number(stamp.hlc >> 16n);
@@ -139,6 +153,11 @@ function finish(s: DecisionState, answer: string, chosenBy: Slot | null, at: Sta
   s.answer = answer;
   s.chosenBy = chosenBy;
   s.endedAt = at;
+}
+
+/** Where a quiet close lands: 24 hours after the last move, however late it is noticed. */
+function quietStamp(lastAt: Stamp): Stamp {
+  return { ...lastAt, hlc: BigInt(ms(lastAt) + QUIET_CLOSE_MS) << 16n };
 }
 
 function closeWith(s: DecisionState, reason: ClosedReason, at: Stamp): void {
@@ -168,6 +187,7 @@ function newState(info: StartInfo, picker: Slot, canPass: boolean): DecisionStat
     canPass,
     startedAt: info.at,
     lastAt: info.at,
+    aheadMs: 0,
   };
   if (!RUNNABLE_METHODS.includes(info.method)) {
     s.status = 'unsupported';
@@ -448,8 +468,7 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
           if (state.status !== 'open') break;
           if (compareStamps(event.at, state.startedAt) <= 0) continue;
           if (ms(event.at) - ms(state.lastAt) >= QUIET_CLOSE_MS) {
-            const quietAt = BigInt(ms(state.lastAt) + QUIET_CLOSE_MS) << 16n;
-            closeWith(state, 'quiet', { ...state.lastAt, hlc: quietAt });
+            closeWith(state, 'quiet', quietStamp(state.lastAt));
             break;
           }
           if (applyEvent(state, event)) {
@@ -461,7 +480,7 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
     }
 
     if (state.status === 'open' && nowMs - ms(state.lastAt) >= QUIET_CLOSE_MS) {
-      closeWith(state, 'quiet', state.lastAt);
+      closeWith(state, 'quiet', quietStamp(state.lastAt));
     }
 
     if (state.status === 'done' && state.chosenBy !== null && state.chosenBy !== undefined) {
@@ -473,6 +492,8 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
         handOver: state.method === 'you_choose',
       });
     }
+    state.aheadMs = Math.max(0, ms(state.lastAt) - nowMs);
+    if (state.aheadMs <= HLC_MAX_FUTURE_MS) state.aheadMs = 0;
     states.set(info.id, state);
     // An ended decision still blocks a start that falls before its end, so it stays until a later start passes it.
     if (state.closedReason !== 'superseded' && state.status !== 'unsupported') {
@@ -525,6 +546,8 @@ export interface DecisionView {
   rejected: string[];
   swapRequestedBy?: Slot;
   canPass: boolean;
+  /** See `DecisionState.aheadMs`. */
+  aheadMs: number;
 }
 
 function waitingOn(s: DecisionState): Slot[] {
@@ -579,6 +602,7 @@ export function decisionView(s: DecisionState, viewer: Slot): DecisionView {
     revealed,
     rejected: s.rejected,
     canPass: s.canPass && pickerMayChange(s),
+    aheadMs: s.aheadMs,
   };
   if (s.closedReason) view.closedReason = s.closedReason;
   if (s.answer !== undefined) view.answer = s.answer;
