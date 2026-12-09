@@ -20,5 +20,9 @@
     "typescript": "~6.0.3",
     "vitest": "^5.1.2",
     "wrangler": "^4.124.0"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
   }
 }
