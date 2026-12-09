@@ -1,0 +1,32 @@
+{{status}}
+{{nav title="Tonight" large="1" trail="avatars,plus"}}
+<main class="page">
+<div class="scroll">
+  <div class="pwrap">
+    <section class="card pointer">
+      {{av:p1 lg}}
+      <div class="txt display">Next pick: you</div>
+      <button class="tbtn">Pass it</button>
+    </section>
+  </div>
+  <section class="sec">
+    <h2 class="display h2" style="margin:0">What are we deciding?</h2>
+    <div class="kinds" role="radiogroup" aria-label="Kind">
+      <span class="kind on" role="radio" aria-checked="true">{{icon:utensils-crossed}}Eat{{icon:check tick}}</span>
+      <span class="kind" role="radio" aria-checked="false">{{icon:footprints}}Do</span>
+      <span class="kind" role="radio" aria-checked="false">{{icon:clapperboard}}Watch</span>
+      <span class="kind" role="radio" aria-checked="false">{{icon:brush-cleaning}}Chore</span>
+    </div>
+  </section>
+  <section class="sec">
+    <div class="chips"><span class="chip on">{{icon:check}}Weeknight in</span><span class="chip">Saturday out</span></div>
+    <div class="card rows" style="padding-top:0;padding-bottom:0">
+      <div class="row"><span class="k">Tonight</span><span class="val">Low energy, at home {{icon:chevron-right}}</span></div>
+      <div class="row"><span class="k">Method</span><span class="val">Blind cut, 3 options {{icon:chevron-right}}</span></div>
+    </div>
+  </section>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+</div>
+  <button class="btn btn-primary">{{icon:scissors}}Start blind cut</button>
+</main>
+{{tabs active="tonight"}}

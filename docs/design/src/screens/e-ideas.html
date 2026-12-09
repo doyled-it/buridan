@@ -1,0 +1,35 @@
+{{status}}
+{{nav title="Ideas" large="1" trail="plus"}}
+{{#android}}<div class="md-search">{{icon:search}}Search ideas</div>{{/android}}
+<main class="page" style="gap:12px">
+  <div class="chips" role="radiogroup" aria-label="Filter by kind">
+    <span class="chip on" role="radio" aria-checked="true">{{icon:check}}All</span><span class="chip" role="radio" aria-checked="false">Eat</span><span class="chip" role="radio" aria-checked="false">Do</span><span class="chip" role="radio" aria-checked="false">Watch</span><span class="chip" role="radio" aria-checked="false">Chore</span>
+  </div>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:utensils-crossed}}</span>
+      <div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span><span class="chip-ro">$$</span><span class="chip-ro">Thai</span></div><span class="badge">{{icon:heart filled}}You both love this</span></div>
+      <button class="react ico" aria-label="Your reaction: love it">{{icon:heart filled}}</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:footprints}}</span>
+      <div class="main"><div class="name display">Walk to the new bakery</div><div class="chips"><span class="chip-ro">Out</span><span class="chip-ro">Low energy</span><span class="chip-ro">Under 1 hour</span></div></div>
+      <button class="react ico" aria-label="Your reaction: fine">{{icon:check}}</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:clapperboard}}</span>
+      <div class="main"><div class="name display">Dune: Part Two</div><div class="chips"><span class="chip-ro">Movie</span><span class="chip-ro">Long</span></div></div>
+      <button class="react ico none" aria-label="React to this idea">{{icon:heart}}</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:brush-cleaning}}</span>
+      <div class="main"><div class="name display">Clean the oven</div><div class="chips"><span class="chip-ro">Heavy</span><span class="chip-ro">Last done 5 weeks ago</span></div></div>
+      <button class="react ico" aria-label="Your reaction: not for me">{{icon:ban}}</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:utensils-crossed}}</span>
+      <div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
+      <button class="react ico" aria-label="Your reaction: love it">{{icon:heart filled}}</button></div>
+  </article>
+  <div class="scroll-fade" style="position:absolute;inset:0;pointer-events:none"></div>
+</main>
+{{tabs active="ideas" fab="1" fade="1"}}

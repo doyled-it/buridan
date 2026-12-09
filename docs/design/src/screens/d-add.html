@@ -1,0 +1,38 @@
+{{#ios}}
+<div aria-hidden="true">
+  {{status}}
+  <h1 class="ios-large" style="margin:48px 0 0">Ideas</h1>
+</div>
+<div class="dim"></div>
+<div class="sheet">
+  <div class="grab"></div>
+  {{nav title="New idea" lead="close" trail="save"}}
+  <main class="page notabs nobar" style="padding-top:10px">
+{{/ios}}
+{{#android}}
+{{status}}
+{{nav title="New idea" lead="close" trail="save"}}
+<main class="page notabs">
+{{/android}}
+  <div class="field"><label>Name</label><div class="input focus">Thai takeout<span class="caret"></span></div></div>
+  <div class="field"><span class="lbl">Kind</span>
+    <div class="chips"><span class="chip on">{{icon:check}}Eat</span><span class="chip">Do</span><span class="chip">Watch</span><span class="chip">Chore</span></div>
+    <span class="hint">Guessed from the name. Tap to change.</span></div>
+  <div class="field"><span class="lbl">How</span>
+    <div class="chips"><span class="chip">Cook at home</span><span class="chip on">{{icon:check}}Order in</span><span class="chip">Go out</span></div></div>
+  <div class="field"><span class="lbl">Cost</span>
+    <div class="chips"><span class="chip">Free</span><span class="chip">$</span><span class="chip on">{{icon:check}}$$</span><span class="chip">$$$</span></div></div>
+  <div class="field"><span class="lbl">Cuisine, optional</span>
+    <div class="chips"><span class="chip on">{{icon:check}}Thai</span><span class="chip add">{{icon:plus}}Add cuisine</span></div></div>
+  <div class="field"><span class="lbl">Labels</span>
+    <div class="chips"><span class="chip">Just us</span><span class="chip">Date night</span><span class="chip add">{{icon:plus}}Label</span></div></div>
+  <div class="card rows" style="padding-top:0;padding-bottom:0"><div class="row"><span class="k">Time of day, day type</span><span class="val">Any {{icon:chevron-right}}</span></div></div>
+{{#ios}}
+  </main>
+</div>
+<div class="homebar" style="z-index:12"></div>
+{{/ios}}
+{{#android}}
+</main>
+{{homebar}}
+{{/android}}
