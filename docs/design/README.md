@@ -3,7 +3,7 @@
 Date: 2026-12-09. Status: **proposal, pending the owner's approval.** Mockups only, no app code.
 Design behaviour comes from [the design spec](../superpowers/specs/2026-12-09-buridan-design.md)
 (sections 1, 5, 7, 8.1, 8.8, 8.9); nothing here changes it. Process: the owner's `interface-craft`
-skill (plan, review against generic tells, build, critique, independent review). Review round 1 is
+skill (plan, review against generic tells, build, critique, independent review). Review rounds 1 and 2 are
 recorded at the end of the Critique section.
 
 **Recommendation: direction A, Stackyard.** Three directions are on one-page boards below; only A has
@@ -126,7 +126,7 @@ cut is shown), hand-off, empty (mascot), result, large text.
 1. **Start.** Home shows the pointer ("Next pick: you", "Pass it") and one question. Eat and
    Weeknight in are preselected, so it is one or two taps to "Start blind cut".
 2. **Blind cut.** The heading names whose turn it is ("Alex, cross off one." with Alex's avatar).
-   Tapping **Cut** commits at once and shows the strike with an inline **Undo** until Sam is in; there
+   Before cutting, each option has its own named **Cut** button (`b-cut`). Tapping it commits at once and shows the strike with an inline **Undo** until Sam is in (`b-cut-after`); there
    is no confirm step in the main flow (undo over confirm). The screen then collapses to a neutral
    "Your cut is in. Hidden until Sam is in." with "Undo my cut"; the struck cut is not shown again.
 3. **One phone, passed.** After a cut, a hand-off screen says "Pass the phone to Sam." in large type
@@ -221,7 +221,8 @@ or `android` (412 by 915), mode `light` or `dark`, rendered at 2x.
 | --- | --- | --- |
 | (a) Start a decision, with "Next pick: you" | `a-start` | all four |
 | (a) Pointer when it is Sam's pick, with the swap request | `a-start-partner` | iOS light and dark |
-| (b) Blind cut, your turn (cut made, inline Undo) | `b-cut` | all four |
+| (b) Blind cut, your turn, before cutting (a Cut button on each option) | `b-cut` | all four |
+| (b) Blind cut, after tapping Cut (struck card, inline Undo) | `b-cut-after` | all four |
 | (b) Blind cut, waiting for your partner (neutral) | `b-cut-waiting` | all four |
 | (b) Hand-off to the other partner | `b-handoff` | all four |
 | (b) Alternative with an explicit lock-in step | `b-cut-lockin` | iOS light |
@@ -229,11 +230,12 @@ or `android` (412 by 915), mode `light` or `dark`, rendered at 2x.
 | (d) Add an idea, keyboard up (form scrolls above it) | `d-add` | all four |
 | (d) Add an idea, whole form | `d-add-form` | iOS light and dark |
 | (e) Idea list | `e-ideas` | all four |
+| (e) Reaction picker on a chore (no "Not for me" offered, spec 7.1) | `e-ideas-picker` | iOS light and dark |
 | 150 percent text | `a-start-ios-light-large`, `e-ideas-ios-light-large` | iPhone light |
-| 200 percent text | `a-start`, `b-cut`, `c-result` with suffix `-xl` | iPhone light, Android dark |
+| 200 percent text | `a-start`, `b-cut`, `b-cut-after`, `c-result`, `d-add` with suffix `-xl` | iPhone light and Android dark (add screen: iPhone light, keyboard up) |
 
 The required 20 are `a-start`, `b-cut`, `c-result`, `d-add`, `e-ideas` x 2 platforms x 2 modes; the rest
-are extra states. 49 PNGs in total, about 2.7 MB. Behaviour shown, all from spec 7.x: the pointer, Pass it and the swap
+are extra states. 58 PNGs in total, about 3.1 MB. Behaviour shown, all from spec 7.x: the pointer, Pass it and the swap
 request (7.4); kind tiles and presets (7.4); the blind cut and Not tonight (7.4); "We did it" and the
 link (7.4); required fields as pre-filled chips and kind guessed from the name (7.1, 7.2); reactions
 private, only your own shown, "You both love this" only when both chose love (7.1, which also says not
@@ -388,7 +390,9 @@ First pass (before review round 1), what I fixed after looking at every render:
 
 Removed one accessory in the first pass: the donkey peeking over the pointer card.
 
-### Review round 1
+### Review rounds 1 and 2
+
+#### Round 1
 
 An independent reviewer looked at every PNG and recomputed contrast (it matched mine within 0.05).
 Verdict: agree with Stackyard on conditions; not ready for the owner. Changes, by item:
@@ -433,9 +437,51 @@ Verdict: agree with Stackyard on conditions; not ready for the owner. Changes, b
   with the donkey. The heading on iOS no longer crowds the glass buttons. "I'd really like to choose
   tonight" is drawn on the partner pointer state.
 
-Not done: a screen reader pass (needs a device); iOS Increase Contrast and Android high-contrast
-variants; B and C screens beyond the result; the list and add screens at 200 percent; real device
-chrome.
+(Item 14 note and the kind-tile icon size: round 1 claimed 32 px tile icons; round 2 found they
+rendered at about 15 px, see below.)
+
+#### Round 2
+
+The reviewer confirmed the round 1 fixes and found these. Changes:
+
+1. **The before-cut state was missing.** `b-cut-*` showed only the state after tapping Cut, and the Cut
+   controls existed only in the lock-in variant. `b-cut-*` is now the state before cutting, with a
+   named Cut button on every option (44 pt iOS, 48 dp Android, accessible names such as "Cut Thai
+   takeout"); `b-cut-after-*` is the struck card with inline Undo and "Hidden until Sam is in. You can
+   undo until then." The waiting and hand-off screens are unchanged and consistent with it. `-xl`
+   renders exist for both states.
+2. **Grain.** The 256-colour reduction dithered glass buttons, chips and icon tiles. Dithering is off
+   now. I looked at 2x crops of "Later", the cut card and a chip, light and dark: no grain.
+3. **Icon sizes.** A system-chrome rule (`.device svg.ic`) outranked the content icon sizes, so kind
+   tile icons were about 15 px rather than the 32 px I had claimed. Fixed by lowering that rule's
+   specificity; on screen the tile icons are now 32 px, chip checks 16 px, reaction glyphs 22 px.
+4. **Shadows clipped** under the result cut card and the pointer card: the scrolling region now has
+   padding for them.
+5. **Android 200 percent top bar:** "Not tonight" now scales with the title, and the title wraps
+   cleanly. The iOS glass buttons do not scale (still unscaled chrome).
+6. **"Undo my cut"** is flush with the left edge.
+7. **Stackyard board** no longer says "Indigo dusk" (ink blue and hay gold on near-neutral mist).
+8. **Dark selected fill** was murky olive; lifted to oklch(0.42 0.08 90) (and the Android nav pill the
+   same), contrast re-checked.
+9. **Extended FAB** covers no reaction in `e-ideas-android-*`: the Android list ends before it
+   (the fifth card is iOS only, where the tab bar is glass).
+10. **Result at 200 percent** fades out under the pinned buttons so the clipped cut card reads as
+    scrolling, not as a bug.
+11. **Barn Door's red bar** moved from cap height to the lower middle of the letters.
+12. **Add screen at 200 percent with the keyboard up** (iPhone, `d-add-ios-light-xl.png`). What a user
+    would see: the Name field at large size with the caret, the Kind label and chips (wrapped onto two
+    lines) and the hint, and the top of the "How" row peeking above the keyboard. The rest of the form is
+    reached by scrolling above the keyboard; Save stays in the toolbar; the keyboard does not scale with the
+    app's text, as on a real device. Drawn as a static image, so the scrolling itself is not shown.
+13. **Reaction picker.** `e-ideas-picker-ios-*` draws the menu opened from "Clean the oven" (a chore):
+    it offers "Love it" and "Fine" only, because spec 7.1 says "Not for me" does not apply to chores.
+    The Dune card still shows "Not for me", which is available there. The picker is a stand-in for the
+    system menu.
+
+What is still approximate: all native chrome and the keyboards; glass contrast (not computed); B and C
+beyond the result screen; the add and list screens at 200 percent without the keyboard; 256-colour
+PNGs (checked at 2x on glass, chips and tiles); the mark below 32 px; static images for motion; no
+screen reader pass; iOS Increase Contrast and Android high-contrast variants; real device chrome.
 
 ## Fonts and licenses
 
@@ -460,14 +506,15 @@ Figtree would ship in the app if A is chosen.
 ## How to render
 
 ```
-node docs/design/render.mjs                 # everything: 49 PNGs, mascot SVGs
+node docs/design/render.mjs                 # everything: 58 PNGs, mascot SVGs
 node docs/design/render.mjs --only meadow   # one direction
 node docs/design/contrast.mjs               # contrast ratios, exit 1 on failure
 ```
 
 Needs the preinstalled Playwright and Chromium. PNGs are 2x for screens and 1.5x for boards; when
-ImageMagick `convert` is present they are reduced to a 256-colour palette with maximum compression
-(text and flat fills are unaffected; soft shadows dither slightly), about 2.7 MB in total. A direction
+ImageMagick `convert` is present they are reduced to a 256-colour palette with dithering off and
+maximum compression (flat fills are exact, soft shadows step slightly; dithering had shown visible grain
+on glass buttons and chips), about 3.1 MB in total. A direction
 swap is a token swap: `src/tokens/<direction>.css` (fonts, radii, card and mascot style) plus the
 `-light` and `-dark` files (colour); cut marks per direction are in `src/strikes.mjs`. Each screen is
 one template in `src/screens/` shared by both platforms (B and C have their own result templates);
@@ -510,8 +557,8 @@ docs/design/
   png/
     boards/                stackyard.png, meadow.png, barndoor.png
     mascot-sheet.png       poses and mark, light and dark
-    stackyard/             a-start, a-start-partner, b-cut, b-cut-waiting, b-cut-lockin, b-handoff,
-                           c-result, d-add, d-add-form, e-ideas (per platform and mode as listed),
+    stackyard/             a-start, a-start-partner, b-cut, b-cut-after, b-cut-waiting, b-cut-lockin, b-handoff,
+                           c-result, d-add, d-add-form, e-ideas, e-ideas-picker (per platform and mode as listed),
                            plus -large (150 percent) and -xl (200 percent) renders
     meadow/, barndoor/     c-result-ios-light.png and c-result-ios-dark.png
   src/
