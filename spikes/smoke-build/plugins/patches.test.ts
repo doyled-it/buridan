@@ -30,6 +30,9 @@ test('swift patch applies to the installed expo-sharing template', () => {
   assert.doesNotMatch(out, /\n {4}handleShare\(\)\n {4}super\.viewWillAppear/, 'sheet must wait for Save');
   assert.match(out, /override func presentationAnimationDidFinish/);
   assert.match(out, /enum BuridanInbox/);
+  assert.match(out, /options: \[\.atomic, \.completeFileProtection\]/, 'inbox files are file-protected');
+  assert.match(out, /isExcludedFromBackup = true/);
+  assert.doesNotMatch(out, /should never be reached/);
   assert.match(out, /static let dirName = "buridan-inbox"/);
   assert.ok(out.startsWith('import Security\n'), 'import Security is at the top');
   assert.equal(out.split('import Security').length - 1, 1);

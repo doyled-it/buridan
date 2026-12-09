@@ -9,6 +9,8 @@ test('kotlin activity writes the inbox JSON and finishes without starting the ap
   assert.match(src, /File\(filesDir, "buridan-inbox"\)/);
   assert.match(src, /finish\(\)/);
   assert.doesNotMatch(src, /startActivity/);
+  assert.match(src, /Instant\.ofEpochMilli\(System\.currentTimeMillis\(\)\)/, 'millisecond timestamps only');
+  assert.doesNotMatch(src, /Instant\.now/);
   for (const key of ['id', 'savedAt', 'name', 'kind', 'value']) assert.match(src, new RegExp(`item\\.put\\("${key}"`));
 });
 

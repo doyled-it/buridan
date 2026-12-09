@@ -50,6 +50,8 @@ check('extension Swift: Save writes inbox item and probe, then completes', has(s
 const saveBlock = swift.slice(swift.indexOf('BuridanInbox.save(payloads'), swift.indexOf('} else {', swift.indexOf('BuridanInbox.save(payloads')));
 check('extension Swift: Save closes the sheet and never opens the host app', has(saveBlock, 'BuridanProbe.run', 'completeRequest') && !/openParentApp|saveToUserDefaults/.test(saveBlock));
 check('extension Swift: sheet waits for Save (viewWillAppear does not process)', !/handleShare\(\)\n\s*super\.viewWillAppear/.test(swift));
+check('extension Swift: inbox is file-protected and excluded from backup', has(swift, 'options: [.atomic, .completeFileProtection]', 'isExcludedFromBackup = true'));
+check('extension Swift: stale didSelectPost comment replaced', !swift.includes('should never be reached'));
 check('extension Swift: action button titled Save', has(swift, 'override func presentationAnimationDidFinish', 'title = "Save"'));
 check('extension Swift: probe patched in', has(swift, 'enum BuridanProbe', 'BuridanProbe.run(appGroupId'));
 check('xcode: extension target exists as app-extension', has(pbx, 'name = expo-sharing-extension;', 'com.apple.product-type.app-extension'));
@@ -68,6 +70,7 @@ check('android: default notification channel meta-data', has(manifest, 'default_
 if (androidShareMode === 'activity') {
   const kt = path.join(droid, 'app/src/main/java', ...androidPackage.split('.'), 'ShareReceiverActivity.kt');
   check('android: share activity Kotlin file generated', existsSync(kt) && read(kt).startsWith(`package ${androidPackage}\n`));
+  check('android: Kotlin writes millisecond timestamps', existsSync(kt) && read(kt).includes('Instant.ofEpochMilli(System.currentTimeMillis())'));
   check('android: share activity is a task-less translucent SEND text/plain target', has(manifest, 'android:name=".ShareReceiverActivity"', 'Theme.Translucent.NoTitleBar', 'android:taskAffinity=""', 'android:excludeFromRecents="true"'));
   const main = manifest.slice(manifest.indexOf('android:name=".MainActivity"'), manifest.indexOf('</activity>', manifest.indexOf('android:name=".MainActivity"')));
   check('android: main activity does not take the share (app stays in the background)', !main.includes('android.intent.action.SEND'));

@@ -42,7 +42,8 @@ class ShareReceiverActivity : Activity() {
     val id = UUID.randomUUID().toString()
     val item = JSONObject()
     item.put("id", id)
-    item.put("savedAt", Instant.now().toString())
+    // Millisecond precision (3 fractional digits): newer Android can print 6 or 9, which Hermes may not parse.
+    item.put("savedAt", Instant.ofEpochMilli(System.currentTimeMillis()).toString())
     item.put("name", if (title.isNullOrBlank()) text.lineSequence().first() else title)
     item.put("kind", if (text.startsWith("http://") || text.startsWith("https://")) "url" else "text")
     item.put("value", text)

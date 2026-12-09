@@ -5,8 +5,8 @@
 // config plugins in Node, which cannot require sibling .ts files. TypeScript still checks it (checkJs).
 
 // The iOS bundle id and the Android package are DIFFERENT strings on purpose: Android package names
-// forbid hyphens, Apple bundle ids allow them. The owner uses the same pattern for another app
-// (iOS com.doyled-it.sotto, Android com.doyledit.sotto). Both are defined here and nowhere else.
+// forbid hyphens, Apple bundle ids allow them. This is the owner's existing pattern. Both are defined
+// here and nowhere else.
 /** iOS bundle id (the app group, extension id and keychain group are derived from it). */
 const DEFAULT_IOS_BUNDLE_ID = 'com.doyled-it.buridan.smoke';
 /** Android package (no hyphens allowed). Use this one for the Firebase Android app. */

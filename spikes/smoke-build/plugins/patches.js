@@ -19,6 +19,10 @@ const SECURE_STORE_NO_AUTH_SUFFIX = ':no-auth';
 const CALL_ANCHOR = '        saveToUserDefaults(payload)\n';
 const OPEN_ANCHOR = '        openParentApp()\n';
 const VIEW_WILL_APPEAR_ANCHOR = '    // Immediately start processing when view appears\n    handleShare()\n';
+const DID_SELECT_COMMENT_ANCHOR =
+  '    // This is called if the standard Apple UI "Post" button is pressed.\n' +
+  '    // Since we are redirecting immediately in viewWillAppear, should never be reached,\n' +
+  '    // but good to have.\n';
 const LIFECYCLE_ANCHOR = '  // MARK: - Lifecycle\n';
 
 /**
@@ -34,13 +38,18 @@ const LIFECYCLE_ANCHOR = '  // MARK: - Lifecycle\n';
  */
 function patchExtensionSwift(source, constants) {
   if (source.includes('BuridanProbe')) return source; // idempotent
-  for (const anchor of [CALL_ANCHOR, OPEN_ANCHOR, VIEW_WILL_APPEAR_ANCHOR, LIFECYCLE_ANCHOR]) {
+  for (const anchor of [CALL_ANCHOR, OPEN_ANCHOR, VIEW_WILL_APPEAR_ANCHOR, LIFECYCLE_ANCHOR, DID_SELECT_COMMENT_ANCHOR]) {
     if (!source.includes(anchor)) {
       throw new Error(`withShareExtensionExtras: anchor not found in ShareIntoViewController.swift: ${anchor.trim()}`);
     }
   }
   const patched = source
     .replace(VIEW_WILL_APPEAR_ANCHOR, '')
+    .replace(
+      DID_SELECT_COMMENT_ANCHOR,
+      '    // Called when the sheet action button (Save, or Post) is tapped. This is now the ONLY entry point: the\n' +
+        '    // sheet no longer processes the share on its own, and handleShare saves without opening the app.\n'
+    )
     .replace(
       LIFECYCLE_ANCHOR,
       `  override func presentationAnimationDidFinish() {
@@ -74,8 +83,12 @@ enum BuridanInbox {
       print("BuridanInbox: no app group container")
       return
     }
-    let dir = container.appendingPathComponent(dirName, isDirectory: true)
+    var dir = container.appendingPathComponent(dirName, isDirectory: true)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // Spike hygiene for the plaintext queue: keep it out of device backups.
+    var resourceValues = URLResourceValues()
+    resourceValues.isExcludedFromBackup = true
+    try? dir.setResourceValues(resourceValues)
     let savedAt = ISO8601DateFormatter().string(from: Date())
     for payload in payloads {
       let id = UUID().uuidString
@@ -87,7 +100,7 @@ enum BuridanInbox {
         "value": payload.value,
       ]
       guard let data = try? JSONSerialization.data(withJSONObject: item, options: [.sortedKeys]) else { continue }
-      try? data.write(to: dir.appendingPathComponent("\\(id).json"), options: .atomic)
+      try? data.write(to: dir.appendingPathComponent("\\(id).json"), options: [.atomic, .completeFileProtection])
     }
   }
 }

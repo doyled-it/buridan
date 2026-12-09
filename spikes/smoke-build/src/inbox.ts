@@ -48,3 +48,47 @@ export function isStaleItem(item: InboxItem, builtAt: string | null): boolean {
 export function sortItems(items: readonly InboxItem[]): InboxItem[] {
   return [...items].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt) || a.id.localeCompare(b.id));
 }
+
+/** One file waiting in the inbox, as the store sees it. */
+export type InboxFile = {
+  name: string;
+  read: () => Promise<string>;
+  /** Moves the file out of the inbox so it is imported once. */
+  move: () => Promise<void>;
+};
+
+/**
+ * Imports files one by one. A file that cannot be read, parsed or moved (for example because another sync
+ * already moved it) is counted and skipped; it never stops the others and never throws.
+ */
+export async function importAll(files: readonly InboxFile[]): Promise<{ imported: InboxItem[]; unreadable: number }> {
+  const imported: InboxItem[] = [];
+  let unreadable = 0;
+  for (const file of files) {
+    try {
+      const item = parseInboxItem(await file.read());
+      if (!item) {
+        unreadable += 1;
+        continue;
+      }
+      await file.move();
+      imported.push(item);
+    } catch {
+      unreadable += 1;
+    }
+  }
+  return { imported, unreadable };
+}
+
+/** Shares one in-flight promise between overlapping callers, so two triggers never run the same work twice. */
+export function singleFlight<A, T>(work: (arg: A) => Promise<T>): (arg: A) => Promise<T> {
+  let running: Promise<T> | null = null;
+  return (arg) => {
+    if (!running) {
+      running = work(arg).finally(() => {
+        running = null;
+      });
+    }
+    return running;
+  };
+}

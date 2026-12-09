@@ -62,7 +62,7 @@ Decided by the owner and defined only in `src/identity.js`:
 - iOS bundle id `com.doyled-it.buridan.smoke`; share extension `com.doyled-it.buridan.smoke.ShareExtension`;
   App Group `group.com.doyled-it.buridan.smoke`; keychain group `BT49H68QB4.com.doyled-it.buridan.smoke.shared`.
 - Android package `com.doyledit.buridan.smoke`. It differs from the iOS id because Android package names forbid
-  hyphens (same pattern as the sotto app).
+  hyphens (the owner's existing pattern).
 - Apple Team ID `BT49H68QB4` (not a secret).
 
 Apple documents hyphens as valid in bundle ids (CFBundleIdentifier, read 2026-12-09). I could not find a written
@@ -237,7 +237,8 @@ The iPhone must run iOS 18 or later (the app and the share extension are built f
    tap from a closed app).
 5. In Safari open any page, tap Share, scroll the app row and choose **Buridan Smoke** (the extension's
    display name; if it is not in the row, tap More and enable it). A sheet shows the page title (you can edit
-   it) and a button titled Save. Tap **Save**. The sheet closes and you stay in Safari; the app does NOT open.
+   it) and a button titled Save (it may read Post: the retitle is an unofficial trick, and either button
+   does the same). Tap it. The sheet closes and you stay in Safari; the app does NOT open.
 6. Now open Buridan Smoke yourself. It imports the saved item when it comes to the foreground. Expect PASS on
    "Saved from share sheet, imported by app" (with the page title and the save time), Extension wrote to shared
    container and Extension read shared keychain item.

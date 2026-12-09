@@ -77,6 +77,7 @@ export default function App() {
   const [copied, setCopied] = useState(false);
 
   const [items, setItems] = useState<InboxItem[]>([]);
+  const [unreadable, setUnreadable] = useState(0);
 
   const registerPush = useCallback(async () => {
     setPushError(null);
@@ -126,6 +127,7 @@ export default function App() {
     }
     if (identity) resetInbox(identity.appGroupId);
     setItems([]);
+    setUnreadable(0);
     await clearLaunchPush().catch(() => undefined);
     setReceived(null);
     setProbe(null);
@@ -136,9 +138,11 @@ export default function App() {
   const loadInbox = useCallback(async () => {
     if (!identity) return;
     try {
-      setItems(await syncInbox(identity.appGroupId));
+      const result = await syncInbox(identity.appGroupId);
+      setItems(result.items);
+      setUnreadable(result.unreadable);
     } catch {
-      setItems([]);
+      // Keep what is shown: a failed sync must never hide an earlier result.
     }
   }, [identity]);
 
@@ -215,6 +219,9 @@ export default function App() {
         </View>
 
         <Text style={[styles.section, { color: colors.text }]}>Imported from the inbox</Text>
+        {unreadable > 0 && (
+          <Text style={[styles.warn, { color: colors.warn }]}>{unreadable} inbox file(s) could not be read.</Text>
+        )}
         {items.length === 0 ? (
           <Text style={{ color: colors.sub }}>Nothing yet.</Text>
         ) : (
