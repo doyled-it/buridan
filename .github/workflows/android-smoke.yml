@@ -111,7 +111,7 @@ jobs:
           apk="$RUNNER_TEMP/prebuild/android/app/build/outputs/apk/release/app-release.apk"
           test -f "$apk"
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
-          "$aapt2" dump badging "$apk" | grep -q "^package: name='$APP_ID'"
+          "$aapt2" dump badging "$apk" | grep -qF -- "package: name='$APP_ID'"
           cp "$apk" "$RUNNER_TEMP/buridan-smoke.apk"
           sha256sum "$RUNNER_TEMP/buridan-smoke.apk"
 

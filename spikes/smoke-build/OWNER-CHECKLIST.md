@@ -41,8 +41,9 @@ The phones still have to prove what is listed under "What the phones still have 
 | 10 | Test on the iPhone | Partner | **Yes, in her hands** | $0 |
 | 11 | Report results | Owner and partner | No | $0 |
 
-Step 5b is an optional extra way to get the APK onto the phone. Steps 1 to 7 need no iPhone, so they can all happen before she moves in (end of December). Steps 8 to 10 need
-her phone physically at the Mac Mini, about 30 minutes. If she cannot be there, use "Fallback: iPhone without
+Step 5b is an optional extra way to get the APK onto the phone. Steps 1 to 7 need no iPhone, so they can all
+happen before she moves in (end of December). Steps 8 to 10 need her phone physically at the Mac Mini, about 30
+minutes. If she cannot be there, use "Fallback: iPhone without
 the Mac Mini" near the end instead of steps 8 to 10.
 
 No Expo cloud builds are used, so the EAS build quota and queue do not matter. Expo is only used for the
