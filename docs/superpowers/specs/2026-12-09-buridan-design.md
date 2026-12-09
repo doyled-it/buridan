@@ -688,7 +688,9 @@ approval. This document fixes behavior, not appearance.
      - privacy policy;
      - store listings and declarations;
      - public builds without unsigned over-the-air updates.
-4. **Watch catalog:** each couple lists their streaming services, and Watch
+4. **Watch catalog** (the owner chose "right after the core", so it can start
+   once stage 1a's two weeks of real use are done, alongside stage 1b): each
+   couple lists their streaming services, and Watch
    decisions can offer real titles they can stream tonight, narrowed by genre
    or mood. Check the terms of the movie database (TMDB, whose streaming data
    comes from JustWatch) first.
