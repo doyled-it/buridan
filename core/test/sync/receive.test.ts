@@ -4,6 +4,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { concat, len32, u16, u32, u64, u8 } from '../../src/sync/bytes';
+import { hlcReceive, hlcTooFarAhead } from '../../src/hlc';
 import { deviceIdOf } from '../../src/sync/kdf';
 import { aadOp, encodeHdr, sigOpInput } from '../../src/sync/layouts';
 import type { RosterEntry } from '../../src/sync/layouts';
@@ -547,9 +548,23 @@ describe('rule 7: hlc', () => {
     expect(counterOf(r.state, A)).toBe(1n);
   });
 
-  it('exactly 24 h ahead is not flagged', () => {
-    const edge = hlcAt(NOW + BigInt(HLC_MAX_FUTURE_MS), 0xffffn);
-    expect(receiveOp(fresh(), op(A, 1n, { hlc: edge }), ctx()).outcome.type).toBe('applied');
+  it('the 24 h boundary agrees with hlcReceive: logical 0 passes, any logical above 0 is flagged', () => {
+    const limitMs = NOW + BigInt(HLC_MAX_FUTURE_MS);
+    for (const [logical, flagged] of [
+      [0n, false],
+      [1n, true],
+      [0xffffn, true],
+    ] as const) {
+      const hlc = hlcAt(limitMs, logical);
+      const r = receiveOp(fresh(), op(A, 1n, { hlc }), ctx());
+      expect(r.outcome.type).toBe(flagged ? 'hlc_flagged' : 'applied');
+      // One decision: the receiver flags exactly when the clock refuses to adopt.
+      expect(hlcReceive(0n, hlc, Number(NOW)).flagged).toBe(flagged);
+      expect(hlcTooFarAhead(hlc, NOW)).toBe(flagged);
+    }
+    // One millisecond below the limit never flags, whatever the logical bits.
+    const below = hlcAt(limitMs - 1n, 0xffffn);
+    expect(receiveOp(fresh(), op(A, 1n, { hlc: below }), ctx()).outcome.type).toBe('applied');
   });
 
   it('hlc 0 is applied; hlc 2^64 - 1 is flagged and kept as the author sent it', () => {

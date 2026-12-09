@@ -1,9 +1,10 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { DecodeError, equalBytes } from './bytes';
+import { hlcTooFarAhead } from '../hlc';
 import { deviceIdOf, sha256 } from './kdf';
 import { HDR_LEN, decodeHdr } from './layouts';
 import type { Hdr, RosterEntry } from './layouts';
-import { ENV_MAX, HLC_MAX_FUTURE_MS, MAX_PENDING } from './limits';
+import { ENV_MAX, MAX_PENDING } from './limits';
 import { OpenError, openInner, parseWire, verifyWireSig } from './seal';
 import type { ParsedWire, VvEntry } from './seal';
 
@@ -318,7 +319,7 @@ function processNext(
     payload: inner.payload,
   };
   // Rule 7: too far ahead of local time is flagged; the stored hlc stays the author's.
-  const flagged = inner.hlc >> 16n > ctx.nowMs + BigInt(HLC_MAX_FUTURE_MS);
+  const flagged = hlcTooFarAhead(inner.hlc, ctx.nowMs);
   return {
     state: advance(state, dev, counter, hash),
     outcome: flagged
