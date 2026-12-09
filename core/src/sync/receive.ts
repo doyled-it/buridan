@@ -35,8 +35,9 @@ import { addDevice, hasFreeSlot } from './roster';
 // hole is filled or the roster has changed.
 //
 // The roster grows only from `device_add` ops (0x0001), validated in roster.ts
-// when the op is next in line. An invalid one is `rejected invalid_device_add`
-// and changes nothing. A signer outside the roster is `parked` (raw bytes kept,
+// when the op is next in line. An invalid one is a validly signed bad item: it
+// consumes the author's counter, applies nothing and leaves the roster alone
+// (`consumed_bad_item`, reason from `addDevice`). A signer outside the roster is `parked` (raw bytes kept,
 // signature unchecked, nothing applied) while a slot is still free, and is
 // retried after every roster change. With both slots held no unknown device
 // can ever become valid, so such an item is `rejected unknown_device`.
@@ -55,12 +56,21 @@ const BUCKET = 256n;
 export type UpdateReason = 'version' | 'kind' | 'key_class' | 'epoch' | 'unknown_critical_type';
 export type StopReason = 'equivocation' | UpdateReason;
 export type ConsumedReason =
-  'aead' | 'malformed' | 'inner_mismatch' | 'padding' | 'vv_ahead' | 'flags';
+  | 'aead'
+  | 'malformed'
+  | 'inner_mismatch'
+  | 'padding'
+  | 'vv_ahead'
+  | 'flags'
+  // device_add checks (roster.ts)
+  | 'bad_device_id'
+  | 'bad_signer'
+  | 'same_slot'
+  | 'occupied';
 export type RejectReason =
   | 'malformed'
   | 'wrong_couple'
   | 'unknown_device'
-  | 'invalid_device_add'
   | 'counter_zero'
   | 'stream_stopped'
   | 'pending_full';
@@ -355,14 +365,12 @@ function processNext(
     };
   }
 
-  // A device_add must be valid against the roster now. Otherwise it is
-  // rejected and nothing changes (the counter does not move either).
+  // A device_add must be valid against the roster now. Otherwise it is a bad
+  // item like any other: the counter is consumed, nothing is applied.
   let roster = state.roster;
   if (inner.opType === OP_DEVICE_ADD) {
     const added = addDevice(state.roster, hdr.deviceId, inner.payload);
-    if (!added.ok) {
-      return { state, outcome: { type: 'rejected', reason: 'invalid_device_add' } };
-    }
+    if (!added.ok) return consume(added.reason);
     roster = added.roster;
   }
 

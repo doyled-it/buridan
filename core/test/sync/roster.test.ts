@@ -212,37 +212,46 @@ describe('device_add in the reducer', () => {
     expect(counterOf(r.state, A)).toBe(1n);
   });
 
+  /** An invalid device_add consumes the counter, applies nothing, leaves the roster alone. */
+  const consumed = (
+    before: ReceiverState,
+    r: ReturnType<typeof receiveOp>,
+    counter: bigint,
+    reason: string,
+  ) => {
+    expect(r.outcome).toEqual({ type: 'consumed_bad_item', device: A.hex, counter, reason });
+    expect(r.state.roster).toEqual(before.roster);
+    expect(counterOf(r.state, A)).toBe(counter);
+  };
+
   it('device_add into an occupied slot is rejected', () => {
     const s = joiner([entry(A, 0), entry(B, 1)]);
-    const r = receiveOp(s, addOp(A, 1n, dr(C, 1)), ctx());
-    expect(r.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-    expect(r.state).toEqual(s);
+    consumed(s, receiveOp(s, addOp(A, 1n, dr(C, 1)), ctx()), 1n, 'occupied');
 
     // A revoked occupant still holds the slot.
     const revoked = joiner([entry(A, 0), entry(B, 1, { status: 1 })]);
-    const r2 = receiveOp(revoked, addOp(A, 1n, dr(C, 1)), ctx());
-    expect(r2.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-    expect(r2.state).toEqual(revoked);
+    consumed(revoked, receiveOp(revoked, addOp(A, 1n, dr(C, 1)), ctx()), 1n, 'occupied');
 
     // After a first add, a second add into the same slot is invalid.
     const first = receiveOp(joiner(), addOp(A, 1n, dr(B, 1)), ctx());
     const second = receiveOp(first.state, addOp(A, 2n, dr(C, 1)), ctx());
-    expect(second.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-    expect(second.state).toEqual(first.state);
+    consumed(first.state, second, 2n, 'occupied');
     expect(rosterIds(second.state)).toEqual([A.hex, B.hex]);
   });
 
   it('device_add from the same slot is rejected', () => {
     const s = joiner();
-    const r = receiveOp(s, addOp(A, 1n, dr(C, 0)), ctx());
-    expect(r.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-    expect(r.state).toEqual(s);
-    // The added device would sit in the signer's own slot: also refused when
-    // the signer is the slot 1 device adding another slot 1 device.
+    consumed(s, receiveOp(s, addOp(A, 1n, dr(C, 0)), ctx()), 1n, 'same_slot');
+    // The signer is the slot 1 device adding another slot 1 device.
     const s1 = joiner([entry(A, 0), entry(B, 1)]);
     const r1 = receiveOp(s1, addOp(B, 1n, dr(C, 1)), ctx());
-    expect(r1.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-    expect(r1.state).toEqual(s1);
+    expect(r1.outcome).toEqual({
+      type: 'consumed_bad_item',
+      device: B.hex,
+      counter: 1n,
+      reason: 'same_slot',
+    });
+    expect(r1.state.roster).toEqual(s1.roster);
   });
 
   it('rejects a device_add whose payload, authority or zero fields are wrong', () => {
@@ -260,15 +269,32 @@ describe('device_add in the reducer', () => {
       withByte(DR_LEN + 5, 9),
       withByte(DR_LEN + 40, 9),
     ]) {
-      const r = receiveOp(s, addOp(A, 1n, dr(B, 1), payload), ctx());
-      expect(r.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-      expect(r.state).toEqual(s);
+      consumed(s, receiveOp(s, addOp(A, 1n, dr(B, 1), payload), ctx()), 1n, 'malformed');
     }
     // checkDR failing: device id not derived from the sign key.
     const forged = encodeDeviceAdd({ ...dr(B, 1), deviceId: C.id });
-    const rf = receiveOp(s, addOp(A, 1n, dr(B, 1), forged), ctx());
-    expect(rf.outcome).toEqual({ type: 'rejected', reason: 'invalid_device_add' });
-    expect(rf.state).toEqual(s);
+    consumed(s, receiveOp(s, addOp(A, 1n, dr(B, 1), forged), ctx()), 1n, 'bad_device_id');
+  });
+
+  it('an author next data op applies after an invalid device_add', () => {
+    const s = joiner([entry(A, 0), entry(B, 1)]);
+    const bad = addOp(A, 1n, dr(C, 1));
+    const next = op(A, 2n, { payload: Uint8Array.of(4, 2) });
+    // In order, and with the data op buffered before the bad device_add.
+    for (const order of [
+      [bad, next],
+      [next, bad],
+    ]) {
+      const { state, outcomes } = feed(s, order);
+      expect(outcomes.filter((o) => o.type === 'consumed_bad_item')).toHaveLength(1);
+      expect(outcomes.filter((o) => o.type === 'applied')).toHaveLength(1);
+      expect(counterOf(state, A)).toBe(2n);
+      expect(state.pending).toHaveLength(0);
+      expect(state.roster).toEqual(s.roster);
+    }
+    // A replay of the bad item is a duplicate, not a second consumption.
+    const done = feed(s, [bad, next]).state;
+    expect(receiveOp(done, bad, ctx()).outcome.type).toBe('duplicate');
   });
 
   it('a device_add from an unknown or revoked device never changes the roster', () => {
