@@ -1,7 +1,7 @@
 # Buridan: sync and key protocol, stage 1a (v1)
 
-Date: 2026-12-09. Status: stage 1a contract, revised after three independent
-security reviews; for owner approval. Implements design sections 7.8, 7.9, 8.3
+Date: 2026-12-09. Status: stage 1a contract, revised after independent
+security reviews; approved by the owner on 2026-12-09. Implements design sections 7.8, 7.9, 8.3
 to 8.6, 8.11 and 10 for **stage 1a only**. Rotation, device removal, snapshots,
 personal lists and the recovery key are in
 [sync-protocol-1b](2026-12-09-sync-protocol-1b.md), a draft that is **not yet
@@ -61,7 +61,7 @@ changes in the decisions table (D20 changes the design's pairing text).
 | D17 | 1b | pending | Freeze a phone before removing it (10 min, 5 a day) | A removed phone cannot write for up to 10 minutes; open item R4 may replace it. |
 | D18 | 1b | pending | Private list capped at 2 MiB per partner | "Private list is full" appears alone, never starving the shared list. |
 | D19 | 1b | pending | 2 key rotations a day | Caps how fast a hostile partner can churn devices; open item R5. |
-| D20 | 1a | **awaiting owner** | **Design change:** in-person pairing is one scan plus one yes/no tap on the inviting phone ("Does <partner>'s phone show 'Paired with <you>'?"), replacing the design's "needs no comparison step". Options: no tap (design text), the tap (recommended), a second scan (rejected by the owner) | A few seconds more than a bare scan, no second camera step. Until Yes nothing is sealed or uploaded and a No or timeout means start over with a new space. Residual risk: Someone who photographed the QR (with or without the relay) can only get in if the inviter taps Yes while the partner's phone does not show 'Paired with <you>'; otherwise pairing fails visibly and they get nothing sealed under a real key. |
+| D20 | 1a | approved by the owner 2026-12-09 (one scan plus the yes/no tap, with post-quantum) | **Design change:** in-person pairing is one scan plus one yes/no tap on the inviting phone ("Does <partner>'s phone show 'Paired with <you>'?"), replacing the design's "needs no comparison step". Options: no tap (design text), the tap (recommended), a second scan (rejected by the owner) | A few seconds more than a bare scan, no second camera step. Until Yes nothing is sealed or uploaded and a No or timeout means start over with a new space. Residual risk: Someone who photographed the QR (with or without the relay) can only get in if the inviter taps Yes while the partner's phone does not show 'Paired with <you>'; otherwise pairing fails visibly and they get nothing sealed under a real key. |
 
 ## 1. Summary, notation and primitives
 
