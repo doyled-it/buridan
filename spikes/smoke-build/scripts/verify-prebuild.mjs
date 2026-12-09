@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// Inspects a generated native project (from scripts/prebuild-scratch.mjs) and fails if anything
+// the smoke build depends on is missing. Usage: node scripts/verify-prebuild.mjs [dir] [--expect-google-services]
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2);
+const expectGoogle = args.includes('--expect-google-services');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dir = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(here, '..', '.scratch', 'prebuild'));
+const ios = path.join(dir, 'ios');
+const droid = path.join(dir, 'android');
+
+const bundle = process.env.BURIDAN_BUNDLE_ID ?? 'com.example.buridan.smoke';
+const group = `group.${bundle}`;
+const keychain = `$(AppIdentifierPrefix)${bundle}.shared`;
+
+const read = (p) => readFileSync(p, 'utf8');
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : detail ? `  (${detail})` : ''}`);
+  if (!ok) failures += 1;
+}
+const has = (text, ...needles) => needles.every((n) => text.includes(n));
+
+const appDir = readdirSync(ios).find((d) => existsSync(path.join(ios, d, `${d}.entitlements`)));
+const appEnt = read(path.join(ios, appDir, `${appDir}.entitlements`));
+const extDir = path.join(ios, 'expo-sharing-extension');
+const extEnt = read(path.join(extDir, 'expo-sharing-extension.entitlements'));
+const extInfo = read(path.join(extDir, 'Info.plist'));
+const swift = read(path.join(extDir, 'ShareIntoViewController.swift'));
+const pbx = read(path.join(ios, readdirSync(ios).find((d) => d.endsWith('.xcodeproj')), 'project.pbxproj'));
+
+check('app entitlement: app group', has(appEnt, 'com.apple.security.application-groups', group));
+check('app entitlement: keychain access group', has(appEnt, 'keychain-access-groups', keychain));
+check('app entitlement: aps-environment', has(appEnt, 'aps-environment'));
+check('extension entitlement: app group', has(extEnt, 'com.apple.security.application-groups', group));
+check('extension entitlement: keychain access group', has(extEnt, 'keychain-access-groups', keychain));
+check('extension Info.plist: share-services point', has(extInfo, 'com.apple.share-services', 'ShareIntoViewController'));
+check('extension Info.plist: activation rule text and URL', has(extInfo, 'NSExtensionActivationSupportsText', 'NSExtensionActivationSupportsWebURLWithMaxCount'));
+check('extension Info.plist: keychain group key', has(extInfo, 'BuridanKeychainGroup', keychain));
+check('extension Info.plist: app group id', has(extInfo, '<key>AppGroupId</key>', group));
+check('extension Swift: probe patched in', has(swift, 'enum BuridanProbe', 'BuridanProbe.run(appGroupId'));
+check('xcode: extension target exists as app-extension', has(pbx, 'name = expo-sharing-extension;', 'com.apple.product-type.app-extension'));
+check('xcode: extension bundle id', pbx.includes(`PRODUCT_BUNDLE_IDENTIFIER = "${bundle}.ShareExtension";`));
+check('xcode: extension deployment target 18.0', pbx.includes('IPHONEOS_DEPLOYMENT_TARGET = "18.0";') && !pbx.includes('IPHONEOS_DEPLOYMENT_TARGET = "16.4";'));
+check('xcode: app deployment target 18.0', pbx.includes('IPHONEOS_DEPLOYMENT_TARGET = 18.0;'));
+check('xcode: extension embedded in app', has(pbx, 'expo-sharing-extension.appex in Embed Foundation Extensions'));
+check('xcode: extension has its entitlements file', pbx.includes('CODE_SIGN_ENTITLEMENTS = "expo-sharing-extension/expo-sharing-extension.entitlements"'));
+
+const manifest = read(path.join(droid, 'app/src/main/AndroidManifest.xml'));
+const gradleApp = read(path.join(droid, 'app/build.gradle'));
+check('android: SEND text/plain intent filter', has(manifest, 'android.intent.action.SEND"', 'android:mimeType="text/plain"'));
+check('android: default notification channel meta-data', has(manifest, 'default_notification_channel_id'));
+const gsApplied = gradleApp.includes('com.google.gms.google-services');
+check(`android: google-services plugin ${expectGoogle ? 'applied' : 'NOT applied'} (file ${expectGoogle ? 'present' : 'absent'})`, gsApplied === expectGoogle);
+
+console.log(failures === 0 ? '\nAll native checks passed.' : `\n${failures} native check(s) FAILED.`);
+process.exit(failures === 0 ? 0 : 1);
