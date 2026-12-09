@@ -21,7 +21,7 @@ all the screens, on iPhone and Android, light and dark.
   owner.
 - **Brand.** The code is AGPL-3.0. The name "Buridan" and the donkey mascot artwork are the owner's project
   brand and are not licensed with the code. See [mascot/README.md](mascot/README.md) and the root NOTICE. A
-  trademark search is planned before launch and is tracked on the launch issue in the roadmap (`roadmap.json`), not yet a GitHub issue.
+  trademark search is planned before launch.
 
 ## The brief, grounded
 
