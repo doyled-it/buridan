@@ -1,6 +1,6 @@
 {
   "title": "Buridan roadmap",
-  "version": "Version 1",
+  "version": "Version 2",
   "date": "2026-12-09",
   "agreed": true,
   "goal": "A couple goes from \"what should we do?\" to one choice in under a minute, fairly, on an iPhone and an Android phone, with data nobody but the couple can read, at no running cost.",
@@ -76,12 +76,32 @@
       "title": "Set up the repository and checks",
       "detail": "Workspace with core, app and relay; type checks, lint and unit tests, plus Maestro on an iOS simulator and an Android emulator in GitHub Actions",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [],
       "gates": [
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/3"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48239341696"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/3"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#3",
+          "url": "https://github.com/doyled-it/buridan/pull/3",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -89,11 +109,19 @@
       "title": "Prove push, sharing and keychain on both phones",
       "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [],
       "gates": [
         "S",
         "U"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#6",
+          "url": "https://github.com/doyled-it/buridan/pull/6",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -101,12 +129,34 @@
       "title": "Write and review the sync protocol",
       "detail": "One page: every message and envelope field, key epochs, author binding, QR pairing",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [],
       "gates": [
-        "D",
-        "R",
-        "U"
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/4"
+        },
+        {
+          "gate": "U",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#4",
+          "url": "https://github.com/doyled-it/buridan/pull/4",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -114,12 +164,33 @@
       "title": "Agree the look",
       "detail": "Palette, type, mascot and the key screens as mockups, made with interface-craft",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [],
       "gates": [
-        "D",
-        "S",
-        "U"
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/5"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/5"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#5",
+          "url": "https://github.com/doyled-it/buridan/pull/5",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -127,28 +198,58 @@
       "title": "Ideas, reactions and merge rules",
       "detail": "Operations with hybrid logical clocks; any order of operations gives the same state",
       "epic": "core",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [
         "repo-setup"
       ],
       "gates": [
-        "D",
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/7"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48259092125"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/7"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#7",
+          "url": "https://github.com/doyled-it/buridan/pull/7",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
       "id": "deciding",
       "title": "Draw options and decide",
-      "detail": "Option drawing, blind cut, cut and pick, Surprise me, You choose for us, next picker, one pass per decision",
+      "detail": "Option drawing, blind cut, cut and pick, Surprise me, You choose for us, next picker, one pass per decision; no passing two of your turns in a row",
       "epic": "core",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "data-model"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -159,13 +260,18 @@
       "title": "Seal and sign every change",
       "detail": "Versioned envelope with key epoch and author binding, XChaCha20-Poly1305, known-answer tests",
       "epic": "sync",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "protocol-spec",
         "repo-setup"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -176,13 +282,18 @@
       "title": "Run the couple relay on Cloudflare",
       "detail": "One Durable Object per couple: operation log, WebSocket, device sign-in, push trigger, quota for unpaired spaces",
       "epic": "sync",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "protocol-spec",
         "repo-setup"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -209,7 +320,7 @@
     {
       "id": "ideas-screens",
       "title": "Add and browse ideas",
-      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas",
+      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -227,7 +338,7 @@
     {
       "id": "decide-screens",
       "title": "Decide together or apart",
-      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history",
+      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -423,7 +534,7 @@
     {
       "id": "launch-site",
       "title": "Website, privacy policy and store listings",
-      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates",
+      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey",
       "epic": "launch",
       "status": "to_do",
       "depends_on": [
@@ -470,6 +581,22 @@
         "S",
         "M"
       ]
+    },
+    {
+      "id": "cut-learning",
+      "title": "Learn from cuts",
+      "detail": "Offer \"hide this?\" after both of you cut an idea three times, and pick the fresh slot more smartly, using the decision logs kept from day one",
+      "epic": "methods",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
     }
   ],
   "timeline": [
@@ -498,6 +625,94 @@
       "title": "Roadmap agreed",
       "text": "The owner agreed version 1 and chose the balanced model setup with two streams at a time. Foundations starts first: repository and checks, the phone smoke build, the sync protocol and the look.",
       "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Foundations started",
+      "text": "The Foundations lead runs as its own cloud session, because helper agents here cannot start workers of their own. It starts workers on the recorded models and reports to root.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Owner decisions for the first stage",
+      "text": "App ids follow the owner's other app: com.doyled-it.buridan on iOS and com.doyledit.buridan on Android. Stage 1a has no rejoin: a reinstalled or lost phone starts a new space, and restoring from the relay moves to 1b with recovery. Pairing gets a post-quantum layer. The owner asked for one QR scan instead of two, and the lead is checking whether that holds. Protocol defaults approved; the 30 a day push limit is only an abuse ceiling, and the notification cadence will be revisited after two weeks of real use. Sharing from other apps saves without leaving the source app.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Sync protocol for stage 1a approved",
+      "text": "The owner chose one QR scan plus a Yes/No tap on the inviting phone, then approved the stage 1a protocol as a whole. The stage 1b part (key changes, recovery, private lists) stays a draft that needs its own review. The share extension will write only to a queue sealed to the app's public key, never plain text.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "The look is Stackyard",
+      "text": "The Foundations lead pushed its four pieces of work as draft pull requests 3 to 6. The owner chose the Stackyard look (ink blue and hay gold), one tap to cut with an Undo, both Later and Not tonight on the decision screen, and kept the Buridan name and donkey as the owner's brand while the code stays AGPL.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Repository setup merged",
+      "text": "The workspace, checks and CI are on main, and CI now runs on every pull request. The owner gave the root session standing authority to merge once CI is green, an independent review has signed off and every owner approval is recorded.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Roadmap version 2",
+      "text": "The owner agreed two changes: the visual design finishes once reviewed and merged, and the checks of the look on the owner's phones move to the idea and decision screens; learning from cuts becomes a new issue after the two weeks of real use. The sync protocol and the data model are merged. The owner approved the decision core design, adding a rule that nobody passes two of their turns in a row and an undo for a mistaken \"We did it\".",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Reviewers move to Opus 4.8",
+      "author": "claude",
+      "text": "The owner moved every reviewer (task, re-review and final) to claude-opus-4-8 at high effort. Opus 5.5 stays for the root session only. Both epic leads have the change."
+    },
+    {
+      "date": "Dec 9",
+      "title": "The look is merged",
+      "author": "claude",
+      "text": "Stackyard is on main (#5), with a note in NOTICE and the mascot README that what the AGPL generator draws is still the owner's mascot. A fresh review covered the mockups and a scoped review covered the note. Two nits carry into ideas-screens and decide-screens: the dark-mode picker menu needs separation from the card under it, and the board specimen still says \"Sam is doing the same\"."
+    },
+    {
+      "date": "Dec 9",
+      "title": "Sync epic started",
+      "author": "claude",
+      "text": "A sync epic lead is designing envelope and relay in parallel; qr-pairing follows once both merge. Each design comes to the owner for gate D before any code. A core lead is finishing deciding (#9): independent review, scale measurement, the conditions table and clock ordering.",
+      "children": [
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Clock-behind ruling for deciding",
+          "text": "When a partner op dated more than 24 hours ahead leaves our clock behind, core refuses the move with a typed error instead of writing an op that would be ignored. The words on screen and the offered way out (start a new decision) go to the owner with the decide-screens design."
+        },
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "A future-dated decision lingers",
+          "text": "A decision started on a phone whose clock is more than a day fast cannot be closed until its time arrives, so it can stay listed as open for about three days. It changes nothing else. Core marks it with how far ahead it is; whether the screens hide or label it, and the clock warning wording, go to the owner with the decide-screens design."
+        }
+      ]
+    },
+    {
+      "date": "Dec 9",
+      "title": "Envelope and relay designs approved",
+      "author": "claude",
+      "text": "The owner passed gate D for envelope and relay, so both move to building. Envelope starts with the X-Wing known-answer check, and relay starts with a cost probe that escalates if abuse could use a tenth of the free daily allowance. Nothing is deployed.",
+      "children": [
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Rules 6 to 8 clarified",
+          "text": "The owner ratified a clarification of stage 1a: a phone classifies a change by its signed counter first and opens only the next one in line, so both phones always agree on what they applied. The envelope PR updates the protocol text."
+        },
+        {
+          "date": "Dec 9",
+          "author": "claude",
+          "title": "Second implementation runs in CI",
+          "text": "The owner allowed Python with the cryptography package as a development-only tool for the independent check of the test vectors, and asked for it to run in CI on every pull request, pinned."
+        }
+      ]
     }
   ],
   "agreed_by": "the owner",
@@ -522,11 +737,11 @@
           "note": "exact or same-shape edits"
         },
         "reviewer": {
-          "model": "claude-opus-5-5",
+          "model": "claude-opus-4-8",
           "effort": "high"
         },
         "final_reviewer": {
-          "model": "claude-opus-5-5",
+          "model": "claude-opus-4-8",
           "effort": "high"
         }
       },

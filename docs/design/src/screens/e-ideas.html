@@ -1,0 +1,45 @@
+{{status}}
+{{nav title="Ideas" large="1" trail="plus"}}
+{{#android}}<div class="md-search">{{icon:search}}Search ideas</div>{{/android}}
+<main class="page {{#android}}fabpad{{/android}}" style="gap:12px">
+  <div class="chips" role="radiogroup" aria-label="Filter by kind">
+    <span class="chip on" role="radio" aria-checked="true">{{icon:check}}All</span><span class="chip" role="radio" aria-checked="false">Eat</span><span class="chip" role="radio" aria-checked="false">Do</span><span class="chip" role="radio" aria-checked="false">Watch</span><span class="chip" role="radio" aria-checked="false">Chore</span>
+  </div>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:utensils-crossed}}</span>
+      <div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span><span class="chip-ro">$$</span><span class="chip-ro">Thai</span></div><span class="badge">{{icon:heart filled}}You both love this</span></div>
+      <button class="react lab love" aria-label="Your reaction: love it">{{icon:heart filled}}Love it</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:footprints}}</span>
+      <div class="main"><div class="name display">Walk to the new bakery</div><div class="chips"><span class="chip-ro">Out</span><span class="chip-ro">Low energy</span><span class="chip-ro">Under 1 hour</span></div></div>
+      <button class="react lab " aria-label="Your reaction: fine">{{icon:thumbs-up}}Fine</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:clapperboard}}</span>
+      <div class="main"><div class="name display">Dune: Part Two</div><div class="chips"><span class="chip-ro">Movie</span><span class="chip-ro">Long</span></div></div>
+      <button class="react lab " aria-label="Your reaction: not for me">{{icon:ban}}Not for me</button></div>
+  </article>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:brush-cleaning}}</span>
+      <div class="main"><div class="name display">Clean the oven</div><div class="chips"><span class="chip-ro">Heavy</span><span class="chip-ro">Last done in October</span></div></div>
+      <button class="react lab none" aria-label="React to this idea">{{icon:smile-plus}}React</button></div>
+  </article>
+{{#ios}}  <article class="card idea" style="padding-top:14px;padding-bottom:14px">
+    <div class="top"><span class="kindico">{{icon:utensils-crossed}}</span>
+      <div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
+      <button class="react lab love" aria-label="Your reaction: love it">{{icon:heart filled}}Love it</button></div>
+  </article>
+{{/ios}}  <div class="scroll-fade" style="position:absolute;inset:0;pointer-events:none"></div>
+</main>
+{{#v:picker}}
+<div class="menu" id="menu" role="menu" aria-label="React to Clean the oven">
+  <div class="mi" role="menuitem">Love it{{icon:heart}}</div>
+  <div class="mi" role="menuitem">Fine{{icon:thumbs-up}}</div>
+</div>
+<script>
+  const r = document.querySelectorAll('.react.lab')[3].getBoundingClientRect(), m = document.getElementById('menu');
+  m.style.bottom = (844 - r.top + 6) + 'px'; m.style.right = (390 - r.right) + 'px';
+</script>
+{{/v}}
+{{tabs active="ideas" fab="1" fade="1"}}

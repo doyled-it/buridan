@@ -1,0 +1,61 @@
+{{status}}
+{{nav title="Blind cut" lead="later" trail="text:Not tonight"}}
+<main class="page notabs nobar">
+{{#v:waiting}}
+  <header>
+    <div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Your cut is in.</h1></div>
+    <p class="muted" style="margin-top:8px">Hidden until Sam is in.</p>
+  </header>
+  <section class="card">
+    <div class="who-row">{{av:p1 sm}}<div class="st">Alex<small>Cut in</small></div>{{icon:check state-ico}}</div>
+    <div class="who-row" style="border-top:1px solid var(--line)">{{av:p2 sm}}<div class="st">Sam<small>Still cutting</small></div>{{icon:eye-off state-ico}}</div>
+  </section>
+  <button class="btn btn-quiet flush" style="width:auto;align-self:flex-start">{{icon:undo-2}}Undo my cut</button>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+{{/v}}
+{{#nv:waiting}}
+<div class="scroll {{#v:after}}scrolled{{/v}}">
+  <header>
+    <div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Alex, cross off one.</h1></div>
+    <p class="muted" style="margin-top:8px">The other person cuts too. You will not see each other's cut until you are both in.</p>
+  </header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:package}}</span>
+      <div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span><span class="chip-ro">$$</span><span class="chip-ro">Thai</span></div></div>
+      {{#v:default}}<button class="react cutbtn" aria-label="Cut Thai takeout" style="margin-left:auto">{{icon:scissors}}Cut</button>{{/v}}
+    </div>
+  </div>
+  {{#v:default}}
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:cooking-pot}}</span>
+      <div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
+      <button class="react cutbtn" aria-label="Cut Mushroom risotto" style="margin-left:auto">{{icon:scissors}}Cut</button>
+    </div>
+  </div>
+  {{/v}}
+  {{#v:after}}
+  <div class="card idea opt cut" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:cooking-pot}}</span>
+      <div class="main"><div class="name display">{{cut:Mushroom risotto}}</div><div class="chips"><span class="chip-ro">Cook at home</span><span class="chip-ro">30 to 60 min</span></div></div>
+      <button class="react cutbtn" aria-label="Undo cut of Mushroom risotto" style="margin-left:auto">{{icon:undo-2}}Undo</button>
+    </div>
+  </div>
+  {{/v}}
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px">
+    <div class="top"><span class="kindico">{{icon:map-pin}}</span>
+      <div class="main"><div class="name display">Ramen at Nakamura</div><div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$</span></div></div>
+      {{#v:default}}<button class="react cutbtn" aria-label="Cut Ramen at Nakamura" style="margin-left:auto">{{icon:scissors}}Cut</button>{{/v}}
+    </div>
+  </div>
+  {{#v:default}}
+  <p class="small muted headrow" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">{{icon:eye-off state-ico}}Your cut stays hidden until Sam is in. You can undo it until then.</p>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+  {{/v}}
+  {{#v:after}}
+  <p class="small muted headrow" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">{{icon:eye-off state-ico}}Hidden until Sam is in. You can undo until then.</p>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+  {{/v}}
+</div>
+{{/nv}}
+</main>
+{{homebar}}

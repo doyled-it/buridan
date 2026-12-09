@@ -20,7 +20,14 @@ between two equally good haystacks.
   push `feat/`, `fix/`, `docs/` and `chore/` branches to doyled-it/buridan
   and open draft pull requests there. `.claude/settings.json` encodes it.
   Every other remote write needs the owner's explicit authorization,
-  including pushing to main, merging, force pushes and deleting branches.
+  including pushing to main, merging, force pushes and deleting branches,
+  except the merges below.
+- Standing merge authority from the owner (2026-12-09): the coordinating
+  (root) session may squash-merge a pull request once CI is green on its
+  latest commit, an independent reviewer has signed off, and every gate the
+  owner passes (design and user approvals, checks on their phones) is
+  recorded. It tells the owner after each merge and brings anything risky or
+  unclear to them first. Other sessions never merge.
 - Keep prose free of em dashes and emoji. Do not commit secrets, private
   configuration or transcripts.
 - Keep AGENTS.md canonical; CLAUDE.md imports it. Update these instructions

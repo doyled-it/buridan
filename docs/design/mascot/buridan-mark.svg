@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Buridan donkey mark">
+    <defs><clipPath id="mk"><rect width="200" height="200" rx="44"/></clipPath></defs>
+    <g clip-path="url(#mk)">
+      <rect width="200" height="200" style="fill:var(--m-tile,#26325e)"/>
+      <path d="M-4 204 L-4 176 C4 162 26 162 38 178 L46 204 Z" style="fill:var(--m-hay,#f1c94a);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/>
+      <path d="M204 204 L204 176 C196 162 174 162 162 178 L154 204 Z" style="fill:var(--m-hay,#f1c94a);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/>
+      <g transform="translate(-49 0) scale(1.15)">
+        <path d="M134 108 L162 90 C172 112 186 130 200 138 L200 200 L128 200 Z" style="fill:var(--m-body,#8c7f73);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/>
+        <path d="M160 86 L168 76 L168 90 L178 84 L176 100 L188 96 L186 112 L198 110 L198 130 C182 124 168 108 160 86 Z" style="fill:var(--m-mane,#3a312a);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/>
+        <g transform="rotate(0 150 110)"><g transform="rotate(20 156 88)" style="opacity:.9"><ellipse cx="160" cy="52" rx="11" ry="36" style="fill:var(--m-body,#8c7f73);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/></g><path d="M158 84 C144 78 128 86 114 102 C102 110 90 116 86 126 C84 138 92 146 106 144 C120 142 132 138 142 128 C154 118 162 104 162 92 Z" style="fill:var(--m-body,#8c7f73);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/><ellipse cx="101" cy="134" rx="20" ry="13" transform="rotate(-12 101 134)" style="fill:var(--m-muzzle,#e6ddcf);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/>
+    <ellipse cx="91" cy="132" rx="10.5" ry="9.5" style="fill:var(--m-nose,#3a312a);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/>
+    <path d="M98 144 Q106 146 114 142" style="fill:none;stroke:var(--m-ink,#2a231e);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round"/>
+      <circle cx="127.5" cy="100" r="6.2" style="fill:var(--m-ink,#2a231e)"/>
+      <g transform="rotate(-8 150 88)"><ellipse cx="148" cy="48" rx="13" ry="40" style="fill:var(--m-body,#8c7f73);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/><ellipse cx="148" cy="52" rx="6.5" ry="29" style="fill:var(--m-inner,#e0b7ae);stroke:none"/></g><path d="M152 82 L146 68 L156 74 L158 62 L164 78 Z" style="fill:var(--m-mane,#3a312a);stroke:var(--m-line,none);stroke-width:var(--m-sw,0);stroke-linejoin:round;stroke-linecap:round;"/></g>
+      </g>
+    </g></svg>

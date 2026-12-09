@@ -35,13 +35,75 @@ const pureCoreRestrictedImports = ['error', { paths: bannedPaths, patterns: bann
 // Matches the package names themselves, not lookalikes such as reactive-x or expose-x.
 const dynamicImportRegex = '^(react|react-dom|react-native|expo)([^a-z]|$)|^@(expo|react-native)';
 
+const dynamicImportRules = [
+  {
+    selector: `ImportExpression > Literal.source[value=/${dynamicImportRegex}/]`,
+    message: 'core must stay free of React, React Native and Expo.',
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > Literal:first-child[value=/${dynamicImportRegex}/]`,
+    message: 'core must stay free of React, React Native and Expo.',
+  },
+];
+const clockMessage = 'core/src takes the time and random numbers as arguments.';
+const clockRules = [
+  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: clockMessage },
+  { selector: "CallExpression[callee.name='Date']", message: clockMessage },
+  { selector: "MemberExpression[property.name='randomUUID']", message: clockMessage },
+  { selector: "MemberExpression[property.name='getRandomValues']", message: clockMessage },
+  {
+    selector: "MemberExpression[object.name='performance'][property.name='now']",
+    message: clockMessage,
+  },
+  {
+    selector: "MemberExpression[object.name='performance'][property.value='now']",
+    message: clockMessage,
+  },
+  { selector: "MemberExpression[property.value='randomUUID']", message: clockMessage },
+  { selector: "MemberExpression[property.value='getRandomValues']", message: clockMessage },
+  {
+    selector:
+      "MemberExpression[object.name='globalThis'][property.name=/^(Date|performance|crypto)$/]",
+    message: clockMessage,
+  },
+];
+const reactionRules = [
+  {
+    selector: "ImportSpecifier[imported.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "MemberExpression[property.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "MemberExpression[property.value='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "Property[key.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+  {
+    selector: "ExportSpecifier[local.name='reactionsForDrawing']",
+    message: 'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+  },
+];
+// Screens must not read the partner's raw reaction from the state map either.
+const rawReactionRule = [
+  {
+    selector: "MemberExpression[property.name='reactions']",
+    message: "Use reactionView: the raw reactions map holds the partner's single answer.",
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
       '.worktrees/**',
       '.superpowers/**',
       '.codegraph/**',
-      'docs/design/**',
+      'docs/design/**', // mockup tooling, rendered by hand; not linted in CI
       'spikes/**',
       '**/node_modules/**',
       '**/dist/**',
@@ -106,6 +168,43 @@ export default tseslint.config(
           message: 'core/src must not use DOM or Node globals.',
         })),
       ],
+      // Time and randomness are always passed in, so every result is repeatable.
+      'no-restricted-properties': [
+        'error',
+        { object: 'Date', property: 'now', message: 'core/src takes the time as an argument.' },
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'core/src takes a random source as an argument.',
+        },
+        {
+          object: 'crypto',
+          property: 'getRandomValues',
+          message: 'core/src takes a random source as an argument.',
+        },
+      ],
     },
+  },
+  {
+    // Time and randomness reach core only as arguments, so results are repeatable.
+    files: ['core/src/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...dynamicImportRules, ...clockRules] },
+  },
+  {
+    // A partner's single reaction must not reach a screen: only drawing code may read both.
+    files: ['core/src/**/*.ts'],
+    ignores: [
+      'core/src/views.ts',
+      'core/src/draw.ts',
+      'core/src/decision-drafts.ts',
+      'core/src/index.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...dynamicImportRules, ...clockRules, ...reactionRules],
+    },
+  },
+  {
+    files: ['app/**/*.{ts,tsx,js,jsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...reactionRules, ...rawReactionRule] },
   },
 );

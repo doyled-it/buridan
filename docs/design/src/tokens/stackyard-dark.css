@@ -1,0 +1,30 @@
+[data-dir="stackyard"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.185 0.02 262);
+  --surface: oklch(0.23 0.025 262);
+  --surface2: oklch(0.285 0.03 262);
+  --ink: oklch(0.945 0.01 262);
+  --ink2: oklch(0.76 0.03 262);
+  --line: oklch(0.33 0.03 262);
+  --edge: oklch(0.62 0.04 262);
+  --accent: oklch(0.84 0.155 90);      /* in the dark the primary button is the hay */
+  --on-accent: oklch(0.22 0.05 262);
+  --accent-text: oklch(0.86 0.14 90);
+  --hay: oklch(0.84 0.15 90);
+  --on-hay: oklch(0.22 0.05 262);
+  --chip-sel: oklch(0.42 0.08 90);
+  --cut: oklch(0.66 0.19 38);          /* a redder ochre than the hay, so it never reads as a button */
+  --cut-bg: oklch(0.26 0.02 262);
+  --reveal-bg: oklch(0.3 0.06 262); --on-reveal: oklch(0.945 0.01 262); --reveal-title: oklch(0.86 0.14 90); --reveal-chip: oklch(0.38 0.05 262);
+  --moss: oklch(0.8 0.12 155);
+  --on-moss: oklch(0.2 0.05 155);
+  --p1-bg: oklch(0.78 0.08 262); --p1-fg: oklch(0.2 0.05 262);
+  --p2-bg: oklch(0.8 0.12 155); --p2-fg: oklch(0.2 0.05 155);
+  --card-bg: var(--surface); --card-border: 1px solid var(--line);
+  --card-shadow: none;
+  --m-body: oklch(0.7 0.03 60); --m-muzzle: oklch(0.9 0.03 80); --m-inner: oklch(0.8 0.06 30); --m-nose: oklch(0.3 0.03 50);
+  --m-mane: oklch(0.3 0.03 50); --m-ink: oklch(0.22 0.03 50); --m-eyew: oklch(0.99 0.005 90);
+  --m-hay: oklch(0.84 0.15 90); --m-straw: oklch(0.62 0.13 80); --m-band: oklch(0.7 0.08 262);
+  --m-ground: oklch(0 0 0 / 0.25); --m-tile: oklch(0.3 0.09 262); --m-ink2: oklch(0.6 0.03 262);
+  --nav-pill: oklch(0.42 0.07 90);
+}

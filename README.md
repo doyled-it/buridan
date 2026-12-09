@@ -39,3 +39,9 @@ Layout:
 - `docs/`: research and design.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+**Brand.** The code, including the mascot generator script, is AGPL-3.0. The name "Buridan" and the donkey
+mascot artwork are not licensed with the code: the project owner reserves them as the project's brand
+wherever they appear, and forks should use their own name and artwork. Projects such as Signal and Firefox
+also keep their names and logos out of the code license. This is a plain statement, not legal advice and not
+a claim of a registered trademark; a trademark search is planned before launch. See [NOTICE](NOTICE).
