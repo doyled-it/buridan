@@ -76,12 +76,32 @@
       "title": "Set up the repository and checks",
       "detail": "Workspace with core, app and relay; type checks, lint and unit tests, plus Maestro on an iOS simulator and an Android emulator in GitHub Actions",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [],
       "gates": [
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/3"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48239341696"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/3"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#3",
+          "url": "https://github.com/doyled-it/buridan/pull/3",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -89,11 +109,19 @@
       "title": "Prove push, sharing and keychain on both phones",
       "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [],
       "gates": [
         "S",
         "U"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#6",
+          "url": "https://github.com/doyled-it/buridan/pull/6",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -101,12 +129,30 @@
       "title": "Write and review the sync protocol",
       "detail": "One page: every message and envelope field, key epochs, author binding, QR pairing",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "in_review",
       "depends_on": [],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
-        "U"
+        {
+          "gate": "U",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#4",
+          "url": "https://github.com/doyled-it/buridan/pull/4",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -114,12 +160,25 @@
       "title": "Agree the look",
       "detail": "Palette, type, mascot and the key screens as mockups, made with interface-craft",
       "epic": "foundations",
-      "status": "to_do",
+      "status": "in_review",
       "depends_on": [],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "S",
         "U"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#5",
+          "url": "https://github.com/doyled-it/buridan/pull/5",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -423,7 +482,7 @@
     {
       "id": "launch-site",
       "title": "Website, privacy policy and store listings",
-      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates",
+      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey",
       "epic": "launch",
       "status": "to_do",
       "depends_on": [
@@ -497,6 +556,36 @@
       "date": "Dec 9",
       "title": "Roadmap agreed",
       "text": "The owner agreed version 1 and chose the balanced model setup with two streams at a time. Foundations starts first: repository and checks, the phone smoke build, the sync protocol and the look.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Foundations started",
+      "text": "The Foundations lead runs as its own cloud session, because helper agents here cannot start workers of their own. It starts workers on the recorded models and reports to root.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Owner decisions for the first stage",
+      "text": "App ids follow the owner's other app: com.doyled-it.buridan on iOS and com.doyledit.buridan on Android. Stage 1a has no rejoin: a reinstalled or lost phone starts a new space, and restoring from the relay moves to 1b with recovery. Pairing gets a post-quantum layer. The owner asked for one QR scan instead of two, and the lead is checking whether that holds. Protocol defaults approved; the 30 a day push limit is only an abuse ceiling, and the notification cadence will be revisited after two weeks of real use. Sharing from other apps saves without leaving the source app.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Sync protocol for stage 1a approved",
+      "text": "The owner chose one QR scan plus a Yes/No tap on the inviting phone, then approved the stage 1a protocol as a whole. The stage 1b part (key changes, recovery, private lists) stays a draft that needs its own review. The share extension will write only to a queue sealed to the app's public key, never plain text.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "The look is Stackyard",
+      "text": "The Foundations lead pushed its four pieces of work as draft pull requests 3 to 6. The owner chose the Stackyard look (ink blue and hay gold), one tap to cut with an Undo, both Later and Not tonight on the decision screen, and kept the Buridan name and donkey as the owner's brand while the code stays AGPL.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Repository setup merged",
+      "text": "The workspace, checks and CI are on main, and CI now runs on every pull request. The owner gave the root session standing authority to merge once CI is green, an independent review has signed off and every owner approval is recorded.",
       "author": "claude"
     }
   ],
