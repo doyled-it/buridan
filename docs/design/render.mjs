@@ -104,11 +104,11 @@ if (!args.includes('--skip-boards')) {
     const tpl = fs.readFileSync(path.join(src, 'board.html'), 'utf8');
     const panel = (mode) => fill(tpl.replace(/\{\{mode\}\}/g, mode[0].toUpperCase() + mode.slice(1)).replace(/\{\{dir\}\}/g, dir), { platform: 'ios' });
     const m = META[dir];
-    const swatches = (mode) => m.palette.map((p) => `<div class="sw"><div class="chipc" style="background:var(--${p.var})"></div><div><b>${p.name}</b><div class="v" data-var="${p.var}"></div><div class="r">${p.role}</div></div></div>`).join('');
+    const swatches = () => m.palette.map((p) => `<div class="sw"><div class="chipc" style="background:var(--${p.var})"></div><div><b>${p.name}</b><div class="v" data-var="${p.var}"></div><div class="r">${p.role}</div></div></div>`).join('');
     const html = `${head(dir, 'light', '<link rel="stylesheet" href="../board.css">')}<body style="background:#fff">
 <div id="board" style="width:1600px">
 <header class="bh"><h1>${m.label}</h1><p>${m.tagline}</p><dl><dt>Type</dt><dd>${m.fonts.display} and ${m.fonts.body}</dd><dt>Mascot</dt><dd>${m.mascotStyle}</dd><dt>Cards</dt><dd>${m.cardStyle}</dd></dl></header>
-<div class="panels">${MODES.map((mode) => `<section class="pn" data-dir="${dir}" data-mode="${mode}">${panel(mode).replace('{{swatches}}', swatches(mode))}</section>`).join('')}</div></div>
+<div class="panels">${MODES.map((mode) => `<section class="pn" data-dir="${dir}" data-mode="${mode}">${panel(mode).replace('{{swatches}}', swatches())}</section>`).join('')}</div></div>
 <script>document.querySelectorAll('[data-var]').forEach(e=>{const s=e.closest('.pn');e.textContent=getComputedStyle(s).getPropertyValue('--'+e.dataset.var).trim();});</script>
 </body></html>`;
     // Board panels need both mode token sheets; load them explicitly.

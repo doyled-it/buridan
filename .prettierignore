@@ -14,6 +14,6 @@ LICENSE
 docs/roadmap.html
 app/expo-env.d.ts
 .claude
-# Mockup tooling and throwaway spikes have their own tooling and checks.
+# Mockup tooling (rendered by hand) and throwaway spikes: not linted or format-checked in CI.
 docs/design
 spikes

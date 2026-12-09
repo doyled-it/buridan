@@ -89,10 +89,6 @@ p { margin: 0; }
 .opt .cutbtn { flex: none; }
 .byline { font-size: var(--t-xs); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); }
 
-/* sealed / waiting */
-.sealed { display: flex; align-items: center; gap: 12px; }
-.sealed .lock { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; }
-.sealed .lock .ic { width: 20px; height: 20px; }
 .hidden-bar { display: inline-block; height: 12px; width: 84px; border-radius: 6px; background: repeating-linear-gradient(135deg, var(--line) 0 6px, var(--surface2) 6px 12px); vertical-align: middle; }
 
 /* result reveal */
@@ -130,7 +126,6 @@ p { margin: 0; }
 .hero-fill svg { height: 100cqh; max-height: 190px; width: auto; display: block; }
 .edge-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 92%, transparent) 70%); z-index: 5; pointer-events: none; }
 
-p.sealed { align-items: flex-start; } p.sealed .ic { width: 18px; height: 18px; margin-top: 3px; }
 
 .hero-fill { container-type: size; }
 @container (max-height: 56px) { .hero-fill svg { display: none; } }
@@ -216,9 +211,11 @@ p.sealed { align-items: flex-start; } p.sealed .ic { width: 18px; height: 18px; 
 .headrow h1 { flex: 1 1 9em; min-width: 0; }
 .cwrap { display: inline; }
 
-.xl .scroll::after, .lg .scroll::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+.xl .scroll::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
 .btn-quiet.flush { padding-left: 0; }
-.menu { position: absolute; z-index: 20; min-width: 200px; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--surface) 97%, transparent); box-shadow: 0 8px 30px rgba(0,0,0,.22); font-family: Inter, system-ui, sans-serif; color: var(--sys-label); }
+.menu { position: absolute; z-index: 20; min-width: 200px; border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: 0 8px 30px rgba(0,0,0,.22); font-family: Inter, system-ui, sans-serif; color: var(--sys-label); }
 .menu .mi { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 16px; font-size: 17px; }
 .menu .mi + .mi { border-top: 1px solid color-mix(in srgb, var(--sys-label) 12%, transparent); }
 .menu .mi .ic { width: 20px; height: 20px; }
+
+.xl .scrolled > header { margin-top: calc(-150px * var(--fs)); }
