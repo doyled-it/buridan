@@ -107,7 +107,7 @@
     {
       "id": "smoke-build",
       "title": "Prove push, sharing and keychain on both phones",
-      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Local simulator and emulator proof passed; the real phones and the first signed device build remain",
+      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Local simulator and emulator proof passed; the real phones and the first signed device build remain. APK installs by USB, a home-network link, or a hand-run workflow that attaches it to a draft release",
       "epic": "foundations",
       "status": "in_progress",
       "depends_on": [],
@@ -361,17 +361,22 @@
     },
     {
       "id": "qr-pairing",
-      "title": "Pair in person by QR",
-      "detail": "Symmetric pairing secret, couple key hand-over, two-phone simulation tests against a local relay",
+      "title": "Pair in person by QR and stay in sync",
+      "detail": "Symmetric pairing secret, couple key hand-over, and the sync client (catch-up, outbox, applying received changes, uploading pre-pairing ideas), with two-phone simulation tests against a local relay. Two pull requests: pairing first, then the sync client; done when both merge. A joining phone keeps its own earlier ideas as a read-only copy",
       "epic": "sync",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "envelope",
         "relay",
         "data-model"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -396,6 +401,24 @@
       ]
     },
     {
+      "id": "pairing-screens",
+      "title": "Pair two phones on screen",
+      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first",
+      "epic": "app",
+      "status": "to_do",
+      "depends_on": [
+        "qr-pairing",
+        "smoke-build",
+        "visual-design"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
       "id": "decide-screens",
       "title": "Decide together or apart",
       "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look",
@@ -404,7 +427,8 @@
       "depends_on": [
         "deciding",
         "ideas-screens",
-        "qr-pairing"
+        "qr-pairing",
+        "pairing-screens"
       ],
       "gates": [
         "D",
@@ -594,7 +618,7 @@
     {
       "id": "launch-site",
       "title": "Website, privacy policy and store listings",
-      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey",
+      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey; meet the Google Play product requirements in force from February 15, 2027 (memory under the P90 thresholds, R8 shrinking if DEX passes 10 MB; see docs/research/07-google-play-requirements.md)",
       "epic": "launch",
       "status": "to_do",
       "depends_on": [
@@ -819,6 +843,12 @@
       "title": "Relay merged",
       "author": "claude",
       "text": "The couple relay code is on main (#14): a Durable Object per couple holding the sealed change log, sign-in, push hints and quotas, plus a per-address rate limiter. It is built and tested locally only; nothing is deployed to Cloudflare until the owner decides at relay-hardening. Its conformance test reads the shared protocol vectors and agrees with core. A one-line fix for a flaky core test timeout also merged (#16). qr-pairing design is next, for the owner's approval."
+    },
+    {
+      "date": "Dec 9",
+      "title": "Pairing designs approved",
+      "author": "claude",
+      "text": "The owner approved the qr-pairing design and its sync-client addendum, both stress-tested. The sync client joins the qr-pairing issue and lands as a second pull request after the pairing code; the pairing screens become their own app issue, before decide-screens. A phone that joins with ideas of its own keeps them as a read-only copy. The owner also approved a hand-run workflow that puts the test APK on a draft release, and added Google Play's February 2027 memory and code-size requirements to the store launch."
     }
   ],
   "agreed_by": "the owner",
