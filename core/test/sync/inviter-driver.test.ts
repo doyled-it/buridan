@@ -22,7 +22,15 @@ import {
 import type { JoinFields, Pairing } from '../../src/sync/pairing';
 import type { PersistedInviter, PersistedPairing, RelayMessage } from '../../src/sync/ports';
 import { allZero, flush, hex, ramp } from './driver-helpers';
-import { FakeClock, FakeKeys, FakeOutbox, FakeRandom, FakeStore, FakeTimer } from './fakes';
+import {
+  FakeClock,
+  FakeKeys,
+  FakeOutbox,
+  FakeRandom,
+  FakeStore,
+  FakeTimer,
+  ReferenceStore,
+} from './fakes';
 import { ScriptedTransport } from './scripted-transport';
 
 // The driver is observed through two spies on pure modules: every pairing derivation (to prove
@@ -898,6 +906,63 @@ describe('the inviter driver', () => {
     const rec = await stored(r.store);
     expect(rec.phase === 'invite' && equalBytes(rec.secretS, s)).toBe(true);
     expect(r.transport.streams.every((x) => x.closed)).toBe(true);
+  });
+
+  it("zeroing the driver's secrets does not change what a reference-keeping store holds", async () => {
+    const store = new ReferenceStore();
+    const first = await makeRig({ store });
+    const join = await toLocked(first);
+    // The stored lock holds `s`; the driver's own copy is what stop() zero-fills.
+    await first.driver.stop();
+    const locked = await stored(store);
+    expect(locked.phase === 'locked' && equalBytes(locked.secretS, join.s)).toBe(true);
+
+    // A second driver adopts the stored record, allows, and is stopped: the record still holds
+    // `s` and now CK_1.
+    const second = await makeRig({
+      store,
+      keys: first.keys,
+      clock: first.clock,
+      transport: first.transport,
+      self: first.self,
+    });
+    await second.driver.restart();
+    await flush();
+    await second.driver.allow();
+    await flush();
+    await second.driver.stop();
+    const allowed = await stored(store);
+    expect(allowed.phase === 'allowed' && equalBytes(allowed.secretS, join.s)).toBe(true);
+    expect(allowed.phase === 'allowed' && allZero(allowed.coupleKeyCk)).toBe(false);
+    expect(allowed.phase === 'allowed' && allZero(allowed.secretS)).toBe(false);
+  });
+
+  it('a final record in a reference-keeping store keeps CK_1 through finalize, stop and restart', async () => {
+    const store = new ReferenceStore();
+    const first = await makeRig({ store });
+    const { ck } = await toPaired(first);
+    const final = await stored(store);
+    expect(final.phase === 'final' && equalBytes(final.coupleKeyCk, ck)).toBe(true);
+    await first.driver.stop();
+    const stopped = await stored(store);
+    expect(stopped.phase === 'final' && equalBytes(stopped.coupleKeyCk, ck)).toBe(true);
+
+    // A restart of a final record whose ops are queued zero-fills the driver's CK_1 in memory.
+    const second = await makeRig({
+      store,
+      keys: first.keys,
+      clock: first.clock,
+      transport: first.transport,
+      outbox: first.outbox,
+      self: first.self,
+    });
+    await second.driver.restart();
+    await flush();
+    await second.driver.stop();
+    const after = await stored(store);
+    expect(after.phase === 'final' && equalBytes(after.coupleKeyCk, ck)).toBe(true);
+    // The Outbox got its own copy of CK_1 too.
+    expect(equalBytes(first.outbox.calls[0]!.coupleKey, ck)).toBe(true);
   });
 
   it('refuses an inviter DR that is not slot 0', async () => {

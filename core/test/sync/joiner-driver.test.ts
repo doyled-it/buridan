@@ -12,7 +12,7 @@ import {
 import { coupleIdOf, fpOf } from '../../src/sync/kdf';
 import { encodeDR, makeDeviceRecord } from '../../src/sync/layouts';
 import type { DeviceRecord } from '../../src/sync/layouts';
-import { JOIN_POLL_MS, JOIN_WAIT_MS } from '../../src/sync/limits';
+import { JOIN_POLL_MS, JOIN_WAIT_MS, WELCOME_WAIT_MS } from '../../src/sync/limits';
 import {
   confirmKey,
   confirmMac,
@@ -24,7 +24,7 @@ import {
 import type { Pairing } from '../../src/sync/pairing';
 import type { PersistedJoiner, PersistedPairing } from '../../src/sync/ports';
 import { allZero, flush, hex, ramp } from './driver-helpers';
-import { FakeClock, FakeKeys, FakeRandom, FakeStore, FakeTimer } from './fakes';
+import { FakeClock, FakeKeys, FakeRandom, FakeStore, FakeTimer, ReferenceStore } from './fakes';
 import { ScriptedTransport } from './scripted-transport';
 
 // The driver is observed through two spies on pure modules: every pairing derivation (to prove
@@ -127,6 +127,8 @@ class JoinerKeys extends FakeKeys {
   failSign: Error | null = null;
   failKem: Error | null = null;
   failGenerate: Error | null = null;
+  /** When set, `kemSecret` waits for it before it answers. */
+  holdKem: Promise<void> | null = null;
   discards = 0;
   /** The seed buffers `generateDevice` was handed. */
   seeds: Uint8Array[] = [];
@@ -158,6 +160,7 @@ class JoinerKeys extends FakeKeys {
       this.failKem = null;
       throw e;
     }
+    if (this.holdKem) await this.holdKem;
     const k = await super.kemSecret();
     this.kemSecrets.push({ ref: k, snapshot: k.slice() });
     return k;
@@ -637,6 +640,22 @@ describe('the joiner driver', () => {
   });
 
   it('dispatch refuses answer events', async () => {
+    // `scanned` is refused too: only `scan` builds it, so the QR zero-fill cannot be bypassed.
+    const idle = makeRig();
+    const scannedQr = qr();
+    await idle.driver.dispatch({
+      type: 'scanned',
+      qr: scannedQr,
+      self: { name: 'Sam', model: 'Pixel 9' },
+      entropy: { signSeed: ramp(32), kemSeed: ramp(32, 1), nameNonce: ramp(24, 2) },
+    } as never);
+    await flush();
+    expect(idle.driver.phase()).toBe('idle');
+    expect(idle.transport.calls).toEqual([]);
+    expect(idle.store.commits).toBe(0);
+    expect(idle.keys.seeds).toEqual([]);
+    expect(idle.log.notices).toEqual([]);
+
     const r = makeRig();
     await toConfirming(r);
     const before = await stored(r.store);
@@ -1033,5 +1052,68 @@ describe('the joiner driver', () => {
     await driver.giveUp();
     await flush();
     expect(driver.phase()).toBe('idle');
+  });
+
+  it('welcome_wait firing starts over', async () => {
+    const r = makeRig();
+    await toWaiting(r);
+    approve(r);
+    // The key store is slow: the welcome is approved but does not open for longer than WELCOME_WAIT.
+    let release!: () => void;
+    r.keys.holdKem = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await tick(r);
+    expect(r.timer.pending()).toContain(WELCOME_WAIT_TIMER);
+    r.timer.advanceTo(r.clock.now() + BigInt(WELCOME_WAIT_MS));
+    await flush();
+    expect(r.log.startOver).toEqual([]);
+
+    release();
+    await flush();
+    expect(r.log.startOver).toEqual([['welcome_timeout', undefined]]);
+    expect(r.log.paired).toEqual([]);
+    expect(r.driver.phase()).toBe('idle');
+    expect(await r.store.load()).toBeNull();
+    expect(r.keys.discards).toBe(1);
+    expect(r.transport.named('postConfirm')).toEqual([]);
+    expect(r.timer.pending()).toEqual([]);
+    // Wiped: every named buffer is zero, CK_1 never reached memory, and the KEM secret is zero.
+    for (const w of spy.wipes) for (const b of w.buffers) expect(allZero(b)).toBe(true);
+    for (const k of ['jt', 'sk', 'kn', 'mk'] as const) {
+      expect(allZero(spy.derived[0]!.keys[k])).toBe(true);
+    }
+    expect(r.keys.kemSecrets).toHaveLength(1);
+    expect(allZero(r.keys.kemSecrets[0]!.ref)).toBe(true);
+  });
+
+  it("zeroing the driver's CK_1 after persist_paired does not change the stored record", async () => {
+    const store = new ReferenceStore();
+    const r = makeRig({ store });
+    await toPaired(r);
+    expect(r.log.paired).toEqual(['Alex']);
+    const final = await stored(store);
+    expect(final.phase === 'final' && equalBytes(final.coupleKeyCk1, CK)).toBe(true);
+    // And it stays right once the driver lets go of everything.
+    await r.driver.stop();
+    const after = await stored(store);
+    expect(after.phase === 'final' && equalBytes(after.coupleKeyCk1, CK)).toBe(true);
+  });
+
+  it("zeroing the driver's CK_1 after loading a final record does not change the stored record", async () => {
+    const store = new ReferenceStore();
+    const first = makeRig({ store });
+    await toPaired(first);
+    await first.driver.stop();
+
+    const second = makeRig({ store, keys: first.keys, clock: first.clock });
+    await second.driver.restart();
+    await flush();
+    expect(second.driver.phase()).toBe('final');
+    const rec = await stored(store);
+    expect(rec.phase === 'final' && equalBytes(rec.coupleKeyCk1, CK)).toBe(true);
+    await second.driver.stop();
+    const after = await stored(store);
+    expect(after.phase === 'final' && equalBytes(after.coupleKeyCk1, CK)).toBe(true);
   });
 });

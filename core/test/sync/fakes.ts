@@ -54,7 +54,7 @@ export class FakeClock implements Clock {
  * loaded record.
  */
 export class FakeStore implements Store {
-  private record: PersistedPairing | null = null;
+  protected record: PersistedPairing | null = null;
   private failure: Error | null = null;
   /** Number of commits that applied. */
   commits = 0;
@@ -78,6 +78,23 @@ export class FakeStore implements Store {
       return Promise.reject(failure);
     }
     this.record = next;
+    this.commits += 1;
+    return Promise.resolve();
+  }
+}
+
+/**
+ * A deliberately bad Store: it keeps the very objects it is given and returns the very objects it
+ * holds. It breaks the copy-in, copy-out contract of `Store`, so a driver that zero-fills a buffer
+ * it also committed or loaded shows up as a corrupted record.
+ */
+export class ReferenceStore extends FakeStore {
+  override load(): Promise<PersistedPairing | null> {
+    return Promise.resolve(this.record);
+  }
+
+  override commit(batch: StoreBatch): Promise<void> {
+    if (batch.pairing !== undefined) this.record = batch.pairing;
     this.commits += 1;
     return Promise.resolve();
   }

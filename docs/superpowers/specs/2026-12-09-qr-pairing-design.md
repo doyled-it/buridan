@@ -97,7 +97,7 @@ atomically, awaited before the next effect runs; the joiner persists `CK_1`,
 client implements: seal and queue A's pre-pairing ops and the `device_add` for
 B after Yes; the ordinary outbox uploads them, see the sync-client addendum). Secrets are plain `Uint8Array` that the driver zero-fills on the
 `wipe` effect (expiry, finalize, abort); a test asserts the buffers are zero
-afterwards. `core` cannot zero memory itself, so this is the driver's job.
+afterwards. `core` cannot zero memory itself, so this is the driver's job. The app picks the `Transport` from the QR's relay id; the driver does not check it. A `Store` copies buffers in and out, because the drivers zero-fill the secrets they hold.
 
 **Joiner hand-off.** B holds `CK_1` in memory until status `final` (spec 6.2 step
 5), then persists `CK_1`, `couple_nonce` and the roster through `Store` (its `Keys`

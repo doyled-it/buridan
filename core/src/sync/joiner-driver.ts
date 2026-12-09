@@ -25,6 +25,7 @@
 // The ports this file touches are the interfaces in `ports.ts`; there is no clock, randomness or
 // I/O of its own.
 
+import { cloneData } from './bytes';
 import { JOIN_POLL_MS, WELCOME_WAIT_MS } from './limits';
 import {
   JOIN_POLL_TIMER,
@@ -89,8 +90,12 @@ export type JoinerDriverConfig = { self: JoinerSelf };
 /** The one timer id the driver arms for itself: a retry of the join or the CONFIRM. */
 export const JOIN_RETRY_TIMER = 'join_retry';
 
-/** Events that only an effect's answer may carry. `dispatch` ignores them. */
-type AnswerEventType =
+/**
+ * Events `dispatch` refuses: the answers to effects, which only effect code may build, and
+ * `scanned`, which only `scan` builds (it zero-fills the QR that holds the pairing secret).
+ */
+type RefusedEventType =
+  | 'scanned'
   | 'keys_ready'
   | 'join_posted'
   | 'join_failed'
@@ -99,10 +104,11 @@ type AnswerEventType =
   | 'welcome_failed'
   | 'confirm_failed';
 
-/** What `dispatch` accepts: every event except the answers to effects. */
-export type JoinerDriverEvent = Exclude<JoinerEvent, { type: AnswerEventType }>;
+/** What `dispatch` accepts: every event except the answers to effects and `scanned`. */
+export type JoinerDriverEvent = Exclude<JoinerEvent, { type: RefusedEventType }>;
 
-const ANSWER_EVENTS: ReadonlySet<string> = new Set<AnswerEventType>([
+const REFUSED_EVENTS: ReadonlySet<string> = new Set<RefusedEventType>([
+  'scanned',
   'keys_ready',
   'join_posted',
   'join_failed',
@@ -127,8 +133,8 @@ export interface JoinerDriver {
    */
   restart(): Promise<void>;
   /**
-   * Feeds one event through the reducer. Answers to effects are ignored here: only the driver
-   * itself produces them. The driver zero-fills the entropy an event carries once the reducer
+   * Feeds one event through the reducer. Answers to effects and `scanned` are ignored here: only
+   * the driver itself produces the answers, and only `scan` takes a QR. The driver zero-fills the entropy an event carries once the reducer
    * has copied it, so pass buffers you do not need again.
    */
   dispatch(event: JoinerDriverEvent): Promise<void>;
@@ -399,7 +405,22 @@ export function createJoinerDriver(
     failures = 0;
     // No live pairing: nothing left to retry.
     if (current.memory === undefined) retry = null;
-    for (const answer of answers) await process(answer, 'answer');
+    for (const answer of answers) {
+      // An opened welcome that arrives after its deadline (a slow keystore) is too late: the
+      // deadline is judged first, so the welcome_wait rule holds whatever the call took.
+      if (welcomeDeadlinePassed()) await process({ type: 'welcome_wait_expired' }, 'timer');
+      await process(answer, 'answer');
+    }
+  }
+
+  /** True while the welcome is being opened and WELCOME_WAIT has passed since the approval. */
+  function welcomeDeadlinePassed(): boolean {
+    const m = current.memory;
+    return (
+      m !== undefined &&
+      m.stage === 'opening' &&
+      clock.now() >= m.approvedAtMs + BigInt(WELCOME_WAIT_MS)
+    );
   }
 
   /**
@@ -456,7 +477,7 @@ export function createJoinerDriver(
   async function execute(effect: JoinerEffect, answers: JoinerEvent[]): Promise<void> {
     switch (effect.type) {
       case 'persist': {
-        await store.commit({ pairing: effect.record });
+        await store.commit({ pairing: cloneData(effect.record) });
         committed = effect.record;
         return;
       }
@@ -542,11 +563,12 @@ export function createJoinerDriver(
       case 'persist_paired': {
         // The one write that holds secrets. It finishes before the wipe and the "paired" screen.
         try {
-          await store.commit({ pairing: effect.record });
+          // The Store gets its own copy, so zeroing ours below cannot reach what it keeps.
+          await store.commit({ pairing: cloneData(effect.record) });
           committed = effect.record;
         } finally {
-          // The driver has no further use for its copy of CK_1: the store has it, or the turn is
-          // put back and builds a fresh copy.
+          // The driver has no further use for its copy of CK_1: the store has its own, or the
+          // turn is put back and builds a fresh copy.
           effect.record.coupleKeyCk1.fill(0);
         }
         return;
@@ -584,7 +606,9 @@ export function createJoinerDriver(
   // ---- entry points ----
 
   /** Adopts a stored record. A final record's CK_1 is for the app to read from the store. */
-  function adopt(rec: PersistedJoiner | null): void {
+  function adopt(stored: PersistedJoiner | null): void {
+    // The driver zero-fills what it holds, so it holds its own copy of what the Store returned.
+    const rec = stored === null ? null : cloneData(stored);
     loaded = true;
     committed = rec;
     current = { persisted: rec };
@@ -631,7 +655,7 @@ export function createJoinerDriver(
       ),
     giveUp: () => turn(() => ({ type: 'give_up' }), 'human'),
     dispatch: (event) =>
-      ANSWER_EVENTS.has(event.type) ? Promise.resolve() : turn(() => event, 'human'),
+      REFUSED_EVENTS.has(event.type) ? Promise.resolve() : turn(() => event, 'human'),
     phase: () => current.persisted?.phase ?? 'idle',
 
     restart: () =>

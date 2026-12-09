@@ -316,11 +316,17 @@ export type StoreBatch = {
 };
 
 export interface Store {
-  /** The persisted pairing record, or null when there is none. */
+  /**
+   * The persisted pairing record, or null when there is none. The record is the caller's to keep
+   * and change: an implementation must return buffers it does not retain (a copy), because the
+   * drivers zero-fill the secrets they hold.
+   */
   load(): Promise<PersistedPairing | null>;
   /**
    * Applies the whole batch or none of it. The driver awaits it before running the next effect;
-   * a rejection leaves the stored state as it was.
+   * a rejection leaves the stored state as it was. The caller may zero-fill the buffers it passed
+   * once the call settles, so an implementation must copy them in (or serialize them before it
+   * resolves) and never keep a reference to a buffer it was given.
    */
   commit(batch: StoreBatch): Promise<void>;
 }

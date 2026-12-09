@@ -19,6 +19,7 @@
 // I/O of its own.
 
 import { ed25519 } from '@noble/curves/ed25519.js';
+import { cloneData } from './bytes';
 import { coupleIdOf } from './kdf';
 import { decodeDR } from './layouts';
 import { step as inviterStep } from './inviter-session';
@@ -359,7 +360,7 @@ export function createInviterDriver(
     const dead = persisted;
     const idle = idleRecord(dead.coupleNonce.slice());
     try {
-      await store.commit({ pairing: idle });
+      await store.commit({ pairing: cloneData(idle) });
     } catch {
       return;
     }
@@ -419,7 +420,8 @@ export function createInviterDriver(
   async function execute(effect: InviterEffect, answers: InviterEvent[]): Promise<void> {
     switch (effect.type) {
       case 'persist': {
-        await store.commit({ pairing: effect.state });
+        // The Store gets its own copy: the driver zero-fills the buffers of `effect.state` later.
+        await store.commit({ pairing: cloneData(effect.state) });
         persisted = effect.state;
         armTimers(effect.state);
         return;
@@ -530,7 +532,7 @@ export function createInviterDriver(
       case 'enqueue_prepairing': {
         try {
           await outbox.enqueuePrePairing({
-            coupleKey: effect.coupleKey,
+            coupleKey: effect.coupleKey.slice(),
             deviceAddFor: effect.deviceAddFor,
           });
         } finally {
@@ -660,7 +662,8 @@ export function createInviterDriver(
     if (rec !== null && rec.role !== 'inviter') throw new EffectFailure('internal_error');
     loaded = true;
     // The store is the source of truth: no record means a fresh idle session.
-    current = rec ?? idleRecord(new Uint8Array(32));
+    // The driver zero-fills what it holds, so it holds its own copy of what the Store returned.
+    current = rec === null ? idleRecord(new Uint8Array(32)) : cloneData(rec);
     persisted = current;
   }
 
