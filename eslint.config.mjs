@@ -11,6 +11,9 @@ const nativeImports = [
 export default tseslint.config(
   {
     ignores: [
+      '.worktrees/**',
+      '.superpowers/**',
+      '.codegraph/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/build/**',
