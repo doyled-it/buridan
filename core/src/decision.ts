@@ -323,19 +323,61 @@ interface PickerContext {
   passedLast: Record<Slot, boolean>;
 }
 
+function applyCompletion(ctx: PickerContext, c: Completion): void {
+  ctx.pointer = otherSlot(c.chosenBy);
+  if (!c.handOver) ctx.passedLast[c.initialPicker] = c.passed;
+}
+
+function freshContext(): PickerContext {
+  return { pointer: FIRST_PICKER, passedLast: { 0: false, 1: false } };
+}
+
+/** The pointer and pass cooldown after every completion. Derived by replay, never stored. */
+function pickerContext(completions: readonly Completion[]): PickerContext {
+  const ctx = freshContext();
+  for (const c of completions) applyCompletion(ctx, c);
+  return ctx;
+}
+
 /**
- * The pointer and pass cooldown after the completions that came before `bound`
- * (or all of them when `bound` is undefined). Derived by replay, never stored.
+ * Completions in order, with a running pointer over those that came before the
+ * latest bound asked for. Starts are visited in order and a decision cannot
+ * complete before it starts, so a new completion always lands after the cursor
+ * and the part already replayed never changes. That makes the whole derivation
+ * linear in the number of decisions instead of replaying every completion at
+ * every start.
  */
-function pickerContext(completions: readonly Completion[], bound?: Stamp): PickerContext {
-  let pointer: Slot = FIRST_PICKER;
-  const passedLast: Record<Slot, boolean> = { 0: false, 1: false };
-  for (const c of completions) {
-    if (bound && compareStamps(c.at, bound) >= 0) break;
-    pointer = otherSlot(c.chosenBy);
-    if (!c.handOver) passedLast[c.initialPicker] = c.passed;
+class CompletionLog {
+  private readonly list: Completion[] = [];
+  private cursor = 0;
+  private readonly ctx = freshContext();
+
+  /** The context after the completions strictly before `bound`. Bounds must not decrease. */
+  before(bound: Stamp): PickerContext {
+    while (this.cursor < this.list.length) {
+      const c = this.list[this.cursor] as Completion;
+      if (compareStamps(c.at, bound) >= 0) break;
+      applyCompletion(this.ctx, c);
+      this.cursor += 1;
+    }
+    return this.ctx;
   }
-  return { pointer, passedLast };
+
+  /** Inserts in order, after the cursor. */
+  add(c: Completion): void {
+    let lo = this.cursor;
+    let hi = this.list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (compareStamps((this.list[mid] as Completion).at, c.at) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    this.list.splice(lo, 0, c);
+  }
+
+  all(): readonly Completion[] {
+    return this.list;
+  }
 }
 
 /** The accepted events of a decision, with their stamps, for the supersede check. */
@@ -382,16 +424,23 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
   starts.sort((a, b) => compareStamps(a.at, b.at));
 
   const states = new Map<string, DecisionState>();
-  const traces: Trace[] = [];
-  const completions: Completion[] = [];
+  const completions = new CompletionLog();
+  /**
+   * Per kind, the decisions that might still block a later start. One that is
+   * over (ended, quiet, superseded or unsupported) at a start is over for every
+   * later start too, because starts are visited in order, so it is dropped.
+   */
+  const live = new Map<Kind, Trace[]>();
 
   for (const info of starts) {
-    const ctx = pickerContext(completions, info.at);
+    const ctx = completions.before(info.at);
     const state = newState(info, ctx.pointer, !ctx.passedLast[ctx.pointer]);
     const trace: Trace = { info, state, accepted: [] };
 
     if (state.status === 'open') {
-      const rival = traces.find((t) => t.info.kind === info.kind && openAt(t, info.at));
+      const sameKind = (live.get(info.kind) ?? []).filter((t) => openAt(t, info.at));
+      live.set(info.kind, sameKind);
+      const rival = sameKind[0];
       if (rival) {
         closeWith(state, 'superseded', info.at);
       } else {
@@ -416,23 +465,27 @@ export function deriveDecisions(model: ModelState, nowMs: number): DerivedDecisi
     }
 
     if (state.status === 'done' && state.chosenBy !== null && state.chosenBy !== undefined) {
-      completions.push({
+      completions.add({
         at: state.endedAt as Stamp,
         chosenBy: state.chosenBy,
         initialPicker: state.initialPicker,
         passed: state.passedBy !== undefined,
         handOver: state.method === 'you_choose',
       });
-      completions.sort((a, b) => compareStamps(a.at, b.at));
     }
     states.set(info.id, state);
-    traces.push(trace);
+    // An ended decision still blocks a start that falls before its end, so it stays until a later start passes it.
+    if (state.closedReason !== 'superseded' && state.status !== 'unsupported') {
+      const same = live.get(info.kind);
+      if (same) same.push(trace);
+      else live.set(info.kind, [trace]);
+    }
   }
 
   return {
     states,
     order: starts.map((s) => s.id),
-    nextPicker: pickerContext(completions).pointer,
+    nextPicker: pickerContext(completions.all()).pointer,
   };
 }
 
