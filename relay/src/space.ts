@@ -10,6 +10,7 @@ import {
   DECISION_BODY_MAX,
   ENV_MAX,
   HELLO_DEADLINE,
+  HINT_MIN_INTERVAL,
   INACTIVITY_TTL,
   INVITE_MAX_TTL,
   JOIN_TTL,
@@ -21,6 +22,11 @@ import {
   PROTO_MAX,
   PROTO_MIN,
   PUBLIC_LIMITS,
+  PUSH_BUDGET,
+  PUSH_BUDGET_WINDOW,
+  PUSH_RECEIPT_BATCH,
+  PUSH_RECEIPT_DELAY,
+  PUSH_RECEIPT_TTL,
   SPACE_QUOTA,
   UNPAIRED_QUOTA_BYTES,
   UNPAIRED_QUOTA_OPS,
@@ -28,6 +34,15 @@ import {
   WELCOME_MAX,
   WRONG_INVITE_TOKENS,
 } from './limits';
+import {
+  inQuietRange,
+  minuteOfDay,
+  nextRangeEnd,
+  parseRegistration,
+  pushMessage,
+  pushSender,
+  type PushReceipt,
+} from './push';
 import { SCHEMA_VERSION, createSchema, migrate } from './schema';
 import {
   DR_LEN,
@@ -160,11 +175,12 @@ export interface Bucket {
 /**
  * What a socket carries across hibernation. A socket that has not said hello holds the pending
  * challenge (`nonce`), its deadline and the Host it connected to, which the SIG_WS origin needs.
- * After hello it holds the device and its token bucket.
+ * After hello it holds the device, its token bucket and the time of its last hint (which costs no
+ * storage write, so a hint to a connected partner writes no row).
  */
 export type Attachment =
   | { authed: false; nonce: string; deadline: number; host: string }
-  | { authed: true; deviceId: string; bucket: Bucket };
+  | { authed: true; deviceId: string; bucket: Bucket; lastHint?: number };
 
 type AuthedAttachment = Extract<Attachment, { authed: true }>;
 
@@ -237,6 +253,8 @@ export class Space extends DurableObject {
     if (request.method === 'GET' && ws) return this.upgrade(request);
     const pairing = this.routePairing(request, url.pathname);
     if (pairing) return pairing;
+    const push = this.routePush(request, url.pathname);
+    if (push) return push;
     // The other routes arrive with the later tasks. Until then, and for a couple that was never
     // created, the answer comes from memory: no storage is touched.
     return errorResponse('not_found');
@@ -383,10 +401,9 @@ export class Space extends DurableObject {
       }
       return this.hello(ws, attachment, message);
     }
-    // Authenticated: later tasks add hint and the join messages. Binary frames and unknown `t`
-    // are ignored.
+    // Authenticated: `put` and `hint`. Binary frames and unknown `t` are ignored.
     if (typeof message !== 'string') return;
-    this.authedFrame(ws, attachment, message);
+    await this.authedFrame(ws, attachment, message);
   }
 
   /** Verify the hello against the challenge and the registered device, then answer `ready`. */
@@ -569,8 +586,8 @@ export class Space extends DurableObject {
     return null;
   }
 
-  /** A frame from an authenticated phone. Only `put` is handled here. */
-  private authedFrame(ws: WebSocket, at: AuthedAttachment, message: string): void {
+  /** A frame from an authenticated phone: `put` or `hint`. */
+  private authedFrame(ws: WebSocket, at: AuthedAttachment, message: string): void | Promise<void> {
     const t = now();
     // Junk costs a token like any put, so a phone cannot make the relay parse it for free.
     const refuse = (id: string | number | undefined, code: ErrorCode): void => {
@@ -600,6 +617,7 @@ export class Space extends DurableObject {
       return refuse(undefined, 'bad_request');
     }
     const frame = parsed as Record<string, unknown>;
+    if (frame.t === 'hint') return this.hint(ws, at, t);
     if (frame.t !== 'put') return;
 
     const id = putIdOf(frame.id);
@@ -1258,9 +1276,325 @@ export class Space extends DurableObject {
   }
 
   // ---------------------------------------------------------------------------------------
+  // Push (spec 5.1 hint, 5.2 push token, 5.4 quiet hours, design decision D6). The relay sends
+  // one generic push through `PushSender` and nothing from the space. Everything that limits it is
+  // a SQLite row: the push budget, the interval between a phone's hints, the pending flag of a held
+  // push and the quiet range. The one exception is the interval of a hint that reaches a connected
+  // partner, which sits in the socket attachment so that it writes nothing.
+  //
+  // Order on the push path, and why: every check that can say no is a read, and the first write
+  // comes last. The budget is read first, so a hint over the budget writes zero rows, however fast
+  // it is repeated (docs/research/05-relay-cost-probe.md).
+  // ---------------------------------------------------------------------------------------
+
+  /** The push routes of spec 5.2, or null when the request is not one of them. */
+  private routePush(request: Request, pathname: string): Promise<Response> | null {
+    // ['', 'v1', 'spaces', {c}, 'devices', 'me', 'push']
+    const rest = pathname.split('/').slice(4);
+    if (rest.length !== 3 || rest[0] !== 'devices' || rest[1] !== 'me' || rest[2] !== 'push') {
+      return null;
+    }
+    if (request.method === 'PUT') return this.putPush(request);
+    if (request.method === 'DELETE') return this.deletePush(request);
+    return null;
+  }
+
+  /** `PUT /spaces/{c}/devices/me/push`: this device's token and quiet range. */
+  private async putPush(request: Request): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const auth = await this.authenticateHttp(request, raw);
+    if (!auth.ok) return auth.response;
+    const registration = parseRegistration(parseJsonObject(raw));
+    if (!registration) return errorResponse('bad_request');
+
+    // No await up to the alarm at the end.
+    const t = now();
+    const id = ab(auth.device.deviceId);
+    const { platform, token, quiet } = registration;
+    const row = this.sql('SELECT * FROM push WHERE device_id = ?', id)[0];
+    const same =
+      row !== undefined &&
+      row.platform === platform &&
+      row.token === token &&
+      Number(row.quiet_enabled) === (quiet.enabled ? 1 : 0) &&
+      Number(row.quiet_start) === quiet.start &&
+      Number(row.quiet_end) === quiet.end;
+    if (same) return jsonResponse({});
+
+    // A held push follows the new range: it waits for the new end, or goes at once if the phone is
+    // no longer in quiet hours (the zone or daylight saving changed, or quiet hours were switched
+    // off). The alarm below does the sending.
+    let flushAt = 0;
+    if (row !== undefined && Number(row.pending) === 1) {
+      const stillQuiet = quiet.enabled && inQuietRange(minuteOfDay(t), quiet.start, quiet.end);
+      flushAt = stillQuiet ? nextRangeEnd(t, quiet.end) : t;
+    }
+    this.ctx.storage.transactionSync(() => {
+      this.sql(
+        `INSERT INTO push (device_id, platform, token, quiet_enabled, quiet_start, quiet_end)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
+           quiet_enabled = excluded.quiet_enabled, quiet_start = excluded.quiet_start,
+           quiet_end = excluded.quiet_end`,
+        id,
+        platform,
+        token,
+        quiet.enabled ? 1 : 0,
+        quiet.start,
+        quiet.end,
+      );
+      if (flushAt !== 0) this.sql('UPDATE push SET flush_at = ? WHERE device_id = ?', flushAt, id);
+    });
+    if (flushAt !== 0) await this.scheduleAlarm(flushAt);
+    return jsonResponse({});
+  }
+
+  /** `DELETE /spaces/{c}/devices/me/push`: forget this device's token, and any push held for it. */
+  private async deletePush(request: Request): Promise<Response> {
+    if (!this.created) return errorResponse('not_found');
+    const raw = await readBodyLimited(request, JSON_BODY_MAX);
+    if (!raw) return errorResponse('too_large');
+    const auth = await this.authenticateHttp(request, raw);
+    if (!auth.ok) return auth.response;
+    this.sql('DELETE FROM push WHERE device_id = ?', ab(auth.device.deviceId));
+    return jsonResponse({});
+  }
+
+  /**
+   * A `hint` from an authenticated phone: tell the other phone the sender made its move. A partner
+   * with a live socket gets `{"t":"hint","ts"}` at once and no push is sent. Otherwise one generic
+   * push goes out, unless the partner is in quiet hours (then it is held). A hint that is too soon,
+   * over the budget or pointless is dropped without a word.
+   */
+  private async hint(ws: WebSocket, at: AuthedAttachment, t: number): Promise<void> {
+    // The first interval check is the attachment: a phone that floods hints costs no storage read.
+    if (at.lastHint !== undefined && t >= at.lastHint && t - at.lastHint < HINT_MIN_INTERVAL) {
+      return;
+    }
+    ws.serializeAttachment({ ...at, lastHint: t } satisfies Attachment);
+    const frame = JSON.stringify({ t: 'hint', ts: String(t) });
+    let delivered = false;
+    for (const other of this.ctx.getWebSockets()) {
+      const attachment = this.attachmentOf(other);
+      if (attachment?.authed && attachment.deviceId !== at.deviceId) {
+        other.send(frame);
+        delivered = true;
+      }
+    }
+    if (!delivered) await this.pushHint(at.deviceId, t);
+  }
+
+  /** The partner is not connected: hold or send one push for a hint from `senderId`. */
+  private async pushHint(senderId: string, t: number): Promise<void> {
+    const sender = fromB64u(senderId);
+    if (!sender) return;
+    const target = this.sql(
+      'SELECT device_id, token, quiet_enabled, quiet_start, quiet_end, pending FROM push WHERE device_id != ?',
+      ab(sender),
+    )[0];
+    // Nobody to push to: no partner yet, or the partner never registered a token.
+    if (!target) return;
+    // Reads only up to the first write. The budget comes first.
+    const budget = this.pushBudget(t);
+    if (!budget.open) return;
+    // One pending flag per phone: a second hint while one is held changes nothing.
+    if (Number(target.pending) === 1) return;
+    const key = `last_hint:${senderId}`;
+    const last = this.sql('SELECT value FROM counters WHERE name = ?', key)[0];
+    if (last && t >= Number(last.value) && t - Number(last.value) < HINT_MIN_INTERVAL) return;
+
+    const deviceId = bytesOf(target.device_id);
+    if (this.isQuiet(target, t)) {
+      const flushAt = nextRangeEnd(t, Number(target.quiet_end));
+      this.ctx.storage.transactionSync(() => {
+        this.sql(
+          'UPDATE push SET pending = 1, flush_at = ? WHERE device_id = ?',
+          flushAt,
+          ab(deviceId),
+        );
+        this.setCounter(key, t);
+      });
+      await this.scheduleAlarm(flushAt);
+      return;
+    }
+    // The budget and the interval are written before the send, so a hint that arrives while the
+    // provider is slow already sees them.
+    this.ctx.storage.transactionSync(() => {
+      this.spendPush(t, budget.fresh);
+      this.setCounter(key, t);
+    });
+    await this.sendPushes([{ deviceId, token: String(target.token) }]);
+  }
+
+  /** Whether a push row's quiet hours cover `t`. */
+  private isQuiet(row: Record<string, SqlValue>, t: number): boolean {
+    return (
+      Number(row.quiet_enabled) === 1 &&
+      inQuietRange(minuteOfDay(t), Number(row.quiet_start), Number(row.quiet_end))
+    );
+  }
+
+  /**
+   * Where the push budget stands at `t`: whether one more push fits, and whether that push would
+   * open a new window. A window opens at its first push and lasts PUSH_BUDGET_WINDOW; it holds
+   * PUSH_BUDGET pushes. Two reads, no write.
+   */
+  private pushBudget(t: number): { open: boolean; fresh: boolean } {
+    const values = new Map<string, number>();
+    for (const row of this.sql(
+      "SELECT name, value FROM counters WHERE name IN ('push_window', 'push_count')",
+    )) {
+      values.set(String(row.name), Number(row.value));
+    }
+    const opened = values.get('push_window');
+    if (opened === undefined || t - opened >= PUSH_BUDGET_WINDOW)
+      return { open: true, fresh: true };
+    return { open: (values.get('push_count') ?? 0) < PUSH_BUDGET, fresh: false };
+  }
+
+  /** Count one push against the budget. `fresh` opens a new window. */
+  private spendPush(t: number, fresh: boolean): void {
+    if (fresh) {
+      this.setCounter('push_window', t);
+      this.setCounter('push_count', 1);
+    } else {
+      this.addToCounter('push_count', 1);
+    }
+  }
+
+  /** Whether an authenticated socket of this device (base64url id) is open. */
+  private isConnected(deviceId: Uint8Array): boolean {
+    const id = b64u(deviceId);
+    return this.ctx.getWebSockets().some((ws) => {
+      const attachment = this.attachmentOf(ws);
+      return attachment?.authed === true && attachment.deviceId === id;
+    });
+  }
+
+  /** Forget a token, but only if it is still the one that was used. */
+  private dropToken(deviceId: Uint8Array, token: string): void {
+    this.sql('DELETE FROM push WHERE device_id = ? AND token = ?', ab(deviceId), token);
+  }
+
+  /**
+   * Hand pushes (already counted against the budget) to the provider. A provider that cannot be
+   * reached costs the push, not the call. A message the provider accepted gets a ticket row, read
+   * again after PUSH_RECEIPT_DELAY; one it refused as `DeviceNotRegistered` loses its token now.
+   */
+  private async sendPushes(targets: Array<{ deviceId: Uint8Array; token: string }>): Promise<void> {
+    let answers: PushReceipt[];
+    try {
+      answers = await pushSender().send(targets.map((target) => pushMessage(target.token)));
+    } catch {
+      console.warn('push send failed');
+      return;
+    }
+    const t = now();
+    const due = t + PUSH_RECEIPT_DELAY;
+    let tickets = 0;
+    this.ctx.storage.transactionSync(() => {
+      targets.forEach((target, i) => {
+        const answer = answers[i];
+        if (!answer) return;
+        if (answer.status === 'ok') {
+          this.sql(
+            'INSERT OR REPLACE INTO push_tickets (ticket, device_id, token, created_at, due_at) VALUES (?, ?, ?, ?, ?)',
+            answer.id,
+            ab(target.deviceId),
+            target.token,
+            t,
+            due,
+          );
+          tickets++;
+        } else if (answer.error === 'DeviceNotRegistered') {
+          this.dropToken(target.deviceId, target.token);
+        }
+      });
+    });
+    if (tickets > 0) await this.scheduleAlarm(due);
+  }
+
+  /** The alarm's push work: flush the pushes held until the end of quiet hours, then read receipts. */
+  private async runPush(t: number): Promise<void> {
+    const targets: Array<{ deviceId: Uint8Array; token: string }> = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const row of this.sql(
+        `SELECT device_id, token, quiet_enabled, quiet_start, quiet_end FROM push
+         WHERE pending = 1 AND flush_at <= ?`,
+        t,
+      )) {
+        const deviceId = bytesOf(row.device_id);
+        if (this.isQuiet(row, t)) {
+          // The range moved while the push waited: it waits for the new end.
+          this.sql(
+            'UPDATE push SET flush_at = ? WHERE device_id = ?',
+            nextRangeEnd(t, Number(row.quiet_end)),
+            ab(deviceId),
+          );
+          continue;
+        }
+        this.sql('UPDATE push SET pending = 0, flush_at = 0 WHERE device_id = ?', ab(deviceId));
+        // A phone that is connected now needs no push, and one over the budget gets none.
+        if (this.isConnected(deviceId)) continue;
+        const budget = this.pushBudget(t);
+        if (!budget.open) continue;
+        this.spendPush(t, budget.fresh);
+        targets.push({ deviceId, token: String(row.token) });
+      }
+    });
+    if (targets.length > 0) await this.sendPushes(targets);
+    await this.readReceipts(t);
+  }
+
+  /**
+   * Ask the provider about every ticket that is due. A `DeviceNotRegistered` receipt deletes that
+   * token. A ticket without a receipt yet (or a provider that is down) is asked about again after
+   * PUSH_RECEIPT_DELAY, and dropped once it is PUSH_RECEIPT_TTL old.
+   */
+  private async readReceipts(t: number): Promise<void> {
+    for (;;) {
+      const due = this.sql(
+        'SELECT ticket, device_id, token, created_at FROM push_tickets WHERE due_at <= ? ORDER BY due_at LIMIT ?',
+        t,
+        PUSH_RECEIPT_BATCH,
+      );
+      if (due.length === 0) return;
+      let receipts: Map<string, PushReceipt> | null = null;
+      try {
+        receipts = await pushSender().receipts(due.map((row) => String(row.ticket)));
+      } catch {
+        console.warn('push receipts failed');
+      }
+      this.ctx.storage.transactionSync(() => {
+        for (const row of due) {
+          const ticket = String(row.ticket);
+          const receipt = receipts?.get(ticket);
+          if (receipt?.status === 'error' && receipt.error === 'DeviceNotRegistered') {
+            this.dropToken(bytesOf(row.device_id), String(row.token));
+          }
+          if (receipt || t - Number(row.created_at) >= PUSH_RECEIPT_TTL) {
+            this.sql('DELETE FROM push_tickets WHERE ticket = ?', ticket);
+          } else {
+            this.sql(
+              'UPDATE push_tickets SET due_at = ? WHERE ticket = ?',
+              t + PUSH_RECEIPT_DELAY,
+              ticket,
+            );
+          }
+        }
+      });
+      // Every due ticket was deleted or moved later, so the next read finds new ones or none.
+      if (receipts === null) return;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------
   // The single alarm. It always targets the earliest deadline of everything that needs one.
-  // Today that is the hello deadline of an unauthenticated socket and the expiry of a pending or
-  // approved join. Later tasks add the unpaired TTL, invite expiry, inactivity and tombstone TTL
+  // Today that is the hello deadline of an unauthenticated socket, the expiry of a pending or
+  // approved join, the end of a phone's quiet hours while a push is held for it, and the next
+  // receipt check. Later tasks add the unpaired TTL, invite expiry, inactivity and tombstone TTL
   // to `nextDeadline`.
   // ---------------------------------------------------------------------------------------
 
@@ -1273,6 +1607,17 @@ export class Space extends DurableObject {
         after,
       )[0];
       if (join && join.at !== null) earliest = Number(join.at);
+      for (const row of [
+        this.sql(
+          'SELECT MIN(flush_at) AS at FROM push WHERE pending = 1 AND flush_at > ?',
+          after,
+        )[0],
+        this.sql('SELECT MIN(due_at) AS at FROM push_tickets WHERE due_at > ?', after)[0],
+      ]) {
+        if (row && row.at !== null && (earliest === null || Number(row.at) < earliest)) {
+          earliest = Number(row.at);
+        }
+      }
     }
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.attachmentOf(ws);
@@ -1301,6 +1646,7 @@ export class Space extends DurableObject {
          WHERE status IN ('pending', 'approved') AND expires_at <= ?`,
         t,
       );
+      await this.runPush(t);
     }
     // Sockets whose deadline has passed were just closed. Point the alarm at what is left; with
     // nothing left, the alarm that just ran is spent and none stays set.

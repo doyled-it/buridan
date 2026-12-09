@@ -44,6 +44,14 @@ export const HELLO_DEADLINE = 30 * SECOND;
 export const HINT_MIN_INTERVAL = 5 * SECOND;
 export const PUSH_BUDGET = 30;
 export const PUSH_BUDGET_WINDOW = DAY;
+/** The provider's receipts are read this long after a send, and again after this long if not ready. */
+export const PUSH_RECEIPT_DELAY = 15 * MINUTE;
+/** A receipt the provider still has not produced after this long is given up on. */
+export const PUSH_RECEIPT_TTL = DAY;
+/** Tickets asked for in one receipts call. */
+export const PUSH_RECEIPT_BATCH = 100;
+/** The longest push token the relay stores. */
+export const PUSH_TOKEN_MAX = 256;
 export const TOMBSTONE_TTL = 90 * DAY;
 export const INACTIVITY_TTL = 365 * DAY;
 /** Wrong invite tokens before the invite burns. */

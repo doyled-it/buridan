@@ -14,6 +14,7 @@ export const TABLES = [
   'invite',
   'joins',
   'push',
+  'push_tickets',
   'counters',
   'tombstone',
 ] as const;
@@ -81,6 +82,9 @@ const STATEMENTS = [
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  // One row per device that registered a token. `pending` is the one held-push flag of a phone in
+  // its quiet range and `flush_at` is when the range ends (ms); both stay 0 otherwise. The
+  // interval between a phone's own hints is a counter, since a phone without a token sends hints.
   `CREATE TABLE push (
     device_id BLOB PRIMARY KEY,
     platform TEXT NOT NULL,
@@ -88,11 +92,22 @@ const STATEMENTS = [
     quiet_enabled INTEGER NOT NULL DEFAULT 0,
     quiet_start INTEGER NOT NULL DEFAULT 0,
     quiet_end INTEGER NOT NULL DEFAULT 0,
-    last_hint_at INTEGER NOT NULL DEFAULT 0,
-    pending INTEGER NOT NULL DEFAULT 0
+    pending INTEGER NOT NULL DEFAULT 0,
+    flush_at INTEGER NOT NULL DEFAULT 0
   )`,
-  // Named counters: ops_day (UTC day number), ops_today, stored_bytes, push_window, push_count,
-  // last_catchup:<device id, base64url> (ms of that device's last full catch-up).
+  // A push the provider accepted and has not yet given a receipt for. The token is kept so that a
+  // receipt only ever deletes the token that was sent to, not a newer one.
+  `CREATE TABLE push_tickets (
+    ticket TEXT PRIMARY KEY,
+    device_id BLOB NOT NULL,
+    token TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    due_at INTEGER NOT NULL
+  )`,
+  // Named counters: ops_day (UTC day number), ops_today, stored_bytes, push_window (ms the current
+  // budget window opened), push_count (pushes in it), last_catchup:<device id, base64url> (ms of
+  // that device's last full catch-up) and last_hint:<device id, base64url> (ms of its last hint
+  // that reached the push path).
   `CREATE TABLE counters (
     name TEXT PRIMARY KEY,
     value INTEGER NOT NULL
