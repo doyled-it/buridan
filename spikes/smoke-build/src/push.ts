@@ -31,8 +31,8 @@ export async function registerForPushAsync(): Promise<string> {
   if (status !== 'granted') throw new Error('Notification permission was not granted.');
 
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  if (typeof projectId !== 'string' || projectId.startsWith('00000000')) {
-    throw new Error('EAS project id is still the placeholder. Run eas init and set EAS_PROJECT_ID.');
+  if (typeof projectId !== 'string' || projectId === '') {
+    throw new Error('EAS project id is not set. Create the EAS project and set EAS_PROJECT_ID (see OWNER-CHECKLIST.md).');
   }
   return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
 }

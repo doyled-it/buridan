@@ -30,16 +30,25 @@ Facts about versions, plans and vendor docs below were checked on 2026-12-09 and
 `app.config.ts` and config plugins in Node, which cannot `require` sibling `.ts` files (found by trying: the
 prebuild failed with "Cannot find module './src/identity'"). TypeScript still checks them (`checkJs`).
 
+## EAS project id
+
+`extra.eas.projectId` is only set when `EAS_PROJECT_ID` is set. A placeholder id breaks every eas command
+(eas-cli looks the project up). With a dynamic `app.config.ts`, `eas init` creates the project and then errors
+because it cannot write the id; set `EAS_PROJECT_ID` yourself afterwards. Details in `OWNER-CHECKLIST.md`
+step 2. Without it the app shows "EAS project id is not set" instead of a push token.
+
 ## How each check works
 
 | Row on screen | How it is decided |
 | --- | --- |
 | Push token | `expo-notifications` asks permission, creates the Android channel, then `getExpoPushTokenAsync({ projectId })`. The token is shown with a copy button. |
-| Push arrived | A received or tapped notification listener fires (a foreground handler shows the banner, so a foreground push counts). Background arrival is seen on the lock screen or shade, then tap it. |
+| Push arrived | A received listener fires for a push while the app is open (the foreground handler shows the banner). A tap on a notification fires the response listener, and a tap that launched the app from a killed state is read once at start-up with `getLastNotificationResponseAsync`. A push that arrives in the background only counts after you tap it. |
 | Secret store | `expo-secure-store` writes `buridan-smoke-secret-v1` and reads it back. On iOS it passes `accessGroup`. |
 | Share received by app | `useIncomingShare()` from `expo-sharing` returns the payload. On iOS the extension stored it in `UserDefaults(suiteName: appGroup)` and the library reads it from there. On Android it comes from the `ACTION_SEND` intent (an in-process hand-off, not storage). |
 | Extension wrote to shared container (iOS) | The patched extension writes `buridan-extension-probe.json` into the app group container. The app finds the container with `Paths.appleSharedContainers` (expo-file-system) and reads the file. |
-| Extension read shared keychain item (iOS) | The same probe file records the extension's `SecItemCopyMatching` result for the item the app wrote. PASS needs status 0 and the identical value. The file also records a second query without a group, which helps diagnose a failure. |
+| Extension read shared keychain item (iOS) | The same probe file records the extension's `SecItemCopyMatching` result for the item the app wrote (service `buridan-smoke:no-auth`). PASS needs status 0 and the identical value. The file also records a second query without a group, which helps diagnose a failure. |
+
+Reset results deletes the extension's probe file, clears shared payloads and the launch tap, and re-writes the secret. This is needed after installing a new build over an old one, because app-group storage survives it. A probe file written before the build was made (`extra.builtAt`) is shown as WAITING, never PASS.
 
 The top banner is ALL CHECKS PASS only when every row is PASS. Rows start as WAITING. The bottom of the screen
 lists app version and build, Expo SDK, platform and OS version, device model, application id, team id,
@@ -47,12 +56,12 @@ app group, the groups the app can actually reach (from its entitlements), extens
 
 ## Reading the result aloud
 
-Android (owner): open the app. Expect PASS on Push token and Secret store straight away. Run
+Android (owner): open the app and tap Reset results. Expect PASS on Push token and Secret store straight away. Run
 `node scripts/send-push.mjs "<token>"` from any computer; the row Push arrived turns PASS. Then share any text
 or link from another app to "Buridan Smoke"; Share received turns PASS. Read the rows top to bottom.
 
-iPhone (partner): open the app and allow notifications. Expect PASS on Push token and Secret store.
-Receive a push. Then in Safari tap Share, choose "Buridan Smoke" (it may be under "More"); the app opens by
+iPhone (partner, iOS 18 or later): open the app, tap Reset results and allow notifications. Expect PASS on Push token and Secret store.
+Receive a push. Then in Safari tap Share, choose "Buridan Smoke" (the extension display name; it may be under "More"); the app opens by
 itself. Expect PASS on Share received, Extension wrote to shared container and Extension read shared keychain
 item. If a row says FAIL, read its detail line; keychain status numbers are Apple OSStatus codes
 (-34018 means the entitlement is missing, -25300 means the item was not found).
@@ -84,9 +93,13 @@ Read from `node_modules/expo-secure-store` 58.0.4:
 
 - The option is `accessGroup` (not `keychainAccessGroup`). `SecureStoreModule.swift` copies it verbatim into
   `kSecAttrAccessGroup`. The library never adds a team id prefix.
-- Items are generic passwords with `kSecAttrService` set to the `keychainService` option (default `"app"`) and
-  `kSecAttrAccount` and `kSecAttrGeneric` set to the key as UTF-8 `Data`. The value is UTF-8 data. The Swift
-  probe in the extension mirrors this exactly.
+- Items are generic passwords. `kSecAttrService` is the `keychainService` option (default `"app"`) PLUS a
+  suffix: `query(with:)` appends `:no-auth` or `:auth` depending on `requireAuthentication`, and `set()` removes
+  the bare-service item. The app leaves `requireAuthentication` unset, so the stored service is
+  `buridan-smoke:no-auth`, and the extension probe queries exactly that (a first version queried the bare
+  name and would always have failed with -25300; a reviewer caught it). `kSecAttrAccount` and `kSecAttrGeneric`
+  are the key as UTF-8 `Data`; the value is UTF-8 data. `plugins/patches.test.ts` reads the installed
+  `SecureStoreModule.swift` and fails if this logic changes.
 - So the runtime string must be the full `<TEAMID>.<suffix>`. Entitlements are different:
   `$(AppIdentifierPrefix)<suffix>` is expanded by Xcode at build time. `src/identity.js` builds both from one
   suffix, and the team id comes from `APPLE_TEAM_ID`. A wrong team id gives status -34018.
@@ -122,12 +135,13 @@ notification channel meta-data; the google-services Gradle plugin is applied onl
 - Any EAS cloud build. Swift was never compiled (no Xcode here), including the patched probe and the
   expo-sharing template under `SWIFT_VERSION 5.0`.
 - That `$(AppIdentifierPrefix)` expands inside the extension Info.plist.
+- That the eas-cli init flow behaves as read from its source (the project is created, then the dynamic-config
+  warning and error appear). It was not run against an account.
 - That EAS credential setup accepts the extension's entitlements declaration, including the keychain entry,
   and registers the App Group (needs an interactive Apple ID login, see the checklist).
 - That `aps-environment: development` is right for an ad hoc signed build. The plugin default is used; set
   `APS_ENVIRONMENT=production` if iPhone push is silent, then rebuild.
 - That the share sheet shows the extension, that the app opens after sharing, and that the keychain read works.
-- That a non-interactive first Android build can create the keystore.
 - That FCM push reaches the GrapheneOS phone (sandboxed Google Play, see checklist).
 - That an EAS file variable path is visible when `app.config.ts` is evaluated (the `existsSync` guard is the
   reason the config never fails without the file).

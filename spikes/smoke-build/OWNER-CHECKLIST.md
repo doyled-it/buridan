@@ -13,6 +13,13 @@ current docs on 2026-12-09; the date next to each is the date the page was read.
   phone-only test does not have. (If you want to iterate on the screen, use `development` later; its
   environment variables must then be set under the `development` environment too.)
 
+- Claude sends the test pushes from its own environment (the send script needs no credentials). You only read
+  the push token off the phone and tell the lead through the channel the lead names. A push token is not a
+  secret key, but treat it as private: do not post it publicly or commit it.
+- Before each test on a phone, open the app and tap **Reset results**. Shared payloads and the extension's
+  result file live in app-group storage that survives installing a new build over an old one, so without a
+  reset an old PASS can show up.
+
 ## At a glance
 
 | # | Step | Who | Needs | Cost | Gives back |
@@ -22,10 +29,10 @@ current docs on 2026-12-09; the date next to each is the date the page was read.
 | 2 | Link the project, set variables | Claude | The token | $0 | Nothing |
 | 3 | Firebase project, FCM key, `google-services.json` | Owner | Browser, Google account | $0 | Nothing (you upload both) |
 | 4 | First Android build | Claude (or owner) | Steps 1 to 3 | $0, 1 of 15 free Android builds | Nothing |
-| 5 | Install on the GrapheneOS phone, Android checks | Owner | The phone | $0 | Screen result |
+| 5 | Install on the GrapheneOS phone, Android checks | Owner | The phone | $0 | Push token, screen result |
 | 6 | Register the partner's iPhone | Partner | iPhone Safari | $0 | Nothing |
 | 7 | First iOS build (interactive Apple login) | Owner | Own computer, Node, Apple ID | $0 plus the Apple Developer account you already pay | Nothing |
-| 8 | Install on the iPhone, iOS checks | Partner | The iPhone | $0 | Screen result |
+| 8 | Install on the iPhone, iOS checks | Partner | The iPhone (iOS 18 or later) | $0 | Push token, screen result |
 | 9 | Report results | Owner and partner | Both phones | $0 | PASS or FAIL rows |
 
 ## Costs, limits and irreversibility (checked 2026-12-09)
@@ -70,21 +77,31 @@ Unblocks: Claude can link the project, set variables and start builds with `EXPO
 describes non-interactive auth by `EXPO_TOKEN`).
 Cleanup: revoke the token on the same page when done.
 
-## Step 2. Link the project and set variables (Claude, once it has the token)
+## Step 2. Create the EAS project and set variables (Claude, once it has the token)
+
+The app config is dynamic (`app.config.ts`), and `extra.eas.projectId` is left out until the project exists:
+a made-up id makes every `eas` command fail when it looks the project up. What eas-cli 28.2.0 really does
+(read from its source, 2026-12-09): with no project id in the config, `eas init` (and any other eas command)
+creates the project on expo.dev from the slug `buridan-smoke`, then tries to write the id into the config. It
+cannot modify a dynamic config, so it prints a warning with the id and exits with an error. The project exists
+at that point and the error is expected. Do not run `eas init` again (it also fails on a dynamic config, at the
+`owner` field). Instead set the id yourself, before every later eas command.
 
 Claude runs, inside `spikes/smoke-build`:
 
 ```
 npm install
-npx eas-cli init                       # creates the project; prints the project id
+export EXPO_TOKEN=<token from step 1>
+npx eas-cli init --non-interactive --account <expo username>   # creates the project, then prints the id and errors; expected
+export EAS_PROJECT_ID=<id printed above>                       # set this in EVERY later shell before any eas command
 npx eas-cli env:set preview --name BURIDAN_BUNDLE_ID --value <id from step 0> --visibility plaintext --non-interactive
 npx eas-cli env:set preview --name APPLE_TEAM_ID     --value <team id>       --visibility plaintext --non-interactive
 npx eas-cli env:set preview --name EAS_PROJECT_ID    --value <project id>    --visibility plaintext --non-interactive
 ```
 
-`eas init` cannot edit a dynamic `app.config.ts`, so the project id is passed as `EAS_PROJECT_ID` instead. The
-`preview` profile in `eas.json` selects the `preview` environment. The command syntax was read from
-`eas --help` (eas-cli 28.2.0, 2026-12-09), not run against an account.
+If the CLI route misbehaves, the same result comes from expo.dev: New project, slug `buridan-smoke`, then copy
+the project id from the project page. The `preview` profile in `eas.json` selects the `preview` environment.
+The command syntax comes from `eas --help` (eas-cli 28.2.0); it was not run against an account.
 
 Cost: $0. Unblocks: every build.
 
@@ -118,9 +135,10 @@ Neither file needs to be sent to anyone. Unblocks: Android push and the Android 
 npx eas-cli build --platform android --profile preview --non-interactive
 ```
 
-`preview` is `distribution: internal` with an APK output, signed with an EAS-generated keystore. Whether a
-non-interactive first build may create that keystore is unverified; if it asks, run the same command without
-`--non-interactive` on your computer once. Cost: 1 of 15 free Android builds.
+`preview` is `distribution: internal` with an APK output, signed with an EAS-generated keystore. A
+non-interactive first build generates the keystore itself (eas-cli 28.2.0 source,
+`CreateKeystore.provideOrGenerateAsync`, 2026-12-09). Remember `export EXPO_TOKEN=... EAS_PROJECT_ID=...`
+first. Cost: 1 of 15 free Android builds.
 The build page on expo.dev gives an install link and a QR code for the APK.
 
 ## Step 5. Install and test on the GrapheneOS phone (owner, the phone)
@@ -132,10 +150,15 @@ The build page on expo.dev gives an install link and a QR code for the APK.
 2. Give Google Play services a battery optimization exception so push works in the background (same page).
 3. Open the build page link on the phone, download the APK, allow your browser or file manager to install
    unknown apps when asked, install, then turn that permission off again.
-4. Open "Buridan Smoke", allow notifications. Expect Push token and Secret store to show PASS.
-5. Tap Copy token. On your computer run `node scripts/send-push.mjs "<token>"` (no credentials needed). The
-   row Push arrived turns PASS. Repeat once with the app closed to see the notification arrive in the shade.
-6. From a browser or any app, Share text or a link to "Buridan Smoke". Share received turns PASS.
+4. Open "Buridan Smoke", tap **Reset results**, allow notifications. Expect Push token and Secret store to
+   show PASS.
+5. Read the token under "Push token" (or tap Copy token and paste it into the channel the lead names) and
+   tell the lead. Claude sends the push ("Your move in Buridan") with `node scripts/send-push.mjs "<token>"`.
+   With the app open, the row Push arrived turns PASS. Then close the app completely, have Claude send one
+   more, and tap the notification: the app opens and Push arrived turns PASS (the launch tap is read at
+   start-up).
+6. From a browser or any app, Share text or a link to "Buridan Smoke" (Android lists it by the app name).
+   Share received turns PASS.
 
 Needs your phone; Claude cannot do this. Unblocks: the Android half of stage 0.
 
@@ -185,17 +208,21 @@ device, and capability sync. Unblocks: everything iOS.
 
 ## Step 8. Install and test on the iPhone (partner)
 
+The iPhone must run iOS 18 or later (the app and the share extension are built for iOS 18.0).
+
 1. On the build page (expo.dev, the build, Install), open the link in Safari on the iPhone and confirm the
    install prompt.
-2. Settings, Privacy & Security, Developer Mode, turn it on and restart when asked (iOS 16 and later asks for this
-   for development-signed apps; Apple's article read 2026-12-09, exact menu names from memory of the iOS
-   release, adjust if different).
-3. Open "Buridan Smoke", allow notifications. Expect Push token and Secret store PASS.
-4. The owner runs `node scripts/send-push.mjs "<token>"` with the iPhone's token (Copy token, then paste it in
-   a message to the owner; a push token is not a credential but should not be posted publicly).
-   Push arrived turns PASS.
-5. In Safari open any page, Share, scroll to "More" or the app row, choose "Buridan Smoke". The app opens.
-   Expect PASS on Share received, Extension wrote to shared container and Extension read shared keychain item.
+2. Enable Developer Mode. Source: docs.expo.dev/guides/ios-developer-mode (read 2026-12-09): it is required on
+   iOS 16 and later to run internal distribution builds, and the build must be installed first. Press the app
+   icon, press OK on the alert, then Settings, Privacy & Security, Developer Mode, turn it on, press Restart,
+   unlock after the restart, press Turn On and enter the passcode. Once per device.
+3. Open "Buridan Smoke", tap **Reset results**, allow notifications. Expect Push token and Secret store PASS.
+4. Read the token under "Push token" aloud or paste it into the channel the lead names (not a public place).
+   Claude sends the push with `node scripts/send-push.mjs "<token>"`. Push arrived turns PASS (also after a
+   tap from a closed app).
+5. In Safari open any page, tap Share, scroll the app row and choose **Buridan Smoke** (the extension's
+   display name; if it is not in the row, tap More and enable it). The app opens by itself. Expect PASS on
+   Share received, Extension wrote to shared container and Extension read shared keychain item.
 
 ## Step 9. Report back
 
@@ -210,7 +237,7 @@ rebuild (each costs one free build).
 | --- | --- | --- | --- | --- |
 | 0, 1, 3 | browser | | | |
 | 2, 4 | | | | yes |
-| 5 | runs send-push | yes | | |
+| 5 | | yes (reads the token) | | sends the push |
 | 6 | `eas device:create` | | Safari | |
 | 7 | yes (Apple login) | | | |
-| 8 | runs send-push | | yes | |
+| 8 | | | yes (reads the token) | sends the push |
