@@ -818,7 +818,7 @@
       "date": "Dec 9",
       "title": "Relay merged",
       "author": "claude",
-      "text": "The couple relay is on main (#14): one Durable Object per couple holding the sealed change log, sign-in, push hints and quotas, built and tested locally only with no Cloudflare account. Its conformance test reads the shared protocol vectors and agrees with core. A one-line fix for a flaky core test timeout also merged (#16). qr-pairing design is next, for the owner's approval."
+      "text": "The couple relay code is on main (#14): a Durable Object per couple holding the sealed change log, sign-in, push hints and quotas, plus a per-address rate limiter. It is built and tested locally only; nothing is deployed to Cloudflare until the owner decides at relay-hardening. Its conformance test reads the shared protocol vectors and agrees with core. A one-line fix for a flaky core test timeout also merged (#16). qr-pairing design is next, for the owner's approval."
     }
   ],
   "agreed_by": "the owner",
