@@ -1,6 +1,6 @@
 {
   "title": "Buridan roadmap",
-  "version": "Version 1",
+  "version": "Version 2",
   "date": "2026-12-09",
   "agreed": true,
   "goal": "A couple goes from \"what should we do?\" to one choice in under a minute, fairly, on an iPhone and an Android phone, with data nobody but the couple can read, at no running cost.",
@@ -129,7 +129,7 @@
       "title": "Write and review the sync protocol",
       "detail": "One page: every message and envelope field, key epochs, author binding, QR pairing",
       "epic": "foundations",
-      "status": "in_review",
+      "status": "done",
       "depends_on": [],
       "gates": [
         {
@@ -138,7 +138,11 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         },
-        "R",
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/4"
+        },
         {
           "gate": "U",
           "passed": true,
@@ -150,8 +154,8 @@
         {
           "ref": "doyled-it/buridan#4",
           "url": "https://github.com/doyled-it/buridan/pull/4",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
       ]
     },
@@ -169,8 +173,8 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         },
-        "S",
-        "U"
+        "R",
+        "M"
       ],
       "merge_requests": [
         {
@@ -186,28 +190,58 @@
       "title": "Ideas, reactions and merge rules",
       "detail": "Operations with hybrid logical clocks; any order of operations gives the same state",
       "epic": "core",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [
         "repo-setup"
       ],
       "gates": [
-        "D",
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/7"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48259092125"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/7"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#7",
+          "url": "https://github.com/doyled-it/buridan/pull/7",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
       "id": "deciding",
       "title": "Draw options and decide",
-      "detail": "Option drawing, blind cut, cut and pick, Surprise me, You choose for us, next picker, one pass per decision",
+      "detail": "Option drawing, blind cut, cut and pick, Surprise me, You choose for us, next picker, one pass per decision; no passing two of your turns in a row",
       "epic": "core",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "data-model"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "R",
         "G",
         "M"
@@ -268,7 +302,7 @@
     {
       "id": "ideas-screens",
       "title": "Add and browse ideas",
-      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas",
+      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -286,7 +320,7 @@
     {
       "id": "decide-screens",
       "title": "Decide together or apart",
-      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history",
+      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -529,6 +563,22 @@
         "S",
         "M"
       ]
+    },
+    {
+      "id": "cut-learning",
+      "title": "Learn from cuts",
+      "detail": "Offer \"hide this?\" after both of you cut an idea three times, and pick the fresh slot more smartly, using the decision logs kept from day one",
+      "epic": "methods",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
     }
   ],
   "timeline": [
@@ -586,6 +636,12 @@
       "date": "Dec 9",
       "title": "Repository setup merged",
       "text": "The workspace, checks and CI are on main, and CI now runs on every pull request. The owner gave the root session standing authority to merge once CI is green, an independent review has signed off and every owner approval is recorded.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "Roadmap version 2",
+      "text": "The owner agreed two changes: the visual design finishes once reviewed and merged, and the checks of the look on the owner's phones move to the idea and decision screens; learning from cuts becomes a new issue after the two weeks of real use. The sync protocol and the data model are merged. The owner approved the decision core design, adding a rule that nobody passes two of their turns in a row and an undo for a mistaken \"We did it\".",
       "author": "claude"
     }
   ],
