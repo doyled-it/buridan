@@ -92,16 +92,37 @@ export function parseProbe(text: string): ExtensionProbe | null {
   };
 }
 
+/**
+ * A probe written before this build was made is left over from an older install: the app group container
+ * survives installing a new build over the old one.
+ */
+export function isStaleProbe(probe: ExtensionProbe, builtAt: string | null): boolean {
+  if (!builtAt) return false;
+  const ran = Date.parse(probe.ranAt);
+  const built = Date.parse(builtAt);
+  return Number.isFinite(ran) && Number.isFinite(built) && ran < built;
+}
+
+function staleDetail(probe: ExtensionProbe): string {
+  return `Left over from an older build (ran ${probe.ranAt}). Tap Reset results, then share again.`;
+}
+
 /** The extension ran and wrote a file into the app group container, which the app could read. */
-export function evaluateExtensionWrite(probe: ExtensionProbe | null): Check {
+export function evaluateExtensionWrite(probe: ExtensionProbe | null, builtAt: string | null = null): Check {
   const base = { id: 'extension-container', title: 'Extension wrote to shared container' };
+  if (probe && isStaleProbe(probe, builtAt)) return { ...base, state: 'pending', detail: staleDetail(probe) };
   if (!probe) return { ...base, state: 'pending', detail: 'No probe file yet. Share something to this app on iPhone first.' };
   return { ...base, state: 'pass', detail: `Extension ran at ${probe.ranAt} and the app read its file.` };
 }
 
 /** The share extension read the keychain item the main app wrote into the access group. */
-export function evaluateExtensionKeychain(probe: ExtensionProbe | null, expected: string): Check {
+export function evaluateExtensionKeychain(
+  probe: ExtensionProbe | null,
+  expected: string,
+  builtAt: string | null = null
+): Check {
   const base = { id: 'extension-keychain', title: 'Extension read shared keychain item' };
+  if (probe && isStaleProbe(probe, builtAt)) return { ...base, state: 'pending', detail: staleDetail(probe) };
   if (!probe) return { ...base, state: 'pending', detail: 'Needs a share on iPhone first.' };
   if (probe.keychainGroup === '' || probe.keychainGroup.includes('$(')) {
     return { ...base, state: 'fail', detail: `Extension Info.plist group was not expanded: "${probe.keychainGroup}".` };

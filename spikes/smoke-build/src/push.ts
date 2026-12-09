@@ -39,6 +39,21 @@ export async function registerForPushAsync(): Promise<string> {
 
 export type ReceivedPush = { title: string; at: string };
 
+/**
+ * Tapping a notification while the app is killed launches it, and the response listener may not be
+ * attached in time. The last response is kept by the native side, so read it once at launch.
+ */
+export async function readLaunchPush(): Promise<ReceivedPush | null> {
+  const response = await Notifications.getLastNotificationResponseAsync();
+  if (!response) return null;
+  const content = response.notification.request.content;
+  return { title: content.title ?? content.body ?? '(no text)', at: new Date().toLocaleTimeString() };
+}
+
+export async function clearLaunchPush(): Promise<void> {
+  await Notifications.clearLastNotificationResponseAsync();
+}
+
 export function subscribeToPushes(onReceived: (p: ReceivedPush) => void): () => void {
   const toPush = (n: Notifications.Notification): ReceivedPush => ({
     title: n.request.content.title ?? n.request.content.body ?? '(no text)',

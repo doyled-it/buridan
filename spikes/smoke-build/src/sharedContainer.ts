@@ -16,3 +16,11 @@ export async function readExtensionProbe(appGroupId: string): Promise<ExtensionP
 export function reachableAppGroups(): string[] {
   return Object.keys(Paths.appleSharedContainers);
 }
+
+/** iOS only. Deletes the probe file so an old result cannot be mistaken for a new one. */
+export function deleteExtensionProbe(appGroupId: string): void {
+  const dir = Paths.appleSharedContainers[appGroupId];
+  if (!dir) return;
+  const file = new File(dir, PROBE_FILE_NAME);
+  if (file.exists) file.delete();
+}

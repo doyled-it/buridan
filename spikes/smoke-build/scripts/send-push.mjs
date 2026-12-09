@@ -19,6 +19,9 @@ const messages = tokens.map((to) => ({
   body: 'Your move in Buridan',
   sound: 'default',
   channelId: 'default',
+  // High priority asks FCM and APNs to deliver at once instead of batching, which matters for a one-off test
+  // push to a phone that is idle or in Doze.
+  priority: 'high',
 }));
 
 async function post(url, body) {

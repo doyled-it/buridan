@@ -15,6 +15,8 @@ export async function runSecretStoreCheck(accessGroup: string): Promise<string> 
     keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
     ...(Platform.OS === 'ios' ? { accessGroup } : {}),
   };
+  // Start from nothing so a leftover item from an older build cannot make the check pass.
+  await SecureStore.deleteItemAsync(SECRET_KEY, options).catch(() => undefined);
   await SecureStore.setItemAsync(SECRET_KEY, SECRET_VALUE, options);
   const value = await SecureStore.getItemAsync(SECRET_KEY, options);
   if (value === null) throw new Error('Item was written but read back as null.');

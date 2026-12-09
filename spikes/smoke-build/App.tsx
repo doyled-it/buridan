@@ -28,9 +28,16 @@ import {
   type ExtensionProbe,
 } from './src/checks';
 import { SECRET_VALUE } from './src/identity';
-import { installForegroundHandler, registerForPushAsync, subscribeToPushes, type ReceivedPush } from './src/push';
+import {
+  clearLaunchPush,
+  installForegroundHandler,
+  readLaunchPush,
+  registerForPushAsync,
+  subscribeToPushes,
+  type ReceivedPush,
+} from './src/push';
 import { runSecretStoreCheck } from './src/secret';
-import { reachableAppGroups, readExtensionProbe } from './src/sharedContainer';
+import { deleteExtensionProbe, reachableAppGroups, readExtensionProbe } from './src/sharedContainer';
 
 installForegroundHandler();
 
@@ -87,6 +94,8 @@ export default function App() {
     }
   }, [identity]);
 
+  const builtAt = (Constants.expoConfig?.extra?.builtAt as string | undefined) ?? null;
+
   const loadProbe = useCallback(async () => {
     if (!isIos || !identity) return;
     try {
@@ -100,8 +109,25 @@ export default function App() {
     void registerPush();
     void runSecret();
     void loadProbe();
+    // A tap that launched the app from a killed state counts as a received push.
+    void readLaunchPush().then((p) => p && setReceived(p)).catch(() => undefined);
     return subscribeToPushes(setReceived);
   }, [registerPush, runSecret, loadProbe]);
+
+  // Old results survive installing a new build over the old one (shared payloads and the probe file live
+  // in the app group). Reset clears them so only a fresh test can produce PASS.
+  const resetResults = useCallback(async () => {
+    try {
+      if (isIos && identity) deleteExtensionProbe(identity.appGroupId);
+    } catch {
+      // nothing to delete
+    }
+    clearSharedPayloads();
+    await clearLaunchPush().catch(() => undefined);
+    setReceived(null);
+    setProbe(null);
+    await runSecret();
+  }, [isIos, identity, clearSharedPayloads, runSecret]);
 
   // A share opens the app: re-read both the payload and the extension probe.
   useEffect(() => {
@@ -113,7 +139,7 @@ export default function App() {
     evaluatePushReceived(received),
     evaluateSecretStore(Platform.OS, SECRET_VALUE, secretRead, secretError),
     evaluateShareReceived(sharedPayloads),
-    ...(isIos ? [evaluateExtensionWrite(probe), evaluateExtensionKeychain(probe, SECRET_VALUE)] : []),
+    ...(isIos ? [evaluateExtensionWrite(probe, builtAt), evaluateExtensionKeychain(probe, SECRET_VALUE, builtAt)] : []),
   ];
 
   const copyToken = async () => {
@@ -126,6 +152,7 @@ export default function App() {
   const info: [string, string][] = [
     ['App version', `${Application.nativeApplicationVersion ?? '?'} (build ${Application.nativeBuildVersion ?? '?'})`],
     ['Expo SDK', Constants.expoConfig?.sdkVersion ?? '?'],
+    ['Built at', builtAt ?? '?'],
     ['Platform', `${Platform.OS} ${String(Platform.Version)}`],
     ['Device', Device.modelName ?? '?'],
     ['Application id', Application.applicationId ?? '?'],
@@ -177,8 +204,7 @@ export default function App() {
         )}
         <View style={styles.buttons}>
           <Button label="Re-read" onPress={() => { refreshSharePayloads(); void loadProbe(); }} colors={colors} />
-          <Button label="Clear shares" onPress={clearSharedPayloads} colors={colors} />
-          <Button label="Re-run secret" onPress={runSecret} colors={colors} />
+          <Button label="Reset results" onPress={() => void resetResults()} colors={colors} />
         </View>
 
         <Text style={[styles.section, { color: colors.text }]}>Build information</Text>

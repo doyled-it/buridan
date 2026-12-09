@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import {
   evaluateExtensionKeychain,
+  evaluateExtensionWrite,
+  isStaleProbe,
   evaluatePushToken,
   evaluateSecretStore,
   evaluateShareReceived,
@@ -63,4 +65,16 @@ test('overall prefers fail over pending over pass', () => {
   assert.equal(overall([mk('pass'), mk('pending')]), 'pending');
   assert.equal(overall([mk('pass'), mk('pending'), mk('fail')]), 'fail');
   assert.equal(overall([mk('pass')]), 'pass');
+});
+
+test('a probe from before this build is stale and never passes', () => {
+  const builtAt = '2026-12-10T00:00:00Z';
+  assert.equal(isStaleProbe(goodProbe, builtAt), true);
+  assert.equal(isStaleProbe(goodProbe, '2026-12-01T00:00:00Z'), false);
+  assert.equal(isStaleProbe(goodProbe, null), false);
+  const w = evaluateExtensionWrite(goodProbe, builtAt);
+  assert.equal(w.state, 'pending');
+  assert.match(w.detail, /Reset results/);
+  assert.equal(evaluateExtensionKeychain(goodProbe, 'secret', builtAt).state, 'pending');
+  assert.equal(evaluateExtensionKeychain(goodProbe, 'secret', '2026-12-01T00:00:00Z').state, 'pass');
 });
