@@ -138,7 +138,7 @@ Read from `node_modules/expo-secure-store` 58.0.4:
 ```
 npm run typecheck      tsc --noEmit                                  exit 0
 npm run lint           eslint .                                      exit 0
-npm test               node:test, 28 tests                           28 pass, 0 fail
+npm test               node:test, 31 tests                           31 pass, 0 fail
 npx expo-doctor        20/20 checks passed
 npx expo export --platform ios --platform android    both bundles built (696 modules each)
 npm run prebuild:scratch && npm run verify:prebuild  all PASS (default ids, no google-services)
