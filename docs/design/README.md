@@ -9,6 +9,20 @@ recorded at the end of the Critique section.
 **Recommendation: direction A, Stackyard.** Three directions are on one-page boards below; only A has
 all the screens, on iPhone and Android, light and dark.
 
+## Owner decisions (2026-12-09)
+
+- **The look is A, Stackyard.** B (Meadow Line) and C (Barn Door) stay in this folder as the record of
+  alternatives not chosen.
+- **The cut is one tap that commits, with an inline Undo until the partner is in. There is no lock-in
+  step.** The lock-in variant (`b-cut-lockin-ios-light`) is rejected; its PNG and template were deleted.
+- **"Later" leaves the decision open and it closes itself after 24 hours with no moves** (design 7.4).
+  **"Not tonight" ends it.** Both stay.
+- **Hand-off copy** ("Pass the phone to Sam.", "I am Sam") stays as drawn, but has not yet been asked of the
+  owner.
+- **Brand.** The code is AGPL-3.0. The name "Buridan" and the donkey mascot are the owner's project brand
+  and are not licensed with the code. See [mascot/README.md](mascot/README.md) and the root NOTICE. A
+  trademark search is planned before launch and is tracked on the launch issue.
+
 ## The brief, grounded
 
 - **Subject.** A couple who both say "I don't know, what do you want?" keep a shared list of ideas
@@ -137,8 +151,8 @@ cut is shown), hand-off, empty (mascot), result, large text.
    24-hour quiet close). X is used only on the result, where nothing is left open.
 5. **Result.** Different cuts: the remaining option is the answer and the screen says nobody had to
    choose. "We did it" records it (spec 7.4, "After choosing"). Cuts show who made them by avatar and name.
-6. **Alternative, not the default:** an explicit lock-in variant (`b-cut-lockin-ios-light.png`) with a
-   "Lock in my cut" button; whether to have it is a question for the lead.
+6. **Rejected:** an explicit "Lock in my cut" step. The owner chose the one-tap cut with inline Undo
+   (see Owner decisions). Its mockup was deleted.
 7. **Pointer states.** "Next pick: you" with "Pass it" is on the start screen. When it is Sam's pick
    the card shows "I'd really like to choose tonight" (spec 7.4 swap request), drawn as
    `a-start-partner-ios-*.png` and on the boards.
@@ -225,7 +239,6 @@ or `android` (412 by 915), mode `light` or `dark`, rendered at 2x.
 | (b) Blind cut, after tapping Cut (struck card, inline Undo) | `b-cut-after` | all four |
 | (b) Blind cut, waiting for your partner (neutral) | `b-cut-waiting` | all four |
 | (b) Hand-off to the other partner | `b-handoff` | all four |
-| (b) Alternative with an explicit lock-in step | `b-cut-lockin` | iOS light |
 | (c) Result | `c-result` | all four |
 | (d) Add an idea, keyboard up (form scrolls above it) | `d-add` | all four |
 | (d) Add an idea, whole form | `d-add-form` | iOS light and dark |
@@ -235,7 +248,7 @@ or `android` (412 by 915), mode `light` or `dark`, rendered at 2x.
 | 200 percent text | `a-start`, `b-cut`, `b-cut-after`, `c-result`, `d-add` with suffix `-xl` | iPhone light and Android dark (add screen: iPhone light, keyboard up) |
 
 The required 20 are `a-start`, `b-cut`, `c-result`, `d-add`, `e-ideas` x 2 platforms x 2 modes; the rest
-are extra states. 58 PNGs in total, about 3.1 MB. Behaviour shown, all from spec 7.x: the pointer, Pass it and the swap
+are extra states. 57 PNGs in total, about 3.1 MB. Behaviour shown, all from spec 7.x: the pointer, Pass it and the swap
 request (7.4); kind tiles and presets (7.4); the blind cut and Not tonight (7.4); "We did it" and the
 link (7.4); required fields as pre-filled chips and kind guessed from the name (7.1, 7.2); reactions
 private, only your own shown, "You both love this" only when both chose love (7.1, which also says not
@@ -422,7 +435,7 @@ Verdict: agree with Stackyard on conditions; not ready for the owner. Changes, b
 10. **Two ways out.** Leading control is now "Later" (back on Android) and leaves the decision open;
     "Not tonight" is the only action that ends it. Undo uses the undo glyph.
 11. **Lock-in was invented.** The main flow is now: Cut commits, inline Undo until the partner is in.
-    "Sealed" wording is gone ("Hidden until Sam is in"). The lock-in flow is one alternative mockup.
+    "Sealed" wording is gone ("Hidden until Sam is in"). A lock-in variant was drawn as an alternative and later rejected by the owner (deleted).
 12. **Reaction icons.** Love, fine, not for me and react each have a distinct glyph and a visible
     label; check means only "selected".
 13. **Keyboard.** The add screen renders with a keyboard stand-in (iPhone and Android) and the
@@ -500,13 +513,13 @@ Facts checked against the npm package metadata on 2026-12-09.
 | Roboto 400, 500, 700 | Android chrome stand-in only | `@fontsource/roboto` | per package metadata, SIL OFL 1.1 |
 
 Icons: Lucide static v1.89.0, ISC license (notice kept in each SVG in `src/icons/`). Mascot: original,
-drawn in code; its license is the owner's call (see the questions). Only Bricolage Grotesque and
+drawn in code; not covered by the code's AGPL grant (see Brand). Only Bricolage Grotesque and
 Figtree would ship in the app if A is chosen.
 
 ## How to render
 
 ```
-node docs/design/render.mjs                 # everything: 58 PNGs, mascot SVGs
+node docs/design/render.mjs                 # everything: 57 PNGs, mascot SVGs
 node docs/design/render.mjs --only meadow   # one direction
 node docs/design/contrast.mjs               # contrast ratios, exit 1 on failure
 ```
@@ -522,29 +535,22 @@ chrome is built by `src/chrome.mjs`.
 
 ## Questions for the lead
 
+Still open after the owner's decisions above.
+
 1. **Reactions as labelled controls** at the top right of each idea card. Spec 7.1 fixes the three
-   reactions and privacy, not their look. Owner to confirm.
-2. **Lock-in step.** The main flow has none (Cut commits, Undo until Sam is in); the alternative is
-   `b-cut-lockin-ios-light.png`. Spec 7.4 does not say. Also: does the struck cut stay visible for a
-   moment after the tap, as drawn in `b-cut`, before the screen collapses to the neutral waiting state?
-3. **"Later" leaves a decision open.** Spec 7.4 says a decision ends on a choice, on Not tonight, or after
-   24 hours with no moves, which implies that leaving the screen keeps it open. Confirm.
-4. **Hand-off screen copy and behaviour** ("Pass the phone to Sam.", "I am Sam") and the "Alex, cross
-   off one." heading are mine; spec 7.4 asks for whose move it is in large type and for hiding private
-   answers before a hand-off. Whether the app asks for a confirmation (for example a tap or a long press)
-   is not designed.
-5. **Wording.** "Hidden until Sam is in" replaces "Sealed", which the spec reserves for stage 2.
+   reactions and privacy, not their look.
+2. **Does the struck cut stay visible** for a moment after the tap, as drawn in `b-cut-after`, before the
+   screen collapses to the neutral waiting state?
+3. **Hand-off screen** ("Pass the phone to Sam.", "I am Sam") and the "Alex, cross off one." heading stay
+   as drawn, but they have **not yet been put to the owner**. Whether the app asks for a confirmation (a tap
+   or a long press) is not designed.
+4. **Wording.** "Hidden until Sam is in" replaces "Sealed", which the spec reserves for stage 2.
    "You cut different ones, so nobody had to choose." and "Guessed from the name. Tap to change." are mine.
-6. **"I'd really like to choose tonight"** is drawn on the partner-pointer state. The spec defines the
+5. **"I'd really like to choose tonight"** is drawn on the partner-pointer state. The spec defines the
    swap request but not where it lives.
-7. **Placeholder names** Alex (you) and Sam; initials only, no photos.
-8. **Tabs** (Tonight, Ideas, History, plus an iOS search tab and an Android search bar on Ideas) come
+6. **Placeholder names** Alex (you) and Sam; initials only, no photos.
+7. **Tabs** (Tonight, Ideas, History, plus an iOS search tab and an Android search bar on Ideas) come
    from research 03, not the spec. Android dynamic colour is not drawn.
-9. **Mascot name "Buri"** (research 06) appears only here and in alt text. The artwork license is the
-   owner's decision (the repository is AGPL-3.0). Before launch the mascot and name need a real
-   trademark search.
-10. **B and C beyond the result screen.** Do you want them fully drawn before the owner chooses, or is
-    the result screen plus the board enough?
 
 ## Files
 
@@ -557,7 +563,7 @@ docs/design/
   png/
     boards/                stackyard.png, meadow.png, barndoor.png
     mascot-sheet.png       poses and mark, light and dark
-    stackyard/             a-start, a-start-partner, b-cut, b-cut-after, b-cut-waiting, b-cut-lockin, b-handoff,
+    stackyard/             a-start, a-start-partner, b-cut, b-cut-after, b-cut-waiting, b-handoff,
                            c-result, d-add, d-add-form, e-ideas, e-ideas-picker (per platform and mode as listed),
                            plus -large (150 percent) and -xl (200 percent) renders
     meadow/, barndoor/     c-result-ios-light.png and c-result-ios-dark.png

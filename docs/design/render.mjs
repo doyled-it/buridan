@@ -28,7 +28,7 @@ const ALL = [['ios', 'android'], MODES];
 const IOS = [['ios'], MODES];
 const SCREENS = [
   { id: 'a-start', variants: [['', ...ALL], ['partner', ...IOS]] },
-  { id: 'b-cut', variants: [['', ...ALL], ['after', ...ALL], ['waiting', ...ALL], ['lockin', ['ios'], ['light']]] },
+  { id: 'b-cut', variants: [['', ...ALL], ['after', ...ALL], ['waiting', ...ALL]] },
   { id: 'b-handoff', variants: [['', ...ALL]] },
   { id: 'c-result', variants: [['', ...ALL]] },
   { id: 'd-add', variants: [['', ...ALL], ['form', ...IOS]] },

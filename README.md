@@ -14,3 +14,8 @@ haystacks because it could not choose.
 - [Research](docs/research/00-synthesis.md)
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+**Brand.** The code is AGPL-3.0. The name "Buridan" and the donkey mascot are the owner's project brand
+and are not licensed with the code (the same approach Signal and Firefox take). Forks should use their own
+name and artwork. This is not a claim of a registered trademark; a trademark search is planned before
+launch. See [NOTICE](NOTICE).
