@@ -25,7 +25,8 @@ Facts about versions, plans and vendor docs below were checked on 2026-12-09 and
 | `App.tsx`, `src/*.ts` | The check screen and its pure helpers |
 | `scripts/send-push.mjs` | Sends "Your move in Buridan" through the Expo push service (no credentials) |
 | `scripts/prebuild-scratch.mjs`, `scripts/verify-prebuild.mjs` | Generate native projects in a scratch copy and inspect them |
-| `eas.json` | `development` and `preview` profiles, no credentials |
+| `eas.json` | `development` and `preview` profiles, no credentials (the cloud builds are no longer part of the plan) |
+| `scripts/ios-sim-proof.sh`, `scripts/sim/` | Simulator proof: prebuild, pods, build, share and push UI tests (throwaway) |
 | `OWNER-CHECKLIST.md` | What only the owner or partner can do, in order |
 
 `src/identity.js` and the plugin files are plain CommonJS with JSDoc types on purpose. Expo loads
@@ -36,9 +37,12 @@ prebuild failed with "Cannot find module './src/identity'"). TypeScript still ch
 
 The iOS bundle id `com.doyled-it.buridan.smoke` and the Android package `com.doyledit.buridan.smoke` are
 defined in `src/identity.js` only. They differ because Android forbids hyphens. The App Group
-(`group.com.doyled-it.buridan.smoke`), extension id and keychain group derive from the iOS id. Apple documents
-hyphens in bundle ids; for App Group ids and keychain group suffixes I found no written rule (UNVERIFIED until
-the first iOS build). The Firebase Android app must use the Android package.
+(`group.com.doyled-it.buridan.smoke`), extension id and keychain group derive from the iOS id. Apple documents hyphens in bundle ids
+(CFBundleIdentifier). For App Group ids it documents only `group.<group name>`, and for keychain groups only
+"reverse DNS", with no character rule (developer.apple.com, read 2026-12-09). Public apps ship hyphenated App
+Groups and Xcode accepts them in a simulator build, but only Apple's portal confirms (first device build).
+Fallback ids if it refuses are in `OWNER-CHECKLIST.md`.
+The Firebase Android app must use the Android package.
 
 ## EAS project id
 
@@ -78,7 +82,7 @@ shared container and Extension read shared keychain item. If a row says FAIL, re
 
 ## Share route comparison (save without leaving the source app)
 
-Verified by reading the installed packages and npm metadata on 2026-12-09. Swift cannot be compiled here, so
+Verified by reading the installed packages and npm metadata on 2026-12-09. The Swift could not be compiled where the route was chosen (it compiles on the Mac Mini now), so
 the route was chosen by how little new native code it adds.
 
 | Option | Version, support | What it would take | Risk | Verdict |
@@ -101,7 +105,7 @@ addition). Set `ANDROID_SHARE_MODE=main` to fall back to expo-sharing's main-act
 front) if the generated Kotlin ever fails to compile. **That mode cannot pass the share row:** this screen no
 longer reads expo-sharing's payload and nothing writes the inbox in that mode, so the row stays WAITING. It
 would still prove the intent filter, but only by hand. Using it means either accepting that or adding the
-payload-to-inbox copy. Kotlin was not compiled here either.
+payload-to-inbox copy. The Kotlin compiles in the Mac Mini release build.
 
 Quirks found in the source (so nobody is surprised later): the docs say the default extension bundle id is
 `<app>.ShareExtension` but the code default is `<app>.expo-sharing-extension`, so `app.config.ts` sets it
@@ -153,30 +157,64 @@ group key; the Swift patch is in (Save writes the inbox item and the probe, clos
 own entitlements file; the Android manifest has the share activity (task-less, translucent, `SEND` `text/plain`) and the generated Kotlin file, and the main activity has no `SEND` filter and the default
 notification channel meta-data; the google-services Gradle plugin is applied only when the file exists.
 
-## Unverified (needs a real EAS build or a phone)
+## Checks run on the Mac Mini (2026-12-09)
 
-- Any EAS cloud build. Swift was never compiled (no Xcode here), including the patched probe and the
-  expo-sharing template under `SWIFT_VERSION 5.0`.
-- That `$(AppIdentifierPrefix)` expands inside the extension Info.plist.
+Xcode 26.6, iOS 26.5 simulator runtime, CocoaPods 1.17.0, JDK 17, Android SDK 35 to 37. `npm` and `pod` ran
+with a scratch HOME (`env -i`); Xcode, the simulator, Gradle's SDK auto-installs and the emulator used the real
+one. Nothing was signed with an Apple account.
+
+```
+npm ci && npm run check                          31 tests pass, typecheck and lint exit 0
+scripts/ios-sim-proof.sh                         iOS simulator, ad hoc signed with team BT49H68QB4:
+  build-for-testing                              app and share extension compile (Release, SDK 26.5)
+  testShareFromSafariWritesInboxAndProbe         Safari, Share, "Buridan Smoke", Save: Safari stays in front;
+                                                 the app then shows PASS on Saved from share sheet, Extension
+                                                 wrote to shared container, Extension read shared keychain
+                                                 item (group BT49H68QB4.com.doyled-it.buridan.smoke.shared)
+  testPushArrivesWhileOpen                       xcrun simctl push; the Push arrived row turns PASS
+./gradlew assembleRelease (arm64-v8a)            BUILD SUCCESSFUL in 6m35s, APK 24 MB, share activity in manifest
+adb install + am start on an Android 35 emulator Secret store PASS; a SEND text/plain intent to the share
+                                                 activity saves and imports (PASS) while Settings stays in front
+```
+
+What these runs found:
+
+- `$(AppIdentifierPrefix)` does expand inside the extension Info.plist (it read `BT49H68QB4.` with the team set,
+  `FAKETEAMID.` without). Without `DEVELOPMENT_TEAM` the entitlements and the runtime group disagree, so the
+  proof script sets it.
+- The simulator build embeds both entitlements on app and extension: `com.apple.security.application-groups`
+  `group.com.doyled-it.buridan.smoke` and `keychain-access-groups`
+  `BT49H68QB4.com.doyled-it.buridan.smoke.shared`. Hyphens did not stop the build.
+- The patched share sheet shows the page title with a button titled **Save** on iOS 26.5.
+- The Push token row FAILS on both platforms here, as designed, because no `EAS_PROJECT_ID` is set.
+- Android Gradle auto-installed platform 37.0, build-tools 36.0.0 and 37.0.0, NDK 27.1 and CMake into the real
+  Android SDK folder on the first build.
+
+The simulator build is ad hoc signed, so Apple never validated the App Group or keychain ids, and the push
+never touched APNs or FCM. Those, and background or closed-app push, need the real phones.
+
+## Unverified (needs a phone, or Apple's portal)
+
+- Apple's portal accepting the App Group and keychain group ids (see Identifiers), and a development-signed
+  device build (steps 6 to 9 of the checklist). The Swift and Kotlin DO compile and run on the simulator and
+  emulator now (see above).
 - That the eas-cli init flow behaves as read from its source (the project is created, then the dynamic-config
   warning and error appear). It was not run against an account.
-- That EAS credential setup accepts the extension's entitlements declaration, including the keychain entry,
-  and registers the App Group (needs an interactive Apple ID login, see the checklist).
-- That `aps-environment: development` is right for an ad hoc signed build. The plugin default is used; set
-  `APS_ENVIRONMENT=production` if iPhone push is silent, then rebuild.
-- That the share sheet shows the extension, that its button can be retitled Save the way the patch does
-  (`navigationController?.navigationBar.topItem?.rightBarButtonItem`, a common but undocumented route), that
-  Save closes the sheet and leaves the source app in front, that the inbox file lands in the container and
-  the app imports it, and that the keychain read works.
-- That the generated Kotlin share activity compiles and the Android share sheet lists it.
+- That Xcode automatic signing registers the App Group and accepts the extension's entitlements, including the
+  keychain entry (needs your Apple ID in Xcode, see the checklist).
+- That the Expo push service delivers to a development-signed iPhone build (`aps-environment: development`, a
+  sandbox APNs token). If it is silent, fall back to a direct APNs send.
+- On a real iPhone: that the extension is listed in the share sheet and Save works on iOS 18 as it does on the
+  26.5 simulator, and that the keychain read and the inbox write work in a device-signed build.
+- That the Android share sheet on GrapheneOS lists the share activity (the intent path runs on the emulator).
 - That FCM push reaches the GrapheneOS phone (sandboxed Google Play, see checklist).
-- That an EAS file variable path is visible when `app.config.ts` is evaluated (the `existsSync` guard is the
-  reason the config never fails without the file).
-- Local-only: the app UI was never run on a device or simulator; only type checks and a Metro bundle ran.
+- That `GOOGLE_SERVICES_JSON` pointing at a local file is picked up by `app.config.ts` in the Android build
+  (the `existsSync` guard is why the config never fails without the file). The build without the file ran.
 
 ## What the build proves and what it does not
 
-A full PASS proves, for this plugin route (`expo-sharing` on Expo SDK 58, EAS Build, ad hoc signing):
+A full PASS proves, for this plugin route (`expo-sharing` on Expo SDK 58, local Xcode and Gradle builds,
+development signing on iOS):
 
 - push through the Expo push service reaches both phones, including FCM on GrapheneOS with sandboxed Google Play;
 - an iOS Share extension can SAVE a shared item (name, text or link) into an app-group inbox without opening or

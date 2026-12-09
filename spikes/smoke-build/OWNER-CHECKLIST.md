@@ -1,262 +1,188 @@
 # Owner checklist for the smoke build
 
-Only things the owner (or the partner) can do or provide. Ordered cheapest first. Facts were checked against
-current docs on 2026-12-09; the date next to each is the date the page was read.
+Only things the owner (or the partner) can do or provide, in order. Builds happen on the Mac Mini
+(Xcode and the Android SDK are installed there), not in the Expo cloud. Facts were checked on 2026-12-09.
 
 ## Rules for every step
 
-- Secrets never go in chat and are never committed. The only secret that ever reaches Claude is the Expo access
-  token, and it goes through the lead's secure credential form. The Firebase service account key,
-  `google-services.json` and your Apple ID login stay with you: you upload or type them yourself.
-- Use the `preview` build profile for this test. It embeds the JavaScript, so the app opens straight to the
-  check screen. A `development` build opens the dev launcher and needs a running Metro server, which a
-  phone-only test does not have. (If you want to iterate on the screen, use `development` later; its
-  environment variables must then be set under the `development` environment too.)
+- Secrets never go in chat and are never committed. The Expo access token goes through the lead's secure
+  credential form only. The Firebase service account key, `google-services.json`, the Apple `.p8` push key
+  and your Apple ID login stay with you: you type or upload them yourself. Claude never reads or prints them.
+- Claude asks before every step that touches your accounts or a phone (the lead relays the question): Apple
+  developer portal changes, Expo, Firebase, installing on a phone.
+- Claude sends the test pushes from this Mac (the send script needs no credentials). You only read the push
+  token off the phone and give it to the lead. A push token is not a key, but do not post it publicly.
+- Before each test on a phone, open the app and tap **Reset results**. App-group storage survives reinstalling
+  the app, so without a reset an old PASS can show up.
 
-- Claude sends the test pushes from its own environment (the send script needs no credentials). You only read
-  the push token off the phone and tell the lead through the channel the lead names. A push token is not a
-  secret key, but treat it as private: do not post it publicly or commit it.
-- Before each test on a phone, open the app and tap **Reset results**. Shared payloads and the extension's
-  result file live in app-group storage that survives installing a new build over an old one, so without a
-  reset an old PASS can show up.
+## What is already proven on this Mac (no owner action)
+
+`scripts/ios-sim-proof.sh` (see the README, "Checks run on the Mac Mini"). On the iOS 26.5 simulator the app
+and share extension compile, the extension saves a shared Safari page into the App Group container, reads the
+shared keychain item, the app imports the item, and a pushed notification reaches the open app. The Android
+release APK builds (Kotlin share activity included), and its share, inbox and import path runs on an emulator.
+The phones still have to prove what is listed under "What the phones still have to prove".
 
 ## At a glance
 
-| # | Step | Who | Needs | Cost | Gives back |
-| --- | --- | --- | --- | --- | --- |
-| 0 | Identifiers (already decided, see below) | Nobody | Nothing | $0 | Nothing |
-| 1 | Expo account and access token | Owner | Browser | $0 | Access token (secure form) |
-| 2 | Link the project, set variables | Claude | The token | $0 | Nothing |
-| 3 | Firebase project, FCM key, `google-services.json` | Owner | Browser, Google account | $0 | Nothing (you upload both) |
-| 4 | First Android build | Claude (or owner) | Steps 1 to 3 | $0, 1 of 15 free Android builds | Nothing |
-| 5 | Install on the GrapheneOS phone, Android checks | Owner | The phone | $0 | Push token, screen result |
-| 6 | Register the partner's iPhone | Partner | iPhone Safari | $0 | Nothing |
-| 7 | First iOS build (interactive Apple login) | Owner | Own computer, Node, Apple ID | $0 plus the Apple Developer account you already pay | Nothing |
-| 8 | Install on the iPhone, iOS checks | Partner | The iPhone (iOS 18 or later) | $0 | Push token, screen result |
-| 9 | Report results | Owner and partner | Both phones | $0 | PASS or FAIL rows |
-
-## Costs, limits and irreversibility (checked 2026-12-09)
-
-- Expo (EAS) Free plan: $0 per month; "15 Android and 15 iOS builds", low-priority queue, updates to 1K monthly
-  users (expo.dev/pricing). Free accounts cannot incur overage charges (docs.expo.dev billing/plans). Expect
-  queue waits of unknown length on the low-priority queue. The earlier research note
-  (docs/research/05-tech-stack.md) records a 45-minute build timeout; not re-verified here. Plan for 1 or 2
-  builds per platform, so well inside the limits.
-- Firebase: no billing needed for Cloud Messaging; the Spark (no-card) plan is enough.
-- Apple Developer Program: USD 99 a year, which you already pay (per docs/research/05-tech-stack.md; confirm on
-  your account). Ad hoc distribution allows at most 100 iPhones a year per account, and a device you disable
-  still counts against that limit (docs.expo.dev build/internal-distribution).
-- Outward-facing and hard to undo:
-  - Registering the bundle id, the extension id and the App Group with Apple: visible in your developer
-    account. An App Group id cannot be renamed, only deleted and recreated.
-  - Registering the iPhone UDID: visible in your account, and a removed device still counts toward the 100.
-  - Creating a Firebase project and an Android app with the package name: reversible by deleting the project
-    (Google keeps it for a grace period).
-  - The identifiers themselves (step 0): once registered they are awkward to change.
-- Everything else (Expo project, token, env variables, builds) can be deleted from expo.dev.
-
-## Step 0. Identifiers (answered, nothing to do)
-
-Decided by the owner and defined only in `src/identity.js`:
-
-- iOS bundle id `com.doyled-it.buridan.smoke`; share extension `com.doyled-it.buridan.smoke.ShareExtension`;
-  App Group `group.com.doyled-it.buridan.smoke`; keychain group `BT49H68QB4.com.doyled-it.buridan.smoke.shared`.
-- Android package `com.doyledit.buridan.smoke`. It differs from the iOS id because Android package names forbid
-  hyphens (the owner's existing pattern).
-- Apple Team ID `BT49H68QB4` (not a secret).
-
-Apple documents hyphens as valid in bundle ids (CFBundleIdentifier, read 2026-12-09). I could not find a written
-rule for App Group ids or keychain group suffixes; hyphens in both are expected to work, and the first iOS
-build (step 7) is where Apple would reject them. Each can be overridden with an env variable if so.
-
-## Step 1. Expo account and access token (owner, browser, free)
-
-1. Sign up at https://expo.dev/signup (or sign in). Note the username.
-2. Create a personal access token at https://expo.dev/settings/access-tokens ("Create token"). Name it
-   `buridan-smoke`.
-3. Give the token to the lead through the secure credential form. Never in chat, never in a file.
-
-Unblocks: Claude can link the project, set variables and start builds with `EXPO_TOKEN` (docs/research/05
-describes non-interactive auth by `EXPO_TOKEN`).
-Cleanup: revoke the token on the same page when done.
-
-## Step 2. Create the EAS project and set variables (Claude, once it has the token)
-
-The app config is dynamic (`app.config.ts`), and `extra.eas.projectId` is left out until the project exists:
-a made-up id makes every `eas` command fail when it looks the project up. What eas-cli 28.2.0 really does
-(read from its source, 2026-12-09): with no project id in the config, `eas init` (and any other eas command)
-creates the project on expo.dev from the slug `buridan-smoke`, then tries to write the id into the config. It
-cannot modify a dynamic config, so it prints a warning with the id and exits with an error. The project exists
-at that point and the error is expected. Do not run `eas init` again (it also fails on a dynamic config, at the
-`owner` field). Instead set the id yourself, before every later eas command.
-
-Claude runs, inside `spikes/smoke-build`:
-
-```
-npm install
-export EXPO_TOKEN=<token from step 1>
-npx eas-cli init --non-interactive --account <expo username>   # creates the project, then prints the id and errors; expected
-export EAS_PROJECT_ID=<id printed above>                       # set this in EVERY later shell before any eas command
-npx eas-cli env:set preview --name EAS_PROJECT_ID --value <project id> --visibility plaintext --non-interactive
-```
-
-If the CLI route misbehaves, the same result comes from expo.dev: New project, slug `buridan-smoke`, then copy
-the project id from the project page. The `preview` profile in `eas.json` selects the `preview` environment.
-The command syntax comes from `eas --help` (eas-cli 28.2.0); it was not run against an account.
-
-Cost: $0. Unblocks: every build.
-
-## Step 3. Android push credentials (owner, browser, free)
-
-Source: docs.expo.dev/push-notifications/fcm-credentials and push-notifications-setup (read 2026-12-09). Expo
-sends Android push through FCM v1, which needs a Google service account key; the app itself needs
-`google-services.json`.
-
-1. Go to https://console.firebase.google.com, Add project (analytics can stay off), stay on the Spark plan.
-2. In the project, Add app, Android. The Android package name must be exactly
-   `com.doyledit.buridan.smoke` (no hyphens), NOT the iOS id. Download `google-services.json`.
-3. Project settings, Service accounts, "Generate new private key", confirm, keep the JSON file safe.
-4. Upload the service account key to Expo yourself: expo.dev, the project, Credentials, Android, the
-   application identifier, Service credentials, FCM V1 service account key, Add a service account key, upload.
-   (The CLI route is `eas credentials`, Android, Google Service Account, Manage your Google Service Account
-   Key for Push Notifications (FCM V1).)
-5. Upload `google-services.json` as an EAS file variable: expo.dev, the project, Environment variables, create
-   `GOOGLE_SERVICES_JSON`, type File, visibility Sensitive, environment `preview` (and `development` if used).
-   The app config reads its path from that variable and only applies the Google Services Gradle plugin when
-   the file exists. Do not use visibility Secret: secret values are not readable when the CLI resolves the app
-   config (docs.expo.dev eas/environment-variables). Never commit either file; both are git-ignored.
-6. If push registration fails with a 403 about the Firebase Installations API, check the API key
-   restrictions as described on the FCM credentials page.
-
-Neither file needs to be sent to anyone. Unblocks: Android push and the Android build.
-
-## Step 4. First Android build (Claude, or you)
-
-Before the build, check that the Google services file is in place, otherwise the build succeeds but push cannot
-work and a free build is wasted:
-
-```
-npx eas-cli env:list preview     # GOOGLE_SERVICES_JSON must be listed
-npx eas-cli build --platform android --profile preview --non-interactive
-```
-
-`preview` is `distribution: internal` with an APK output, signed with an EAS-generated keystore. A
-non-interactive first build generates the keystore itself (eas-cli 28.2.0 source,
-`CreateKeystore.provideOrGenerateAsync`, 2026-12-09). Remember `export EXPO_TOKEN=... EAS_PROJECT_ID=...`
-first. Cost: 1 of 15 free Android builds.
-The build page on expo.dev gives an install link and a QR code for the APK.
-
-## Step 5. Install and test on the GrapheneOS phone (owner, the phone)
-
-1. Install sandboxed Google Play, which FCM needs: open the GrapheneOS App Store, choose "Google Play
-   services", install. It installs Google Play services and the Play Store together. Install it in the SAME
-   user profile as the smoke app, because only apps in that profile can use it (grapheneos.org/usage,
-   Sandboxed Google Play, read 2026-12-09).
-2. Give Google Play services a battery optimization exception so push works in the background (same page).
-3. Open the build page link on the phone, download the APK, allow your browser or file manager to install
-   unknown apps when asked, install, then turn that permission off again.
-4. Open "Buridan Smoke", tap **Reset results**, allow notifications. Expect Push token and Secret store to
-   show PASS.
-5. Read the token under "Push token" (or tap Copy token and paste it into the channel the lead names) and
-   tell the lead. Claude sends the push ("Your move in Buridan") with `node scripts/send-push.mjs "<token>"`.
-   With the app open, the row Push arrived turns PASS. Then close the app completely, have Claude send one
-   more, and tap the notification: the app opens and Push arrived turns PASS (the launch tap is read at
-   start-up).
-6. From a browser or any app, Share text or a link to "Buridan Smoke" (Android lists it by the app name). A
-   "Saved to Buridan" toast appears and you stay in the source app (there is no sheet on Android). Open Buridan
-   Smoke: the row "Saved from share sheet, imported by app" turns PASS.
-
-Needs your phone; Claude cannot do this. Unblocks: the Android half of stage 0.
-
-## Step 6. Register the partner's iPhone (partner, iPhone Safari)
-
-Source: docs.expo.dev build/internal-distribution and tutorial/eas/internal-distribution-builds (read
-2026-12-09). Cheapest iPhone route is ad hoc: no App Store Connect record, no review, no TestFlight wait.
-TestFlight internal testing (spec 8.10) is the route for stage 1 and later, not for this test.
-
-0. On the owner's computer, get the code first (see "Get the code" under step 7) and run `npx eas-cli login`.
-1. On the owner's computer, inside `spikes/smoke-build`: `npx eas-cli device:create`, choose the website/QR option. It prints a URL and a QR.
-2. The partner opens it in Safari on the iPhone, taps Download Profile, allows it, then installs it in
-   Settings (Profile Downloaded). That sends the iPhone's UDID to your Expo account. It does not yet touch Apple.
-3. Check on the owner's computer: `npx eas-cli device:list` should list the iPhone.
-
-A new or recently renewed Apple Developer membership may not be able to install on a just registered device
-until the first build includes it; if so wait and rebuild (docs, 2026-12-09). Cost: $0.
-
-## Step 7. First iOS build (owner's computer, interactive, once)
-
-Generating iOS credentials needs a login to your Apple Developer account, and registering the App Group needs
-Apple's cookie login too, because the App Store Connect API key cannot do those operations (docs.expo.dev
-build-reference/ios-capabilities and app-signing/managed-credentials, read 2026-12-09). So this one run cannot
-be done by Claude from a container. An App Store Connect API key is only needed later, to automate repeat
-builds, and is not part of this checklist.
-
-Get the code (the branch must be on GitHub first: the lead asks you to authorize that push, or it is merged):
-
-```
-git clone https://github.com/doyled-it/buridan && cd buridan && git checkout feat/smoke-build
-```
-
-The project id is on the expo.dev project page (project settings) or from the lead (step 2 printed it).
-
-On your computer (any OS, Node 20 or newer):
-
-```
-cd spikes/smoke-build
-npm install
-export EAS_PROJECT_ID=<project id>
-npx eas-cli login                      # or use the Expo token
-npx eas-cli build --platform ios --profile preview
-```
-
-Answer the prompts: sign in with your Apple ID (and 2FA code), pick the team, accept generation of the
-distribution certificate, the ad hoc provisioning profile for the app and the share extension, and the Push
-Notifications key (an APNs key managed by EAS), choose the registered iPhone, and accept enabling the App
-Group and Push capabilities for the app and App Group for the extension. Keychain Sharing is not on EAS's
-capability list and needs no switch. Afterwards, open developer.apple.com/account, Identifiers, and check that
-both IDs exist with App Groups enabled. If capability sync fails, create the App Group `group.com.doyled-it.buridan.smoke`
-manually under Identifiers, App Groups, enable it on both App IDs, and re-run the build (EXPO_DEBUG=1 gives
-detail; EXPO_NO_CAPABILITY_SYNC=1 turns sync off).
-
-Cost: 1 of 15 free iOS builds, $0 beyond your Apple account. Likely retries: the first build after registering a
-device, and capability sync. Unblocks: everything iOS.
-
-## Step 8. Install and test on the iPhone (partner)
-
-The iPhone must run iOS 18 or later (the app and the share extension are built for iOS 18.0).
-
-1. On the build page (expo.dev, the build, Install), open the link in Safari on the iPhone and confirm the
-   install prompt.
-2. Enable Developer Mode. Source: docs.expo.dev/guides/ios-developer-mode (read 2026-12-09): it is required on
-   iOS 16 and later to run internal distribution builds, and the build must be installed first. Press the app
-   icon, press OK on the alert, then Settings, Privacy & Security, Developer Mode, turn it on, press Restart,
-   unlock after the restart, press Turn On and enter the passcode. Once per device.
-3. Open "Buridan Smoke", tap **Reset results**, allow notifications. Expect Push token and Secret store PASS.
-4. Read the token under "Push token" aloud or paste it into the channel the lead names (not a public place).
-   Claude sends the push with `node scripts/send-push.mjs "<token>"`. Push arrived turns PASS (also after a
-   tap from a closed app).
-5. In Safari open any page, tap Share, scroll the app row and choose **Buridan Smoke** (the extension's
-   display name; if it is not in the row, tap More and enable it). A sheet shows the page title (you can edit
-   it) and a button titled Save (it may read Post: the retitle is an unofficial trick, and either button
-   does the same). Tap it. The sheet closes and you stay in Safari; the app does NOT open.
-6. Now open Buridan Smoke yourself. It imports the saved item when it comes to the foreground. Expect PASS on
-   "Saved from share sheet, imported by app" (with the page title and the save time), Extension wrote to shared
-   container and Extension read shared keychain item.
-
-## Step 9. Report back
-
-Each person reads the rows aloud, top to bottom, with the Build information block (app version, SDK, platform,
-group ids), or sends a screenshot. For any FAIL, read its detail line. Report to the lead which of the
-checks passed on which phone. Claude can then diagnose from the detail text, change the plugin, and ask for a
-rebuild (each costs one free build).
-
-## Who needs which device
-
-| Step | Owner's computer | Owner's phone | Partner's iPhone | Claude (with token) |
+| # | Step | Who | Needs | Cost |
 | --- | --- | --- | --- | --- |
-| 0, 1, 3 | browser | | | |
-| 2, 4 | | | | yes |
-| 5 | | yes (reads the token) | | sends the push |
-| 6 | `eas device:create` | | Safari | |
-| 7 | yes (Apple login) | | | |
-| 8 | | | yes (reads the token) | sends the push |
+| 1 | Expo account and access token | Owner | Browser | $0 |
+| 2 | Create the Expo project, set the project id | Claude | The token | $0 |
+| 3 | Firebase project, `google-services.json`, FCM key into Expo | Owner | Browser, Google account | $0 |
+| 4 | Build the Android APK on the Mac | Claude | Steps 2 and 3 | $0 |
+| 5 | Install and test on the GrapheneOS phone | Owner | The phone | $0 |
+| 6 | Sign in to Xcode with your Apple ID (once) | Owner | The Mac Mini | $0 |
+| 7 | Create an APNs key, upload it to Expo | Owner | Browser, Mac Mini | $0 |
+| 8 | Connect the partner's iPhone to the Mac | Partner and owner | iPhone, USB cable | $0 |
+| 9 | Build, sign and install on the iPhone | Claude, owner clicks | Steps 6 to 8 | $0 |
+| 10 | Test on the iPhone | Partner | The iPhone, iOS 18 or later | $0 |
+| 11 | Report results | Owner and partner | Both phones | $0 |
+
+No Expo cloud builds are used, so the EAS build quota and queue do not matter. Expo is only used for the
+project id and the push service (it holds your FCM and APNs keys).
+
+## Irreversible or visible (checked 2026-12-09)
+
+- Step 9 lets Xcode register, in your Apple developer account: the iPhone, the App IDs for the app and the
+  extension, the App Group, and a development certificate and profiles. They are visible there. An App Group
+  id cannot be renamed, only deleted and recreated. A registered device still counts toward the 100 device
+  limit per year after you remove it.
+- Step 7 creates an APNs key. Apple lets you download the `.p8` once. Keep it until the cleanup.
+- Step 3 creates a Firebase project. Deleting the project reverses it (Google keeps it for a grace period).
+- Everything on Expo (project, token, uploaded keys) can be deleted from expo.dev.
+
+## Identifiers (decided, nothing to do)
+
+Defined only in `src/identity.js`: iOS bundle id `com.doyled-it.buridan.smoke`, extension
+`com.doyled-it.buridan.smoke.ShareExtension`, App Group `group.com.doyled-it.buridan.smoke`, keychain group
+`BT49H68QB4.com.doyled-it.buridan.smoke.shared`, Android package `com.doyledit.buridan.smoke` (Android forbids
+hyphens), Team ID `BT49H68QB4`.
+
+Hyphens: Apple documents hyphens for bundle ids (CFBundleIdentifier). For App Group ids it documents only the
+format `group.<group name>`, and for keychain groups only "reverse DNS", with no character rule (Apple
+developer documentation, read 2026-12-09). Public apps ship hyphenated App Groups and Xcode accepts the ids in
+a simulator build, but only Apple's portal can confirm. Step 9 is that confirmation: if Xcode reports the App
+Group id as invalid, stop and tell the lead. The replacement ids are `group.com.doyledit.buridan.smoke` and
+`BT49H68QB4.com.doyledit.buridan.smoke.shared`.
+
+## Step 1. Expo account and access token (owner, browser)
+
+1. Sign up or sign in at https://expo.dev/signup. Note the username.
+2. Create a token at https://expo.dev/settings/access-tokens, name it `buridan-smoke`.
+3. Give it to the lead through the secure credential form. Never in chat or a file.
+
+## Step 2. Create the Expo project (Claude)
+
+Claude runs `eas init` from `spikes/smoke-build` as one `env -i HOME=<scratch>` command with the token. The
+config is dynamic, so eas-cli creates the project, then errors because it cannot write the id back (read from
+the eas-cli 28.2.0 source, not yet run). That error is expected. Claude then sets `EAS_PROJECT_ID` for the
+builds. The app shows "EAS project id is not set" until it is.
+
+## Step 3. Android push credentials (owner, browser)
+
+Source: docs.expo.dev/push-notifications/fcm-credentials (read 2026-12-09).
+
+1. https://console.firebase.google.com, Add project (analytics off, Spark plan).
+2. Add app, Android, package name exactly `com.doyledit.buridan.smoke` (no hyphens). Download
+   `google-services.json` and save it on the Mac Mini as `spikes/smoke-build/.scratch/google-services.json`
+   (that folder is git-ignored).
+3. Project settings, Service accounts, Generate new private key. Keep the JSON file.
+4. Upload that key to Expo yourself: expo.dev, the project, Credentials, Android, application identifier
+   `com.doyledit.buridan.smoke`, FCM V1 service account key, upload. Then delete the key file from the Mac.
+
+## Step 4. Build the Android APK (Claude)
+
+On the Mac Mini: `expo prebuild`, then `./gradlew assembleRelease` with JDK 17 and the existing Android SDK, in
+a scratch copy. It takes about 7 minutes and is already proven. The release APK embeds the JavaScript and is
+signed with Expo's debug keystore, which is fine for a sideloaded test.
+
+## Step 5. Install and test on the GrapheneOS phone (owner)
+
+1. In the GrapheneOS App Store install "Google Play services" (sandboxed Google Play), in the same user
+   profile as the smoke app. Give it a battery optimization exception (grapheneos.org/usage, read 2026-12-09).
+2. Install the APK. The lead will ask which route you prefer. USB: `adb install` from the Mac Mini, which needs
+   developer options and USB debugging on the phone (turn them off afterwards). Or a download link served on
+   your home network from the Mac Mini, which needs your browser allowed to install unknown apps (turn that off
+   afterwards).
+3. Open "Buridan Smoke", tap **Reset results**, allow notifications. Push token and Secret store show PASS.
+4. Give the token (under "Push token", Copy token) to the lead. Claude sends the push. With the app open, Push
+   arrived turns PASS. Then close the app fully, have Claude send another, and tap it: PASS again.
+5. From a browser, Share text or a link to "Buridan Smoke". A "Saved to Buridan" toast shows and you stay in the
+   browser. Open Buridan Smoke: "Saved from share sheet, imported by app" turns PASS.
+
+## Step 6. Sign in to Xcode (owner, at the Mac Mini, once)
+
+Xcode, Settings, Apple Accounts, +, sign in with the Apple ID of the developer team `BT49H68QB4` (password and
+2FA code by hand). If developer.apple.com shows updated agreements, accept them there; Xcode cannot sign until
+you do.
+
+## Step 7. Create an APNs key and upload it to Expo (owner)
+
+iPhone push through the Expo push service needs an APNs key in your Expo account.
+
+1. developer.apple.com/account, Certificates, Identifiers & Profiles, Keys, +, name `buridan-smoke-apns`, tick
+   Apple Push Notifications service (APNs), Continue, Register, Download (once). Note the Key ID.
+2. On the Mac Mini in `spikes/smoke-build`: `npx eas-cli login`, then `npx eas-cli credentials`, choose iOS,
+   then Push Notifications, then upload your own key (the `.p8`, the Key ID and Team ID `BT49H68QB4`). The lead
+   will give the exact prompts when you reach this step.
+
+Open point for the lead: a development-signed build gets sandbox APNs tokens, and whether Expo's service
+routes those to the sandbox gateway was not found in its docs. If iPhone push stays silent while Android
+works, the fallback is a direct APNs send with the same `.p8` (a small script and a device-token row in the
+app, no Expo).
+
+## Step 8. Connect the partner's iPhone (partner and owner, at the Mac Mini)
+
+iOS 18 or later. The phone must be with the Mac Mini for about 30 minutes.
+
+1. Plug the iPhone into the Mac Mini, unlock it, tap Trust, enter the passcode.
+2. On the iPhone: Settings, Privacy & Security, Developer Mode, turn on, Restart, then after the restart
+   unlock and tap Turn On. The switch only appears once the phone has been connected to a Mac with Xcode.
+3. Tell the lead the phone is connected.
+
+## Step 9. Build, sign and install (Claude, with you at the Mac)
+
+After the lead has your go-ahead, Claude runs `expo prebuild` with `EAS_PROJECT_ID`, then `xcodebuild
+-allowProvisioningUpdates` for the connected iPhone with development signing for team `BT49H68QB4`, then
+`xcrun devicectl device install app` and launch. Your part:
+
+1. A macOS dialog may ask for your Mac login password so `codesign` can use the new certificate. Enter it and
+   choose Always Allow.
+2. Afterwards check developer.apple.com, Identifiers: the app and the extension App IDs exist with App Groups
+   and Push Notifications enabled, and the App Group `group.com.doyled-it.buridan.smoke` exists.
+3. If it fails on the App Group or the iPhone registration, send the lead the last lines of the error.
+
+## Step 10. Test on the iPhone (partner)
+
+1. First launch only: Settings, General, VPN & Device Management, tap the developer app, Trust.
+2. Open "Buridan Smoke", tap **Reset results**, allow notifications. Push token and Secret store show PASS.
+3. Give the token to the lead; Claude sends the push. Push arrived turns PASS (also after tapping it from a
+   closed app).
+4. In Safari open any page, tap the `...` menu, Share, choose **Buridan Smoke** (under More if it is not in
+   the row). A sheet shows the page title and a Save button. Tap Save. The sheet closes and Safari stays in
+   front.
+5. Open Buridan Smoke: "Saved from share sheet, imported by app", "Extension wrote to shared container" and
+   "Extension read shared keychain item" turn PASS. A FAIL row has a detail line; keychain numbers are Apple
+   OSStatus codes (-34018 entitlement missing, -25300 item not found).
+
+## What the phones still have to prove
+
+| Check | Why the Mac cannot show it |
+| --- | --- |
+| Push reaches the iPhone through Expo and APNs | The simulator push skips Apple's servers and your keys |
+| Push reaches the GrapheneOS phone through FCM | Needs sandboxed Google Play and your Firebase keys |
+| Push while the app is in the background or closed | Only the foreground path was run on the Mac |
+| Keychain group and App Group on a signed build | The simulator build is ad hoc signed, so Apple never checked the ids |
+| Share sheet on a real iPhone, Android share sheet on GrapheneOS | Different OS builds and share UIs |
+
+## Step 11. Report back
+
+Read the rows aloud top to bottom with the Build information block, or send a screenshot. Tell the lead which
+checks passed on which phone. For any FAIL read its detail line.
+
+## Cleanup when the smoke build is thrown away
+
+Delete the Expo project and revoke the token (expo.dev), delete the Firebase project and the service account
+key, revoke the APNs key and remove the App IDs, App Group and the iPhone from the Apple account, delete
+`.scratch/google-services.json` and the `.p8`, and uninstall the app from both phones.
