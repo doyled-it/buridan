@@ -23,4 +23,7 @@
   --m-hay: oklch(0.86 0.15 95); --m-straw: oklch(0.2 0.05 260); --m-band: oklch(0.72 0.17 30);
   --m-ground: oklch(0 0 0 / 0.25); --m-tile: oklch(0.72 0.17 30); --m-ink2: oklch(0.65 0.05 255);
   --m-line: oklch(0.12 0.04 260);
+  --chip-sel: oklch(0.4 0.08 95); --cut-bg: oklch(0.23 0.045 260); --reveal-bg: oklch(0.86 0.15 95); --on-reveal: oklch(0.22 0.05 260); --reveal-title: oklch(0.22 0.05 260); --reveal-chip: oklch(0.95 0.08 95);
+  --m-nose: oklch(0.2 0.05 260);
+  --nav-pill: oklch(0.4 0.08 95);
 }

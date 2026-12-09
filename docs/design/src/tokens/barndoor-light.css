@@ -22,4 +22,7 @@
   --m-mane: oklch(0.22 0.05 260); --m-ink: oklch(0.22 0.05 260); --m-eyew: oklch(0.995 0.004 230);
   --m-hay: oklch(0.89 0.15 95); --m-straw: oklch(0.22 0.05 260); --m-band: oklch(0.54 0.21 28);
   --m-ground: oklch(0.3 0.06 260 / 0.1); --m-tile: oklch(0.54 0.21 28); --m-ink2: oklch(0.5 0.05 255);
+  --chip-sel: oklch(0.92 0.1 95); --cut-bg: oklch(0.93 0.03 230); --reveal-bg: oklch(0.89 0.15 95); --on-reveal: oklch(0.22 0.05 260); --reveal-title: oklch(0.22 0.05 260); --reveal-chip: oklch(0.95 0.08 95);
+  --m-nose: oklch(0.22 0.05 260);
+  --nav-pill: oklch(0.9 0.1 95);
 }
