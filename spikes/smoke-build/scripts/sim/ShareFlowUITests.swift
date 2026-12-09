@@ -8,7 +8,7 @@ final class ShareFlowUITests: XCTestCase {
 
   func testShareFromSafariWritesInboxAndProbe() throws {
     continueAfterFailure = false
-    let app = XCUIApplication(bundleIdentifier: "com.doyled-it.buridan.smoke")
+    let app = XCUIApplication(bundleIdentifier: "com.doyledit.buridan.smoke")
     app.launch()
     XCTAssertTrue(app.staticTexts["Buridan smoke build"].waitForExistence(timeout: 20))
     if app.buttons["Reset results"].waitForExistence(timeout: 5) { app.buttons["Reset results"].tap() }
@@ -59,7 +59,7 @@ final class ShareFlowUITests: XCTestCase {
       return false
     }
     _ = monitor
-    let app = XCUIApplication(bundleIdentifier: "com.doyled-it.buridan.smoke")
+    let app = XCUIApplication(bundleIdentifier: "com.doyledit.buridan.smoke")
     app.launch()
     XCTAssertTrue(app.staticTexts["Buridan smoke build"].waitForExistence(timeout: 20))
     if app.buttons["Reset results"].waitForExistence(timeout: 5) { app.buttons["Reset results"].tap() }

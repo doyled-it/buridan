@@ -26,6 +26,9 @@ Facts about versions, plans and vendor docs below were checked on 2026-12-09 and
 | `scripts/send-push.mjs` | Sends "Your move in Buridan" through the Expo push service (no credentials) |
 | `scripts/prebuild-scratch.mjs`, `scripts/verify-prebuild.mjs` | Generate native projects in a scratch copy and inspect them |
 | `eas.json` | `development` and `preview` profiles, no credentials (the cloud builds are no longer part of the plan) |
+| `scripts/android-build.sh` | Local release APK build (scratch HOME, no SDK auto-download) |
+| `scripts/serve-apk.mjs` | Serves the APK on the home network for a phone browser (one random link, one download) |
+| `scripts/ios-device-build.sh` | Device-signed build, install and launch on a connected iPhone (`--compile-only` needs no account) |
 | `scripts/ios-sim-proof.sh`, `scripts/sim/` | Simulator proof: prebuild, pods, build, share and push UI tests (throwaway) |
 | `OWNER-CHECKLIST.md` | What only the owner or partner can do, in order |
 
@@ -35,13 +38,13 @@ prebuild failed with "Cannot find module './src/identity'"). TypeScript still ch
 
 ## Identifiers
 
-The iOS bundle id `com.doyled-it.buridan.smoke` and the Android package `com.doyledit.buridan.smoke` are
-defined in `src/identity.js` only. They differ because Android forbids hyphens. The App Group
-(`group.com.doyled-it.buridan.smoke`), extension id and keychain group derive from the iOS id. Apple documents hyphens in bundle ids
-(CFBundleIdentifier). For App Group ids it documents only `group.<group name>`, and for keychain groups only
-"reverse DNS", with no character rule (developer.apple.com, read 2026-12-09). Public apps ship hyphenated App
-Groups and Xcode accepts them in a simulator build, but only Apple's portal confirms (first device build).
-Fallback ids if it refuses are in `OWNER-CHECKLIST.md`.
+The iOS bundle id and the Android package are the same string, `com.doyledit.buridan.smoke`, defined in
+`src/identity.js` only (owner decision 2026-12-09: no hyphen anywhere). The App Group
+(`group.com.doyledit.buridan.smoke`), extension id (`....ShareExtension`) and keychain group
+(`BT49H68QB4.com.doyledit.buridan.smoke.shared`) derive from it. Why no hyphen: Apple documents hyphens only
+for bundle ids (CFBundleIdentifier). For App Group ids it documents only `group.<group name>`, and for keychain
+groups only "reverse DNS", with no character rule (developer.apple.com, read 2026-12-09), so the safe choice
+was to avoid them. Earlier simulator runs with hyphenated ids built fine, which proved nothing about Apple's portal.
 The Firebase Android app must use the Android package.
 
 ## EAS project id
@@ -160,19 +163,25 @@ notification channel meta-data; the google-services Gradle plugin is applied onl
 ## Checks run on the Mac Mini (2026-12-09)
 
 Xcode 26.6, iOS 26.5 simulator runtime, CocoaPods 1.17.0, JDK 17, Android SDK 35 to 37. `npm` and `pod` ran
-with a scratch HOME (`env -i`); Xcode, the simulator, Gradle's SDK auto-installs and the emulator used the real
-one. Nothing was signed with an Apple account.
+with a scratch HOME (`env -i`); Xcode, the simulator and the emulator used the real one. Gradle's first run
+auto-installed Android SDK components into the real SDK folder, which was not wanted: `scripts/android-build.sh`
+now passes `-Pandroid.builder.sdkDownload=false`, so a missing component fails the build instead. Nothing was
+signed with an Apple account.
 
 ```
 npm ci && npm run check                          31 tests pass, typecheck and lint exit 0
-scripts/ios-sim-proof.sh                         iOS simulator, ad hoc signed with team BT49H68QB4:
+scripts/ios-sim-proof.sh (ids without hyphens)   iOS simulator, ad hoc signed with team BT49H68QB4:
   build-for-testing                              app and share extension compile (Release, SDK 26.5)
   testShareFromSafariWritesInboxAndProbe         Safari, Share, "Buridan Smoke", Save: Safari stays in front;
                                                  the app then shows PASS on Saved from share sheet, Extension
                                                  wrote to shared container, Extension read shared keychain
-                                                 item (group BT49H68QB4.com.doyled-it.buridan.smoke.shared)
+                                                 item (group BT49H68QB4.com.doyledit.buridan.smoke.shared)
   testPushArrivesWhileOpen                       xcrun simctl push; the Push arrived row turns PASS
-./gradlew assembleRelease (arm64-v8a)            BUILD SUCCESSFUL in 6m35s, APK 24 MB, share activity in manifest
+scripts/android-build.sh                         release APK, arm64-v8a, BUILD SUCCESSFUL in 5m41s, 24 MB, SDK auto-download
+                                                 off (SDK folder unchanged), share activity in manifest
+node scripts/serve-apk.mjs                       served over the LAN address, a download returned the identical
+                                                 APK (HTTP 200, same SHA-256) and the server then stopped
+scripts/ios-device-build.sh --compile-only       app and extension compile for the iOS device SDK, unsigned: PASS
 adb install + am start on an Android 35 emulator Secret store PASS; a SEND text/plain intent to the share
                                                  activity saves and imports (PASS) while Settings stays in front
 ```
@@ -183,12 +192,12 @@ What these runs found:
   `FAKETEAMID.` without). Without `DEVELOPMENT_TEAM` the entitlements and the runtime group disagree, so the
   proof script sets it.
 - The simulator build embeds both entitlements on app and extension: `com.apple.security.application-groups`
-  `group.com.doyled-it.buridan.smoke` and `keychain-access-groups`
-  `BT49H68QB4.com.doyled-it.buridan.smoke.shared`. Hyphens did not stop the build.
+  `group.com.doyledit.buridan.smoke` and `keychain-access-groups`
+  `BT49H68QB4.com.doyledit.buridan.smoke.shared`.
 - The patched share sheet shows the page title with a button titled **Save** on iOS 26.5.
 - The Push token row FAILS on both platforms here, as designed, because no `EAS_PROJECT_ID` is set.
-- Android Gradle auto-installed platform 37.0, build-tools 36.0.0 and 37.0.0, NDK 27.1 and CMake into the real
-  Android SDK folder on the first build.
+- The first Gradle run auto-installed platform 37.0, build-tools 36.0.0 and 37.0.0, NDK 27.1 and CMake into the real
+  Android SDK folder (see above; now disabled).
 
 The simulator build is ad hoc signed, so Apple never validated the App Group or keychain ids, and the push
 never touched APNs or FCM. Those, and background or closed-app push, need the real phones.

@@ -27,7 +27,8 @@ cp "$here/scripts/sim/ShareFlowUITests.swift" "$out/prebuild/ios/ShareFlowUITest
 
 xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b >/dev/null
-xcrun simctl uninstall "$udid" com.doyled-it.buridan.smoke 2>/dev/null || true
+# Also remove the app from the hyphenated ids used before 2026-12-09, or the share sheet lists two "Buridan Smoke".
+for id in com.doyledit.buridan.smoke com.doyled-it.buridan.smoke; do xcrun simctl uninstall "$udid" "$id" 2>/dev/null || true; done
 xcrun simctl openurl "$udid" https://example.com
 sleep 3
 
@@ -53,6 +54,6 @@ cat > "$out/push.json" <<'JSON'
 {"aps":{"alert":{"title":"Your move in Buridan","body":"Smoke test"},"sound":"default"}}
 JSON
 ( until [ -f /tmp/buridan-smoke-sim/ready.txt ]; do sleep 1; done; sleep 4
-  for _ in 1 2 3; do xcrun simctl push "$udid" com.doyled-it.buridan.smoke "$out/push.json"; sleep 5; done ) &
+  for _ in 1 2 3; do xcrun simctl push "$udid" com.doyledit.buridan.smoke "$out/push.json"; sleep 5; done ) &
 xb test-without-building -only-testing:SmokeUITests/ShareFlowUITests/testPushArrivesWhileOpen > "$out/push-test.log" 2>&1 && echo "push test: PASS" || { echo "push test: FAIL (see $out/push-test.log)"; exit 1; }
 wait

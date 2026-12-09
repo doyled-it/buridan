@@ -4,11 +4,11 @@
 // This file is plain CommonJS JavaScript with JSDoc types on purpose: Expo loads app.config.ts and its
 // config plugins in Node, which cannot require sibling .ts files. TypeScript still checks it (checkJs).
 
-// The iOS bundle id and the Android package are DIFFERENT strings on purpose: Android package names
-// forbid hyphens, Apple bundle ids allow them. This is the owner's existing pattern. Both are defined
-// here and nowhere else.
+// The iOS bundle id and the Android package are the same hyphen-free string (owner decision 2026-12-09:
+// Apple documents no character rule for App Group and keychain group ids, so no hyphen anywhere). Both are
+// defined here and nowhere else. The env overrides can still make them differ.
 /** iOS bundle id (the app group, extension id and keychain group are derived from it). */
-const DEFAULT_IOS_BUNDLE_ID = 'com.doyled-it.buridan.smoke';
+const DEFAULT_IOS_BUNDLE_ID = 'com.doyledit.buridan.smoke';
 /** Android package (no hyphens allowed). Use this one for the Firebase Android app. */
 const DEFAULT_ANDROID_PACKAGE = 'com.doyledit.buridan.smoke';
 /** Apple Developer Team ID (10 characters, not a secret). */
@@ -46,7 +46,8 @@ const SECRET_VALUE = 'buridan-smoke-secret-v1';
  * @property {{ easProjectId: boolean }} unset Values that are not known yet.
  */
 
-// Apple: alphanumerics, hyphens and periods (CFBundleIdentifier docs). Android: letters, digits, underscores.
+// Apple bundle ids: alphanumerics, hyphens and periods (CFBundleIdentifier docs). Android: letters, digits,
+// underscores. The defaults use no hyphen at all.
 const BUNDLE_ID_RE = /^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z][A-Za-z0-9-]*)+$/;
 const ANDROID_PACKAGE_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const TEAM_ID_RE = /^[A-Z0-9]{10}$/;

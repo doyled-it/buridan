@@ -6,7 +6,7 @@ import { buildIdentity, DEFAULT_IOS_BUNDLE_ID } from './identity';
 test('defaults are the real ids and nothing is a placeholder', () => {
   const id = buildIdentity({});
   assert.equal(id.bundleId, DEFAULT_IOS_BUNDLE_ID);
-  assert.equal(id.bundleId, 'com.doyled-it.buridan.smoke');
+  assert.equal(id.bundleId, 'com.doyledit.buridan.smoke');
   assert.equal(id.androidPackage, 'com.doyledit.buridan.smoke');
   assert.equal(id.appleTeamId, 'BT49H68QB4');
   assert.equal(id.easProjectId, undefined, 'no made-up project id: it would break every eas command');
@@ -15,16 +15,17 @@ test('defaults are the real ids and nothing is a placeholder', () => {
 
 test('derives group ids from the iOS bundle id only', () => {
   const id = buildIdentity({});
-  assert.equal(id.appGroupId, 'group.com.doyled-it.buridan.smoke');
-  assert.equal(id.extensionBundleId, 'com.doyled-it.buridan.smoke.ShareExtension');
-  assert.equal(id.keychainEntitlement, '$(AppIdentifierPrefix)com.doyled-it.buridan.smoke.shared');
-  assert.equal(id.keychainAccessGroup, 'BT49H68QB4.com.doyled-it.buridan.smoke.shared');
+  assert.equal(id.appGroupId, 'group.com.doyledit.buridan.smoke');
+  assert.equal(id.extensionBundleId, 'com.doyledit.buridan.smoke.ShareExtension');
+  assert.equal(id.keychainEntitlement, '$(AppIdentifierPrefix)com.doyledit.buridan.smoke.shared');
+  assert.equal(id.keychainAccessGroup, 'BT49H68QB4.com.doyledit.buridan.smoke.shared');
 });
 
-test('the Android package has no hyphen and the iOS id differs from it', () => {
+test('the iOS and Android ids are the same hyphen-free string', () => {
   const id = buildIdentity({});
   assert.doesNotMatch(id.androidPackage, /-/);
-  assert.notEqual(id.androidPackage, id.bundleId);
+  assert.doesNotMatch(id.bundleId, /-/);
+  assert.equal(id.androidPackage, id.bundleId);
   assert.throws(() => buildIdentity({ BURIDAN_ANDROID_PACKAGE: 'com.doyled-it.x' }));
 });
 

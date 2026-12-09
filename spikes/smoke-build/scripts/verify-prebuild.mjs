@@ -12,7 +12,7 @@ const dir = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(here
 const ios = path.join(dir, 'ios');
 const droid = path.join(dir, 'android');
 
-const bundle = process.env.BURIDAN_BUNDLE_ID ?? 'com.doyled-it.buridan.smoke';
+const bundle = process.env.BURIDAN_BUNDLE_ID ?? 'com.doyledit.buridan.smoke';
 const androidShareMode = process.env.ANDROID_SHARE_MODE === 'main' ? 'main' : 'activity';
 const androidPackage = process.env.BURIDAN_ANDROID_PACKAGE ?? 'com.doyledit.buridan.smoke';
 const group = `group.${bundle}`;
