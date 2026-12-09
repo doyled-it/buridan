@@ -55,7 +55,8 @@ function buildIdentity(env) {
   const bundleId = clean(env.BURIDAN_BUNDLE_ID) ?? PLACEHOLDER_BUNDLE_ID;
   const androidPackage = clean(env.BURIDAN_ANDROID_PACKAGE) ?? bundleId;
   const appleTeamId = clean(env.APPLE_TEAM_ID) ?? PLACEHOLDER_TEAM_ID;
-  const easProjectId = clean(env.EAS_PROJECT_ID);
+  // EAS_BUILD_PROJECT_ID is a built-in variable on the EAS build worker; it is only a fallback.
+  const easProjectId = clean(env.EAS_PROJECT_ID) ?? clean(env.EAS_BUILD_PROJECT_ID);
 
   if (!BUNDLE_ID_RE.test(bundleId)) throw new Error(`Invalid bundle id: ${bundleId}`);
   if (!BUNDLE_ID_RE.test(androidPackage)) throw new Error(`Invalid Android package: ${androidPackage}`);

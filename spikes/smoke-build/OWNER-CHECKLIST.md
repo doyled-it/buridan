@@ -131,7 +131,11 @@ Neither file needs to be sent to anyone. Unblocks: Android push and the Android 
 
 ## Step 4. First Android build (Claude, or you)
 
+Before the build, check that the Google services file is in place, otherwise the build succeeds but push cannot
+work and a free build is wasted:
+
 ```
+npx eas-cli env:list preview     # GOOGLE_SERVICES_JSON must be listed
 npx eas-cli build --platform android --profile preview --non-interactive
 ```
 
@@ -168,7 +172,8 @@ Source: docs.expo.dev build/internal-distribution and tutorial/eas/internal-dist
 2026-12-09). Cheapest iPhone route is ad hoc: no App Store Connect record, no review, no TestFlight wait.
 TestFlight internal testing (spec 8.10) is the route for stage 1 and later, not for this test.
 
-1. On the owner's computer: `npx eas-cli device:create`, choose the website/QR option. It prints a URL and a QR.
+0. On the owner's computer, get the code first (see "Get the code" under step 7) and run `npx eas-cli login`.
+1. On the owner's computer, inside `spikes/smoke-build`: `npx eas-cli device:create`, choose the website/QR option. It prints a URL and a QR.
 2. The partner opens it in Safari on the iPhone, taps Download Profile, allows it, then installs it in
    Settings (Profile Downloaded). That sends the iPhone's UDID to your Expo account. It does not yet touch Apple.
 3. Check on the owner's computer: `npx eas-cli device:list` should list the iPhone.
@@ -183,6 +188,14 @@ Apple's cookie login too, because the App Store Connect API key cannot do those 
 build-reference/ios-capabilities and app-signing/managed-credentials, read 2026-12-09). So this one run cannot
 be done by Claude from a container. An App Store Connect API key is only needed later, to automate repeat
 builds, and is not part of this checklist.
+
+Get the code (the branch must be on GitHub first: the lead asks you to authorize that push, or it is merged):
+
+```
+git clone https://github.com/doyled-it/buridan && cd buridan && git checkout feat/smoke-build
+```
+
+The project id is on the expo.dev project page (project settings) or from the lead (step 2 printed it).
 
 On your computer (any OS, Node 20 or newer):
 

@@ -39,3 +39,10 @@ test('rejects malformed ids', () => {
   assert.throws(() => buildIdentity({ APPLE_TEAM_ID: 'short' }));
   assert.throws(() => buildIdentity({ EAS_PROJECT_ID: 'not-a-uuid' }));
 });
+
+test('EAS_BUILD_PROJECT_ID is a fallback and EAS_PROJECT_ID wins', () => {
+  const a = '11111111-2222-3333-4444-555555555555';
+  const b = '99999999-2222-3333-4444-555555555555';
+  assert.equal(buildIdentity({ EAS_BUILD_PROJECT_ID: a }).easProjectId, a);
+  assert.equal(buildIdentity({ EAS_PROJECT_ID: b, EAS_BUILD_PROJECT_ID: a }).easProjectId, b);
+});
