@@ -1,0 +1,538 @@
+{
+  "title": "Buridan roadmap",
+  "version": "Version 1",
+  "date": "2026-12-09",
+  "agreed": true,
+  "goal": "A couple goes from \"what should we do?\" to one choice in under a minute, fairly, on an iPhone and an Android phone, with data nobody but the couple can read, at no running cost.",
+  "rule": "We work only from this roadmap. Any change needs the owner's approval, or a genuinely good reason stated in the next update. Updates are short and come when an issue is done or a gate result arrives.",
+  "forge": {
+    "kind": "github",
+    "host": "github.com",
+    "project": "doyled-it/buridan"
+  },
+  "gates": {
+    "D": "Design agreed with the owner before building",
+    "R": "Independent review, every finding fixed and re-checked, checks green on the exact head",
+    "G": "Quality gate: type checks, lint and tests pass, with a recorded look at the result",
+    "S": "Screen gate: checked on both real phones, light and dark, large text and screen reader",
+    "M": "Merged to main",
+    "U": "The owner's explicit approval"
+  },
+  "epics": [
+    {
+      "id": "foundations",
+      "name": "Foundations",
+      "note": "Prove the risky phone features on both phones, and agree the protocol and the look, before product code."
+    },
+    {
+      "id": "core",
+      "name": "Decision core",
+      "note": "The data model, merge rules and deciding methods as tested TypeScript, with no app attached."
+    },
+    {
+      "id": "sync",
+      "name": "Encrypted sync",
+      "note": "Sealed changes travel between the two phones through a per-couple relay that can read nothing."
+    },
+    {
+      "id": "app",
+      "name": "The app",
+      "note": "Screens for adding ideas and deciding, together or apart, on iPhone and Android."
+    },
+    {
+      "id": "capture",
+      "name": "Fast capture",
+      "note": "Add ideas from other apps and the home screen."
+    },
+    {
+      "id": "privacy",
+      "name": "Privacy and recovery",
+      "note": "Private lists, the recovery key, export and safe snapshots."
+    },
+    {
+      "id": "methods",
+      "name": "More ways to decide",
+      "note": "Rate, rank and knockout rounds."
+    },
+    {
+      "id": "launch",
+      "name": "Public launch",
+      "note": "Pairing from apart, sealed answers, a hardened relay, an independent audit, then the stores."
+    },
+    {
+      "id": "watch",
+      "name": "Watch catalog",
+      "note": "Real titles you can stream tonight on your own services."
+    },
+    {
+      "id": "chores",
+      "name": "Chore splitting",
+      "note": "Who does which chore, from each partner's preferences."
+    }
+  ],
+  "issues": [
+    {
+      "id": "repo-setup",
+      "title": "Set up the repository and checks",
+      "detail": "Workspace with core, app and relay; type checks, lint and unit tests, plus Maestro on an iOS simulator and an Android emulator in GitHub Actions",
+      "epic": "foundations",
+      "status": "to_do",
+      "depends_on": [],
+      "gates": [
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "smoke-build",
+      "title": "Prove push, sharing and keychain on both phones",
+      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable",
+      "epic": "foundations",
+      "status": "to_do",
+      "depends_on": [],
+      "gates": [
+        "S",
+        "U"
+      ]
+    },
+    {
+      "id": "protocol-spec",
+      "title": "Write and review the sync protocol",
+      "detail": "One page: every message and envelope field, key epochs, author binding, QR pairing",
+      "epic": "foundations",
+      "status": "to_do",
+      "depends_on": [],
+      "gates": [
+        "D",
+        "R",
+        "U"
+      ]
+    },
+    {
+      "id": "visual-design",
+      "title": "Agree the look",
+      "detail": "Palette, type, mascot and the key screens as mockups, made with interface-craft",
+      "epic": "foundations",
+      "status": "to_do",
+      "depends_on": [],
+      "gates": [
+        "D",
+        "S",
+        "U"
+      ]
+    },
+    {
+      "id": "data-model",
+      "title": "Ideas, reactions and merge rules",
+      "detail": "Operations with hybrid logical clocks; any order of operations gives the same state",
+      "epic": "core",
+      "status": "to_do",
+      "depends_on": [
+        "repo-setup"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "deciding",
+      "title": "Draw options and decide",
+      "detail": "Option drawing, blind cut, cut and pick, Surprise me, You choose for us, next picker, one pass per decision",
+      "epic": "core",
+      "status": "to_do",
+      "depends_on": [
+        "data-model"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "envelope",
+      "title": "Seal and sign every change",
+      "detail": "Versioned envelope with key epoch and author binding, XChaCha20-Poly1305, known-answer tests",
+      "epic": "sync",
+      "status": "to_do",
+      "depends_on": [
+        "protocol-spec",
+        "repo-setup"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "relay",
+      "title": "Run the couple relay on Cloudflare",
+      "detail": "One Durable Object per couple: operation log, WebSocket, device sign-in, push trigger, quota for unpaired spaces",
+      "epic": "sync",
+      "status": "to_do",
+      "depends_on": [
+        "protocol-spec",
+        "repo-setup"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "qr-pairing",
+      "title": "Pair in person by QR",
+      "detail": "Symmetric pairing secret, couple key hand-over, two-phone simulation tests against a local relay",
+      "epic": "sync",
+      "status": "to_do",
+      "depends_on": [
+        "envelope",
+        "relay",
+        "data-model"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "ideas-screens",
+      "title": "Add and browse ideas",
+      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas",
+      "epic": "app",
+      "status": "to_do",
+      "depends_on": [
+        "data-model",
+        "visual-design",
+        "smoke-build"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "decide-screens",
+      "title": "Decide together or apart",
+      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history",
+      "epic": "app",
+      "status": "to_do",
+      "depends_on": [
+        "deciding",
+        "ideas-screens",
+        "qr-pairing"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "first-use",
+      "title": "Two weeks of real use",
+      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app",
+      "epic": "app",
+      "status": "to_do",
+      "depends_on": [
+        "decide-screens"
+      ],
+      "gates": [
+        "U"
+      ]
+    },
+    {
+      "id": "share-in",
+      "title": "Add from other apps",
+      "detail": "iOS share extension and Android share target, saving at once with fields guessed from the source",
+      "epic": "capture",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "widget",
+      "title": "Home screen widget",
+      "detail": "Next pick, your move, and quick add",
+      "epic": "capture",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "private-lists",
+      "title": "Private lists",
+      "detail": "Sealed with each partner's own key, recovery key asked for before the first private idea",
+      "epic": "privacy",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "recovery",
+      "title": "Recovery key and export",
+      "detail": "Key bundles re-sealed on rotation, partner confirms a restore, encrypted export file",
+      "epic": "privacy",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "snapshots",
+      "title": "Snapshots both phones confirm",
+      "detail": "Old operations dropped only after both phones confirm a snapshot",
+      "epic": "privacy",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "more-methods",
+      "title": "Rate, rank and knockout",
+      "detail": "Answers hidden by the screens until both are in",
+      "epic": "methods",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "link-pairing",
+      "title": "Pair from apart by link",
+      "detail": "Hybrid X25519 and ML-KEM-768 exchange, single-use 10-minute invites, confirmed on the inviter's screen, codes compared",
+      "epic": "launch",
+      "status": "to_do",
+      "depends_on": [
+        "qr-pairing",
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "sealed-answers",
+      "title": "Seal private answers",
+      "detail": "Commit then reveal for blind cut, rate, rank and knockout",
+      "epic": "launch",
+      "status": "to_do",
+      "depends_on": [
+        "more-methods"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "relay-hardening",
+      "title": "Harden the relay",
+      "detail": "Push budget, size and rate limits, a 10,000-space load test while one couple keeps syncing",
+      "epic": "launch",
+      "status": "to_do",
+      "depends_on": [
+        "relay",
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "M"
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Independent security review",
+      "detail": "Apply to free audit programs (NLnet, Open Technology Fund), fix every finding",
+      "epic": "launch",
+      "status": "to_do",
+      "depends_on": [
+        "link-pairing",
+        "sealed-answers",
+        "relay-hardening",
+        "recovery",
+        "snapshots",
+        "private-lists"
+      ],
+      "gates": [
+        "R",
+        "U"
+      ]
+    },
+    {
+      "id": "launch-site",
+      "title": "Website, privacy policy and store listings",
+      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates",
+      "epic": "launch",
+      "status": "to_do",
+      "depends_on": [
+        "audit",
+        "share-in",
+        "widget"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M",
+        "U"
+      ]
+    },
+    {
+      "id": "streaming",
+      "title": "Watch what you can stream",
+      "detail": "Pick your services; Watch decisions offer real titles, after checking the movie database's terms",
+      "epic": "watch",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "chore-split",
+      "title": "Split chores fairly",
+      "detail": "Each partner's chore preferences; each chore goes to whoever minds it less, effort balanced within one chore",
+      "epic": "chores",
+      "status": "to_do",
+      "depends_on": [
+        "first-use"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    }
+  ],
+  "timeline": [
+    {
+      "date": "Dec 9",
+      "title": "Design approved",
+      "text": "The owner approved the design with blind cut as the default and the stage split from the stress-test. The roadmap is a draft until the owner agrees it.",
+      "author": "claude",
+      "children": [
+        {
+          "date": "Dec 9",
+          "title": "Research done",
+          "text": "Six reports: existing apps, psychology, mobile UX, sync backends, tech stack and names.",
+          "author": "claude"
+        },
+        {
+          "date": "Dec 9",
+          "title": "Builder check and stress-test passed",
+          "text": "Both ran as fresh agents; their findings are in the design's review record.",
+          "author": "claude"
+        }
+      ]
+    },
+    {
+      "date": "Dec 9",
+      "title": "Roadmap agreed",
+      "text": "The owner agreed version 1 and chose the balanced model setup with two streams at a time. Foundations starts first: repository and checks, the phone smoke build, the sync protocol and the look.",
+      "author": "claude"
+    }
+  ],
+  "agreed_by": "the owner",
+  "orchestration": {
+    "levels": {
+      "program": {
+        "model": "claude-opus-5-5",
+        "effort": "high"
+      },
+      "epic": {
+        "model": "claude-sonnet-5-5",
+        "effort": "high"
+      },
+      "worker": {
+        "implementer": {
+          "model": "claude-sonnet-5-5",
+          "effort": "medium"
+        },
+        "mechanical": {
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "note": "exact or same-shape edits"
+        },
+        "reviewer": {
+          "model": "claude-opus-5-5",
+          "effort": "high"
+        },
+        "final_reviewer": {
+          "model": "claude-opus-5-5",
+          "effort": "high"
+        }
+      },
+      "parallel_epics": 2,
+      "answered_by": "the owner",
+      "answered_on": "2026-12-09"
+    }
+  }
+}
