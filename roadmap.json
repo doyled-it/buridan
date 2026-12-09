@@ -82,6 +82,14 @@
         "R",
         "G",
         "M"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#3",
+          "url": "https://github.com/doyled-it/buridan/pull/3",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -94,6 +102,14 @@
       "gates": [
         "S",
         "U"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#6",
+          "url": "https://github.com/doyled-it/buridan/pull/6",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -117,6 +133,14 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#4",
+          "url": "https://github.com/doyled-it/buridan/pull/4",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -124,12 +148,25 @@
       "title": "Agree the look",
       "detail": "Palette, type, mascot and the key screens as mockups, made with interface-craft",
       "epic": "foundations",
-      "status": "in_progress",
+      "status": "in_review",
       "depends_on": [],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-09"
+        },
         "S",
         "U"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#5",
+          "url": "https://github.com/doyled-it/buridan/pull/5",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -525,6 +562,12 @@
       "date": "Dec 9",
       "title": "Sync protocol for stage 1a approved",
       "text": "The owner chose one QR scan plus a Yes/No tap on the inviting phone, then approved the stage 1a protocol as a whole. The stage 1b part (key changes, recovery, private lists) stays a draft that needs its own review. The share extension will write only to a queue sealed to the app's public key, never plain text.",
+      "author": "claude"
+    },
+    {
+      "date": "Dec 9",
+      "title": "The look is Stackyard",
+      "text": "The Foundations lead pushed its four pieces of work as draft pull requests 3 to 6. The owner chose the Stackyard look (ink blue and hay gold), one tap to cut with an Undo, both Later and Not tonight on the decision screen, and kept the Buridan name and donkey as the owner's brand while the code stays AGPL.",
       "author": "claude"
     }
   ],
