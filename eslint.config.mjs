@@ -31,8 +31,9 @@ const nodeImports = [
   ...builtinModules.map((name) => `${name}/*`),
 ];
 const pureCoreRestrictedImports = ['error', { paths: bannedPaths, patterns: bannedPatterns }];
-// esquery regexes cannot contain a slash, so match by prefix (react-*, expo-*, @expo, @react-native*).
-const dynamicImportRegex = '^(react|expo|@expo|@react-native)';
+// esquery regexes cannot contain a slash, so [^a-z] stands for a separator (react-dom, react/jsx, expo-x).
+// Matches the package names themselves, not lookalikes such as reactive-x or expose-x.
+const dynamicImportRegex = '^(react|react-dom|react-native|expo)([^a-z]|$)|^@(expo|react-native)';
 
 export default tseslint.config(
   {
