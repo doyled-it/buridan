@@ -260,7 +260,7 @@ on the relay and on each phone; there is no compaction in 1a.
 
 ## 5. Relay messages
 
-Errors: `{"error": code, "retry_after_ms"?, "min"?, "max"?, "expected"?}`. Codes:
+Errors: `{"error": code, "retry_after_ms"?, "min"?, "max"?, "expected"?, "server_time"?}`. Codes:
 `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `exists`, `gone`,
 `expired`, `used`, `rate_limited`, `quota_full`, `too_large`, `counter_gap`,
 `unsupported_version`, `clock_skew`; reserved for 1b: `stale_epoch`, `future_epoch`,
@@ -333,7 +333,10 @@ about N minutes); fix the date and time" and never treats it as a lost space.
 reinstalled app may find old keys and an empty database. If the app finds
 **keys present and the local database empty** (or the reverse), it treats this as
 a lost phone: it wipes the keys and offers leave-and-recreate or a new pairing,
-and never resumes with a possibly rolled-back counter. Reason: reusing a counter
+and never resumes with a possibly rolled-back counter. Because the wipe removes the
+signing key, the phone first signs `leave` with the old key if the user chooses
+leave-and-recreate and the keys are still present; otherwise the partner must
+leave to end the space. Reason: reusing a counter
 with different content raises an equivocation alarm on the partner's phone
 (3.3 rule 8).
 
@@ -434,8 +437,8 @@ header field flipped; wrong AAD or key; duplicate (device, counter) with
 identical and different content; a gap; swapped `device_id`; cross-couple;
 S >= L and non-canonical A or R; non-zero padding; inner field not matching
 header; unknown `v`; unknown op type with and without CRITICAL; reserved
-`key_class` or `epoch` (rule 5); `vv` ahead of our counter; welcome with a
-roster lacking the inviter.
+`key_class` or `epoch` (rule 5); `vv` ahead of our counter; welcome with any
+roster other than exactly the inviter entry; `device_add` into an occupied slot.
 
 | Attack (design 8.11 and others) | Rule that defeats it |
 | --- | --- |
