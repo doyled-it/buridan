@@ -137,7 +137,10 @@ changes.
   and R, small-order identity) are hand-built encodings checked by a small
   strict RFC 8032 verifier in the script, because OpenSSL accepts some of them
   that noble `zip215: false` rejects; the script records where they differ.
-  Run by hand and recorded as gate G evidence. Development-only, not shipped.
+  Owner decision 2026-12-09: it runs in CI on every pull request (a separate
+  workflow, not part of `pnpm check`): pinned Python, `cryptography` at an exact
+  version installed with `pip install --require-hashes -r`, third-party actions
+  pinned to full commit SHAs. Development-only, not shipped.
 - Property tests with `fast-check`: seal then open round trip; any single bit
   flip of a sealed op is rejected; reducer is idempotent under duplicate
   delivery and order of two authors; a reducer test delivers the joiner's
