@@ -1,0 +1,16 @@
+pnpm-lock.yaml
+node_modules
+dist
+coverage
+.expo
+.wrangler
+app/ios
+app/android
+relay/worker-configuration.d.ts
+docs/research
+docs/superpowers
+roadmap.json
+LICENSE
+docs/roadmap.html
+app/expo-env.d.ts
+.claude

@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Buridan",
+    "slug": "buridan",
+    "version": "0.0.0",
+    "scheme": "buridan",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": ["expo-router"],
+    "ios": {
+      "bundleIdentifier": "com.doyled-it.buridan"
+    },
+    "android": {
+      "package": "com.doyledit.buridan"
+    }
+  }
+}
