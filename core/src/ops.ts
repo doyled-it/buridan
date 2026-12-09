@@ -36,7 +36,7 @@ export interface Stamp {
 }
 
 const DEVICE_RE = /^[0-9a-f]{32}$/;
-const OP_KEY_RE = /^[0-9a-f]{32}:(0|[1-9][0-9]{0,15})$/;
+const OP_KEY_RE = /^[0-9a-f]{32}:[1-9][0-9]{0,15}$/;
 
 export function isDeviceId(value: unknown): value is DeviceId {
   return typeof value === 'string' && DEVICE_RE.test(value);
@@ -47,8 +47,14 @@ export function opKey(device: DeviceId, counter: number): string {
   return `${device}:${counter}`;
 }
 
+/** An op key: a device id and a counter from 1, small enough to be exact as a number. */
 export function isOpKey(value: unknown): value is string {
-  return typeof value === 'string' && OP_KEY_RE.test(value);
+  if (typeof value !== 'string' || !OP_KEY_RE.test(value)) return false;
+  return Number.isSafeInteger(Number(value.slice(33)));
+}
+
+export function isCounter(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 }
 
 export function keyOf(op: Pick<Op, 'device' | 'counter'>): string {

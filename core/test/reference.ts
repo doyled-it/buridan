@@ -27,6 +27,11 @@ export function referenceDigest(input: readonly Op[], roster: Roster): unknown {
   const unsupported = new Set<string>();
 
   const looseIdea = (id: string) => (loose[id] ??= { fields: {}, deleted: false });
+  const writeFields = (id: string, fields: Record<string, unknown>, by: number, hlc: bigint) => {
+    for (const [name, value] of Object.entries(fields)) {
+      looseIdea(id).fields[name] = { v: value, by, hlc: hlc.toString() };
+    }
+  };
 
   for (const op of ops) {
     const by = roster(op.device);
@@ -41,10 +46,10 @@ export function referenceDigest(input: readonly Op[], roster: Roster): unknown {
     switch (e.t) {
       case 'idea_create':
         ideas[key] = { kind: e.kind, by, fields: {}, deleted: false };
-        Object.assign(looseIdea(key).fields, e.fields);
+        writeFields(key, e.fields, by, op.hlc);
         break;
       case 'idea_edit':
-        Object.assign(looseIdea(e.idea).fields, e.fields);
+        writeFields(e.idea, e.fields, by, op.hlc);
         break;
       case 'idea_delete':
         looseIdea(e.idea).deleted = true;
@@ -58,6 +63,14 @@ export function referenceDigest(input: readonly Op[], roster: Roster): unknown {
         break;
       }
       case 'label_remove': {
+        // An author cannot have seen its own future ops.
+        if (
+          e.observed.some(
+            (tag) => tag.startsWith(`${op.device}:`) && Number(tag.split(':')[1]) >= op.counter,
+          )
+        ) {
+          break;
+        }
         const k = `${e.idea}|${e.label}`;
         const set = (removed[k] ??= new Set());
         for (const tag of e.observed) set.add(tag);
@@ -142,7 +155,9 @@ export function stateDigest(state: ModelState): unknown {
   for (const rec of state.ideas.values()) {
     if (!rec.born) continue;
     const fields: Record<string, unknown> = {};
-    for (const [name, reg] of rec.fields) fields[name] = reg.value;
+    for (const [name, reg] of rec.fields) {
+      fields[name] = { v: reg.value, by: reg.at.by, hlc: reg.at.hlc.toString() };
+    }
     const live: string[] = [];
     for (const [label, tags] of rec.labels) {
       if ([...tags.adds].some((tag) => !tags.removed.has(tag))) live.push(label);

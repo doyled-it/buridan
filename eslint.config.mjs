@@ -104,6 +104,49 @@ export default tseslint.config(
           message: 'core/src must not use DOM or Node globals.',
         })),
       ],
+      // Time and randomness are always passed in, so every result is repeatable.
+      'no-restricted-properties': [
+        'error',
+        { object: 'Date', property: 'now', message: 'core/src takes the time as an argument.' },
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'core/src takes a random source as an argument.',
+        },
+        {
+          object: 'crypto',
+          property: 'getRandomValues',
+          message: 'core/src takes a random source as an argument.',
+        },
+      ],
+    },
+  },
+  {
+    // A partner's single reaction must not reach a screen: only drawing code may read both.
+    files: ['core/src/**/*.ts'],
+    ignores: [
+      'core/src/views.ts',
+      'core/src/draw.ts',
+      'core/src/decision-drafts.ts',
+      'core/src/index.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "ImportSpecifier[imported.name='reactionsForDrawing']",
+          message:
+            'reactionsForDrawing exposes both partners reactions; only drawing code may use it.',
+        },
+        {
+          selector: `ImportExpression > Literal.source[value=/${dynamicImportRegex}/]`,
+          message: 'core must stay free of React, React Native and Expo.',
+        },
+        {
+          selector: `CallExpression[callee.name='require'] > Literal:first-child[value=/${dynamicImportRegex}/]`,
+          message: 'core must stay free of React, React Native and Expo.',
+        },
+      ],
     },
   },
 );

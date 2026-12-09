@@ -29,7 +29,10 @@ export interface IdeaView {
   deleted: boolean;
   /** Every field the kind uses, defaults filled in. */
   fields: Record<string, FieldValue>;
+  /** Who last changed each field shown in `fields`. */
   changed: Record<string, Changed>;
+  /** Who last deleted or restored the idea, when anyone has. */
+  deletedChanged?: Changed;
   /** Labels on the idea whose definition is not removed. */
   labels: string[];
 }
@@ -62,10 +65,10 @@ function buildIdea(state: ModelState, rec: IdeaRec): IdeaView | undefined {
   if (!born) return undefined;
   const defaults = KIND_DEFAULTS[born.kind];
   const raw: Record<string, FieldValue> = {};
-  const changed: Record<string, Changed> = {};
+  const changedRaw: Record<string, Changed> = {};
   for (const [name, reg] of rec.fields) {
     raw[name] = reg.value;
-    changed[name] = changedOf(reg.at);
+    changedRaw[name] = changedOf(reg.at);
   }
   const fields: Record<string, FieldValue> = {};
   fields['name'] = raw['name'] ?? '';
@@ -78,6 +81,11 @@ function buildIdea(state: ModelState, rec: IdeaRec): IdeaView | undefined {
   for (const name of Object.keys(fields)) {
     if (isFieldName(name) && !fieldAppliesTo(born.kind, name, fields)) delete fields[name];
   }
+  const changed: Record<string, Changed> = {};
+  for (const name of Object.keys(fields)) {
+    const meta = changedRaw[name];
+    if (meta) changed[name] = meta;
+  }
   const labels = [...rec.labels.entries()]
     .filter(([id, tags]) => liveTags(tags) && labelIsVisible(state, id))
     .map(([id]) => id)
@@ -89,6 +97,7 @@ function buildIdea(state: ModelState, rec: IdeaRec): IdeaView | undefined {
     deleted: rec.deleted?.value === true,
     fields,
     changed,
+    ...(rec.deleted ? { deletedChanged: changedOf(rec.deleted.at) } : {}),
     labels,
   };
 }
@@ -150,6 +159,8 @@ export interface LabelView {
   name: string;
   starter: boolean;
   changed?: Changed;
+  /** Who last removed or restored the label, when anyone has. */
+  removedChanged?: Changed;
 }
 
 /** Starter labels plus the custom ones created so far, minus removed ones, by name. */
@@ -163,6 +174,7 @@ export function listLabels(state: ModelState): LabelView[] {
     if (name === undefined) continue;
     const view: LabelView = { id, name, starter: isStarterLabel(id) };
     if (rec?.name) view.changed = changedOf(rec.name.at);
+    if (rec?.removed) view.removedChanged = changedOf(rec.removed.at);
     out.push(view);
   }
   return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
@@ -183,7 +195,9 @@ export interface PresetView {
   id: string;
   name: string;
   conditions: Conditions;
+  /** Who last changed the name (kept for older callers) and each part. */
   changed?: Changed;
+  changedBy: { name?: Changed; conditions?: Changed };
 }
 
 export function listPresets(state: ModelState): PresetView[] {
@@ -197,6 +211,10 @@ export function listPresets(state: ModelState): PresetView[] {
         name: rec.name?.value ?? '',
         conditions: rec.conditions?.value ?? {},
         ...(rec.name ? { changed: changedOf(rec.name.at) } : {}),
+        changedBy: {
+          ...(rec.name ? { name: changedOf(rec.name.at) } : {}),
+          ...(rec.conditions ? { conditions: changedOf(rec.conditions.at) } : {}),
+        },
       },
     });
   }

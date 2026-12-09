@@ -108,10 +108,54 @@ function checkKeys(
   return null;
 }
 
-function text(value: unknown, max: number, label: string, mustHaveContent = false): R<string> {
+/** C0 and C1 controls other than tab and newline, and the bidi override characters. */
+function isForbiddenUnit(code: number): boolean {
+  return (
+    (code <= 0x1f && code !== 0x09 && code !== 0x0a) ||
+    (code >= 0x7f && code <= 0x9f) ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069)
+  );
+}
+
+function hasForbiddenText(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (isForbiddenUnit(code)) return true;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true; // lone high surrogate
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true; // lone low surrogate
+    }
+  }
+  return false;
+}
+
+const LINE_BREAKS = /[\t\n]/;
+
+function codePointLength(value: string): number {
+  let n = 0;
+  for (const _ of value) {
+    void _;
+    n += 1;
+  }
+  return n;
+}
+
+function text(
+  value: unknown,
+  max: number,
+  label: string,
+  mustHaveContent = false,
+  multiline = false,
+): R<string> {
   if (typeof value !== 'string') return bad(`${label} must be a string`);
-  if (value.length > max) return bad(`${label} too long`);
-  if (value.includes('\u0000')) return bad(`${label} has a NUL`);
+  // A string over twice the limit cannot fit even in code points; reject before walking it.
+  if (value.length > max * 2 || codePointLength(value) > max) return bad(`${label} too long`);
+  if (hasForbiddenText(value)) return bad(`${label} has bad characters`);
+  if (!multiline && LINE_BREAKS.test(value)) return bad(`${label} must be one line`);
   if (mustHaveContent && value.trim().length === 0) return bad(`${label} is empty`);
   return ok(value);
 }
@@ -125,8 +169,12 @@ function fieldValue(name: FieldName, value: unknown): R<FieldValue> {
     return bad(`bad value for ${name}`);
   }
   if (value === null) return spec.nullable ? ok(null) : bad(`${name} cannot be null`);
-  const checked = text(value, spec.max, name, name === 'name');
-  return checked.ok ? ok(checked.value) : checked;
+  const checked = text(value, spec.max, name, name === 'name', name === 'notes');
+  if (!checked.ok) return checked;
+  // Only web links: the app opens these, so no javascript: or intent: schemes.
+  if (name === 'link' && !/^https?:\/\/\S+$/i.test(checked.value))
+    return bad('link must be http or https');
+  return ok(checked.value);
 }
 
 function fieldMap(
@@ -453,10 +501,21 @@ export function isDecisionEventType(type: number): boolean {
   return type >= OP.DECISION_EVENT_FIRST && type <= OP.DECISION_EVENT_LAST;
 }
 
+/** Maximum nesting of a payload. Keeps every later walk (stringify, canonical form) safely shallow. */
+export const PAYLOAD_MAX_DEPTH = 32;
+
+function withinDepth(value: unknown, depth: number): boolean {
+  if (typeof value !== 'object' || value === null) return true;
+  if (depth > PAYLOAD_MAX_DEPTH) return false;
+  const children = Array.isArray(value) ? (value as unknown[]) : Object.values(value);
+  return children.every((child) => withinDepth(child, depth + 1));
+}
+
 function jsonSize(payload: unknown): number | null {
+  if (!withinDepth(payload, 1)) return null;
   try {
-    const text = JSON.stringify(payload);
-    return text === undefined ? null : utf8Length(text);
+    const encoded = JSON.stringify(payload);
+    return encoded === undefined ? null : utf8Length(encoded);
   } catch {
     return null;
   }
@@ -470,17 +529,14 @@ export function parseOp(type: number, payload: unknown): Parsed {
   if (!Number.isInteger(type) || type < 0x0100 || type > 0x7fff) {
     return { ok: false, verdict: 'not_data' };
   }
+  const size = jsonSize(payload);
+  if (size === null || size > LIMITS.payloadBytes) {
+    return { ok: false, verdict: 'invalid', reason: 'payload too large, too deep or not JSON' };
+  }
   const reserved =
     (type >= OP.PRIVATE_FIRST && type <= OP.PRIVATE_LAST) ||
     (type >= OP.CHORE_PREFS_FIRST && type <= OP.CHORE_PREFS_LAST);
-  if (reserved) return { ok: false, verdict: 'unsupported' };
-  const known = isKnownType(type);
-  if (!known) return { ok: false, verdict: 'unsupported' };
-
-  const size = jsonSize(payload);
-  if (size === null || size > LIMITS.payloadBytes) {
-    return { ok: false, verdict: 'invalid', reason: 'payload too large or not JSON' };
-  }
+  if (reserved || !isKnownType(type)) return { ok: false, verdict: 'unsupported' };
   if (!isPlainObject(payload)) {
     return { ok: false, verdict: 'invalid', reason: 'payload must be an object' };
   }

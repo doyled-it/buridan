@@ -24,6 +24,17 @@ device, never from the payload.
   op that refers to something not yet created waits harmlessly. Each
   `(device, counter)` must always carry one content; the envelope layer stops a
   device that does otherwise.
+- **Fixed limits keep verdicts identical on every phone:** payloads are at most
+  16 KiB and 32 levels deep (checked before anything else, unsupported types
+  included); text counts characters (code points), refuses control characters
+  other than tab and newline, bidi overrides and lone surrogates; names, labels
+  and similar fields are one line; `link` must be an http or https address.
+  Other limits: cuisine 60, genre 40, preset name 40, up to 32 observed tags in a
+  remove, up to 20 labels in a preset's require or exclude lists.
+- **Extending a payload needs a new type number.** Payloads reject unknown keys,
+  so a phone on an older version drops (rather than keeps) an op with a field it
+  does not know. A new field therefore goes in a new op type, which older phones
+  keep and replay after an update.
 - **Rejected versus unsupported:** a known type with a bad payload is rejected
   (dropped the same way on every phone). An unknown type in the data range, or a
   reserved private or chore-preference type, is kept and replayed after an
@@ -37,7 +48,7 @@ device, never from the payload.
 | 0x0101 | idea_edit | `idea`, `fields` (any subset) | per-field last writer wins |
 | 0x0102, 0x0103 | idea_delete, idea_restore | `idea` | one last-writer-wins flag; edits never undelete |
 | 0x0110 | label_add | `idea`, `label` | add-wins set: the op key is the add tag |
-| 0x0111 | label_remove | `idea`, `label`, `observed` (add tags seen) | removes only the tags it names |
+| 0x0111 | label_remove | `idea`, `label`, `observed` (add tags seen) | removes only the tags it names; a tag from the author's own device at or after the op's own counter is rejected (an author cannot have seen its own future). A tag from the partner cannot be checked, so a hostile partner could pre-cancel one add; the effect is limited to that label on that idea |
 | 0x0120 | reaction_set | `idea`, `value` (`love`, `fine`, `not_for_me` or null) | register per (idea, author slot); the slot comes from the device |
 | 0x0130 | label_create | `name` | creates a label |
 | 0x0131 | label_edit | `label`, `name` and/or `removed` | per-field last writer wins; a removed label keeps its idea links |
@@ -67,5 +78,18 @@ encryption (design 7.1).
 ## History
 
 History is grow-only underneath. "We did it" adds an entry; an undo adds a void
-flag. Two entries for the same decision (both partners tapped) show once. "Last
+flag (`historyUndo` voids every live entry for the same decision, since both
+partners may have tapped). Two entries for the same decision (both partners tapped) show once. "Last
 done" and "not done in 60 days" are derived from unvoided entries.
+
+## Display of who changed what
+
+Views keep who last changed each shown idea field, whether and by whom an idea
+was deleted, a label's name and removed flag, a setting, and a preset's name and
+conditions. A "changed by" line needs only these.
+
+## Guards in code
+
+ESLint stops `core/src` from calling `Date.now`, `Math.random` or
+`crypto.getRandomValues`, and from importing `reactionsForDrawing` anywhere but
+the drawing code.

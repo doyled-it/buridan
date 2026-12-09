@@ -73,6 +73,9 @@ const intentArb = fc.record({
     'private',
     'junk',
     'stranger',
+    'future_remove',
+    'odd_decision',
+    'far_hlc',
   ),
 });
 
@@ -218,6 +221,33 @@ export function materialize(intents: Intent[]): Op[] {
             d,
             x: intent.pick2,
           });
+        break;
+      }
+      case 'future_remove': {
+        if (!idea) break;
+        // Names an add key nobody has written yet, on either device.
+        const ghost = `${slotDevice((intent.pick2 % 2) as Slot)}:${900 + (intent.pick % 50)}`;
+        push(device, intent, OP.LABEL_REMOVE, { idea, label, observed: [ghost] });
+        break;
+      }
+      case 'odd_decision': {
+        const d = choose(decisions, intent.pick);
+        if (!d) break;
+        // A body with a key called __proto__, as JSON.parse produces it.
+        const body = JSON.parse(
+          `{"d":"${d}","__proto__":{"x":${intent.pick2}},"y":[${intent.pick}]}`,
+        ) as unknown;
+        push(device, intent, OP.DECISION_EVENT_FIRST + 5, body);
+        break;
+      }
+      case 'far_hlc': {
+        if (!idea) break;
+        // A clock far in the future: it must still merge the same way everywhere.
+        const op = seq.op(device, at(2 ** 46 + intent.pick, intent.logical), OP.IDEA_EDIT, {
+          idea,
+          fields: { name: `Far${intent.pick2 % 3}` },
+        });
+        ops.push(op);
         break;
       }
       case 'private':

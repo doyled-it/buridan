@@ -56,13 +56,17 @@ export class DraftWriter {
     return this.draft(nowMs, OP.IDEA_RESTORE, { idea });
   }
 
-  /** Throws when the idea already has the most labels allowed. */
-  labelAdd(nowMs: number, state: ModelState, idea: string, label: string): OpDraft {
+  /**
+   * Returns null when the label is already on the idea (nothing to write, so tags
+   * never pile up). Throws when the idea already has the most labels allowed.
+   */
+  labelAdd(nowMs: number, state: ModelState, idea: string, label: string): OpDraft | null {
     const tags = state.ideas.get(idea)?.labels;
     const live = tags
       ? [...tags.keys()].filter((id) => observedLabelTags(state, idea, id).length > 0)
       : [];
-    if (!live.includes(label) && live.length >= LIMITS.labelsPerIdea) {
+    if (live.includes(label)) return null;
+    if (live.length >= LIMITS.labelsPerIdea) {
       throw new RangeError('an idea can have at most 20 labels');
     }
     return this.draft(nowMs, OP.LABEL_ADD, { idea, label });
@@ -111,5 +115,24 @@ export class DraftWriter {
 
   historyVoid(nowMs: number, entry: string, voided: boolean): OpDraft {
     return this.draft(nowMs, OP.HISTORY_VOID, { entry, voided });
+  }
+
+  /**
+   * Undoes a "We did it". When both partners tapped it for the same decision
+   * there are two entries, so this voids every live one for that decision;
+   * otherwise the other would show again.
+   */
+  historyUndo(nowMs: number, state: ModelState, entry: string): OpDraft[] {
+    const target = state.history.get(entry);
+    if (!target) throw new RangeError('unknown history entry');
+    const keys = [...state.history.values()]
+      .filter(
+        (e) =>
+          e.key === entry ||
+          (target.decision !== null && e.decision === target.decision && e.idea === target.idea),
+      )
+      .filter((e) => state.historyVoid.get(e.key)?.value !== true)
+      .map((e) => e.key);
+    return keys.map((key) => this.historyVoid(nowMs, key, true));
   }
 }

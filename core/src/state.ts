@@ -7,7 +7,17 @@ import type {
   SettingValue,
   Conditions,
 } from './kinds';
-import { compareStamps, keyOf, type Op, type Roster, type Slot, type Stamp } from './ops';
+import { isHlc } from './hlc';
+import {
+  compareStamps,
+  isCounter,
+  isDeviceId,
+  keyOf,
+  type Op,
+  type Roster,
+  type Slot,
+  type Stamp,
+} from './ops';
 import { OP, parseOp, type Effect } from './payloads';
 
 /** A last-writer-wins register: the value written by the op that is latest in the total order. */
@@ -266,6 +276,11 @@ function applyEffect(
  * random source, and a bad payload never throws.
  */
 export function applyOp(state: ModelState, op: Op, roster: Roster): Outcome {
+  // The sync layer should already guarantee these; checking keeps one bad value from
+  // making the merge depend on delivery order.
+  if (!isDeviceId(op.device) || !isCounter(op.counter) || !isHlc(op.hlc)) {
+    return { status: 'rejected', reason: 'malformed op identity' };
+  }
   const by = roster(op.device);
   if (by === undefined) return { status: 'ignored', reason: 'unknown_device' };
 
@@ -286,6 +301,15 @@ export function applyOp(state: ModelState, op: Op, roster: Roster): Outcome {
   }
 
   const at: Stamp = { hlc: op.hlc, device: op.device, counter: op.counter, by };
+  if (parsed.effect.t === 'label_remove') {
+    // An author cannot have seen its own future ops, so such a tag would pre-cancel a later add.
+    const own = `${op.device}:`;
+    for (const tag of parsed.effect.observed) {
+      if (tag.startsWith(own) && Number(tag.slice(own.length)) >= op.counter) {
+        return { status: 'rejected', reason: 'observed tag from the future' };
+      }
+    }
+  }
   applyEffect(state, parsed.effect, keyOf(op), at, op.type);
   return { status: 'applied' };
 }
@@ -317,7 +341,8 @@ function canonicalize(value: unknown): unknown {
   }
   if (Array.isArray(value)) return (value as unknown[]).map(canonicalize);
   if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
+    // No prototype, so a key called __proto__ is kept as data instead of being swallowed.
+    const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const key of Object.keys(value).sort()) {
       out[key] = canonicalize((value as Record<string, unknown>)[key]);
     }

@@ -3,6 +3,9 @@ import {
   DraftWriter,
   HlcClock,
   OP,
+  hlcPack,
+  hlcReceive,
+  hlcSend,
   applyOp,
   canonicalState,
   createState,
@@ -32,8 +35,11 @@ class Pair {
   readonly a = new DraftWriter(this.clockA);
   readonly b = new DraftWriter(this.clockB);
 
-  send(device: string, draft: OpDraft): string {
+  /** Writes a draft as the phone would, and lets the other phone's clock see it. */
+  send(device: string, draft: OpDraft | null): string {
+    if (draft === null) return '';
     this.ops.push(this.seq.op(device, draft.hlc, draft.type, draft.payload));
+    (device === DEV_A ? this.clockB : this.clockA).receive(draft.hlc, 2_000_000_000_000);
     return this.seq.keyOfLast(device);
   }
 
@@ -89,7 +95,6 @@ describe('ideas', () => {
 
   it('breaks an exact hlc tie by device id, the same way on both phones', () => {
     const seq = new Sequencer();
-    const id = 'dd'.repeat(16) + ':1';
     const create = seq.op(DEV_A, at(1), OP.IDEA_CREATE, { kind: 'eat', fields: { name: 'X' } });
     const fromA = seq.op(DEV_A, at(50), OP.IDEA_EDIT, {
       idea: `${DEV_A}:1`,
@@ -105,7 +110,6 @@ describe('ideas', () => {
     ]) {
       expect(ideaView(stateFrom(order, roster), `${DEV_A}:1`)?.fields['cost']).toBe('$$$');
     }
-    expect(id).toBeTruthy();
   });
 
   it('an edit that arrives before the idea waits and then takes effect', () => {
@@ -158,24 +162,51 @@ describe('labels', () => {
   it('a remove only cancels the adds it saw: a concurrent add stays (add wins)', () => {
     const p = new Pair();
     const id = p.send(DEV_A, p.a.ideaCreate(1000, 'do', { name: 'Hike' }));
-    p.send(DEV_A, p.a.labelAdd(2000, p.state(), id, 'std:outdoors'));
-    const seen = p.state();
-    // B removes what it saw while A adds again without seeing the remove.
-    p.send(DEV_B, p.b.labelRemove(3000, seen, id, 'std:outdoors'));
-    p.send(DEV_A, p.a.labelAdd(3001, seen, id, 'std:outdoors'));
+    const before = p.state();
+    // Both phones add the label without seeing each other.
+    p.send(DEV_A, p.a.labelAdd(2000, before, id, 'std:outdoors'));
+    const afterA = p.state();
+    p.send(DEV_B, p.b.labelAdd(2001, before, id, 'std:outdoors'));
+    // A removes it having seen only its own add.
+    p.send(DEV_A, p.a.labelRemove(3000, afterA, id, 'std:outdoors'));
     expect(ideaView(p.state(), id)?.labels).toEqual(['std:outdoors']);
   });
 
   it('a remove after seeing every add takes the label off, and a later add puts it back', () => {
     const p = new Pair();
     const id = p.send(DEV_A, p.a.ideaCreate(1000, 'do', { name: 'Hike' }));
-    p.send(DEV_A, p.a.labelAdd(2000, p.state(), id, 'std:outdoors'));
-    p.send(DEV_B, p.b.labelAdd(2100, p.state(), id, 'std:outdoors'));
+    const before = p.state();
+    p.send(DEV_A, p.a.labelAdd(2000, before, id, 'std:outdoors'));
+    p.send(DEV_B, p.b.labelAdd(2100, before, id, 'std:outdoors'));
     p.send(DEV_B, p.b.labelRemove(3000, p.state(), id, 'std:outdoors'));
     expect(ideaView(p.state(), id)?.labels).toEqual([]);
     expect(observedLabelTags(p.state(), id, 'std:outdoors')).toEqual([]);
     p.send(DEV_A, p.a.labelAdd(4000, p.state(), id, 'std:outdoors'));
     expect(ideaView(p.state(), id)?.labels).toEqual(['std:outdoors']);
+  });
+
+  it('adding a label that is already on writes nothing, so tags never pile up', () => {
+    const p = new Pair();
+    const id = p.send(DEV_A, p.a.ideaCreate(1000, 'do', { name: 'Hike' }));
+    p.send(DEV_A, p.a.labelAdd(2000, p.state(), id, 'std:outdoors'));
+    for (let i = 0; i < 40; i++) {
+      expect(p.a.labelAdd(3000 + i, p.state(), id, 'std:outdoors')).toBeNull();
+    }
+    p.send(DEV_B, p.b.labelRemove(5000, p.state(), id, 'std:outdoors'));
+    expect(ideaView(p.state(), id)?.labels).toEqual([]);
+  });
+
+  it('rejects a remove that names an add by the same author from its own future', () => {
+    const p = new Pair();
+    const id = p.send(DEV_A, p.a.ideaCreate(1000, 'do', { name: 'Hike' }));
+    const state = p.state();
+    const future = `${DEV_A}:99`;
+    const op = p.seq.op(DEV_A, at(5000), OP.LABEL_REMOVE, {
+      idea: id,
+      label: 'std:outdoors',
+      observed: [future],
+    });
+    expect(applyOp(state, op, roster)).toMatchObject({ status: 'rejected' });
   });
 
   it('refuses a 21st label on an idea when writing locally', () => {
@@ -188,7 +219,7 @@ describe('labels', () => {
     for (const label of custom) p.send(DEV_A, p.a.labelAdd(2000, p.state(), id, label));
     expect(ideaView(p.state(), id)?.labels).toHaveLength(20);
     expect(() => p.a.labelAdd(3000, p.state(), id, 'std:just-us')).toThrow(RangeError);
-    expect(() => p.a.labelAdd(3000, p.state(), id, custom[0] as string)).not.toThrow();
+    expect(p.a.labelAdd(3000, p.state(), id, custom[0] as string)).toBeNull();
   });
 
   it('lists the starter labels, lets either partner rename or remove one, and keeps links when removed', () => {
@@ -255,16 +286,22 @@ describe('reactions', () => {
     expect(reactionView(p.state(), id, 0)).toEqual({ mine: 'love', bothLove: false });
   });
 
-  it('the view of one partner does not depend on the other partner reaction unless both love (property-style)', () => {
-    const values = [null, 'fine', 'not_for_me'] as const;
-    for (const theirs of values) {
-      const p = new Pair();
-      const id = p.send(DEV_A, p.a.ideaCreate(1000, 'eat', { name: 'Pho' }));
-      p.send(DEV_A, p.a.reactionSet(1500, id, 'love'));
-      if (theirs !== null) p.send(DEV_B, p.b.reactionSet(2000, id, theirs));
-      expect(JSON.stringify(reactionView(p.state(), id, 0))).toBe(
-        JSON.stringify({ mine: 'love', bothLove: false }),
-      );
+  it('the view of one partner never depends on the other partner single answer, except "both love" (exhaustive)', () => {
+    const values = [null, 'love', 'fine', 'not_for_me'] as const;
+    for (const mine of values) {
+      const seen = new Set<string>();
+      for (const theirs of values) {
+        const p = new Pair();
+        const id = p.send(DEV_A, p.a.ideaCreate(1000, 'eat', { name: 'Pho' }));
+        p.send(DEV_A, p.a.reactionSet(1500, id, mine));
+        p.send(DEV_B, p.b.reactionSet(2000, id, theirs));
+        const view = reactionView(p.state(), id, 0);
+        expect(view.mine).toBe(mine);
+        seen.add(JSON.stringify(view));
+        expect(view.bothLove).toBe(mine === 'love' && theirs === 'love');
+      }
+      // Across all four partner answers the viewer sees at most two different screens (both love or not).
+      expect(seen.size).toBe(mine === 'love' ? 2 : 1);
     }
   });
 });
@@ -557,5 +594,145 @@ describe('draft writer', () => {
     const c = w.ideaCreate(4000, 'eat', { name: 'C' });
     expect(b.hlc).toBeGreaterThan(a.hlc);
     expect(c.hlc).toBeGreaterThan(b.hlc);
+  });
+});
+
+describe('hostile and odd input', () => {
+  const seq = new Sequencer();
+  const nest = (depth: number): unknown => {
+    let value: unknown = 'x';
+    for (let i = 0; i < depth; i++) value = [value];
+    return value;
+  };
+
+  it('judges payload depth by a fixed limit, never by how much stack is left', () => {
+    const idea = `${DEV_A}:1`;
+    const deep = { d: idea, junk: nest(40) };
+    const fine = { d: idea, junk: nest(20) };
+    const run = (payload: unknown, type: number = OP.DECISION_EVENT_FIRST) =>
+      applyOp(createState(), seq.op(DEV_B, at(1), type, payload), roster).status;
+    expect(run(fine)).toBe('applied');
+    expect(run(deep)).toBe('rejected');
+    expect(run(nest(3500))).toBe('rejected');
+    // Unsupported types are held to the same limits.
+    expect(run(nest(40), OP.PRIVATE_FIRST)).toBe('rejected');
+    expect(run({ a: 'x'.repeat(20000) }, OP.PRIVATE_FIRST)).toBe('rejected');
+    // The same verdict from a much deeper call stack.
+    const verdictDeep = (n: number): string => (n === 0 ? run(deep) : verdictDeep(n - 1));
+    expect(verdictDeep(1500)).toBe('rejected');
+    // And the accepted payload can always be turned into its canonical text.
+    const state = createState();
+    applyOp(state, seq.op(DEV_B, at(1), OP.DECISION_EVENT_FIRST, fine), roster);
+    expect(() => canonicalState(state)).not.toThrow();
+  });
+
+  it('keeps a __proto__ key as data in the canonical form', () => {
+    const d = `${DEV_A}:1`;
+    const make = (x: number) =>
+      stateFrom(
+        [
+          seq.op(
+            DEV_B,
+            at(1),
+            OP.DECISION_EVENT_FIRST,
+            JSON.parse(`{"d":"${d}","__proto__":{"x":${x}}}`),
+          ),
+        ],
+        roster,
+      );
+    expect(canonicalState(make(1))).not.toBe(canonicalState(make(2)));
+    expect(canonicalState(make(1))).toContain('__proto__');
+    expect(({} as Record<string, unknown>)['x']).toBeUndefined();
+  });
+
+  it('rejects an op whose identity is malformed', () => {
+    const good = { type: OP.IDEA_CREATE, payload: { kind: 'eat', fields: { name: 'x' } } };
+    const cases: Op[] = [
+      { ...good, device: DEV_A, counter: 1, hlc: 5 as unknown as bigint },
+      { ...good, device: DEV_A, counter: 0, hlc: 5n },
+      { ...good, device: DEV_A, counter: 1.5, hlc: 5n },
+      { ...good, device: DEV_A, counter: 2 ** 53, hlc: 5n },
+      { ...good, device: DEV_A, counter: 1, hlc: -1n },
+      { ...good, device: DEV_A, counter: 1, hlc: 1n << 64n },
+      { ...good, device: DEV_A.toUpperCase(), counter: 1, hlc: 5n },
+    ];
+    for (const op of cases) {
+      const state = createState();
+      const roster2 = () => 0 as const;
+      expect(applyOp(state, op, roster2).status).toBe('rejected');
+      expect(canonicalState(state)).toBe(canonicalState(createState()));
+    }
+  });
+
+  it('counts text in characters, and refuses control, bidi and lone-surrogate characters', () => {
+    const create = (fields: Record<string, unknown>) =>
+      applyOp(createState(), seq.op(DEV_A, at(1), OP.IDEA_CREATE, { kind: 'eat', fields }), roster)
+        .status;
+    expect(create({ name: '🍕'.repeat(120) })).toBe('applied');
+    expect(create({ name: '🍕'.repeat(121) })).toBe('rejected');
+    expect(create({ name: 'a\u0007b' })).toBe('rejected');
+    expect(create({ name: 'a\u0085b' })).toBe('rejected');
+    expect(create({ name: 'evil‮gnp.exe' })).toBe('rejected');
+    expect(create({ name: 'bad\ud800' })).toBe('rejected');
+    expect(create({ name: 'two\nlines' })).toBe('rejected');
+    expect(create({ name: 'ok', notes: 'two\nlines\tand a tab' })).toBe('applied');
+    expect(create({ name: 'ok', link: 'https://example.com/a?b=c' })).toBe('applied');
+    expect(create({ name: 'ok', link: 'http://example.com' })).toBe('applied');
+    for (const link of [
+      'javascript:alert(1)',
+      'intent://x',
+      'file:///etc/passwd',
+      'example.com',
+      'https://a b',
+    ]) {
+      expect(create({ name: 'ok', link })).toBe('rejected');
+    }
+  });
+
+  it('refuses hlc inputs outside the u64 and whole milliseconds', () => {
+    expect(() => hlcSend(0n, 2 ** 50)).toThrow(RangeError);
+    expect(() => hlcSend(0n, 1.5)).toThrow(RangeError);
+    expect(() => hlcSend(0n, Number.NaN)).toThrow(RangeError);
+    expect(() => hlcSend(0n, -1)).toThrow(RangeError);
+    expect(() => hlcReceive(0n, 5n, 1.5)).toThrow(RangeError);
+    const top = hlcPack(2 ** 48 - 1, 0xffff);
+    expect(() => hlcSend(top, 0)).toThrow(RangeError);
+    expect(hlcSend(0n, 2 ** 48 - 1)).toBeLessThan(1n << 64n);
+  });
+});
+
+describe('who changed what', () => {
+  it('keeps who and when for deletion, label removal and presets, and lists only fields the kind uses', () => {
+    const p = new Pair();
+    const id = p.send(DEV_A, p.a.ideaCreate(1000, 'watch', { name: 'Dune' }));
+    p.send(DEV_A, p.a.ideaEdit(1100, id, { energy: 'lots' }));
+    p.send(DEV_B, p.b.ideaDelete(2000, id));
+    const view = ideaView(p.state(), id);
+    expect(view?.deletedChanged?.by).toBe(1);
+    expect(Object.keys(view?.changed ?? {})).toContain('name');
+    expect(Object.keys(view?.changed ?? {})).not.toContain('energy');
+    p.send(DEV_B, p.b.labelEdit(3000, 'std:alcohol', { removed: true }));
+    expect(listLabels(p.state()).find((l) => l.id === 'std:alcohol')).toBeUndefined();
+    p.send(DEV_A, p.a.labelEdit(3100, 'std:alcohol', { removed: false }));
+    expect(listLabels(p.state()).find((l) => l.id === 'std:alcohol')?.removedChanged?.by).toBe(0);
+    const preset = p.send(DEV_A, p.a.presetCreate(4000, 'Out', { place: 'out' }));
+    p.send(DEV_B, p.b.presetEdit(4100, preset, { conditions: { place: 'home' } }));
+    const [pv] = listPresets(p.state());
+    expect(pv?.changedBy.conditions?.by).toBe(1);
+    expect(pv?.changedBy.name?.by).toBe(0);
+  });
+
+  it('undoing a "We did it" both partners tapped voids both entries', () => {
+    const p = new Pair();
+    const id = p.send(DEV_A, p.a.ideaCreate(1000, 'eat', { name: 'Pizza' }));
+    const decision = `${DEV_A}:77`;
+    const entry = { idea: id, name: 'Pizza', kind: 'eat' as const, date: '2026-12-01', decision };
+    const first = p.send(DEV_A, p.a.historyAdd(2000, entry));
+    p.send(DEV_B, p.b.historyAdd(2100, entry));
+    for (const draft of p.b.historyUndo(3000, p.state(), first)) p.send(DEV_B, draft);
+    expect(historyView(p.state())).toEqual([]);
+    expect(lastDone(p.state(), id)).toBeNull();
+    expect(p.state().history.size).toBe(2);
+    expect(p.b.historyUndo(3100, p.state(), first)).toEqual([]);
   });
 });

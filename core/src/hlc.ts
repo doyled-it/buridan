@@ -39,12 +39,20 @@ export function isHlc(value: unknown): value is Hlc {
 
 /** The hlc for the next local operation: strictly greater than `last`. */
 export function hlcSend(last: Hlc, nowMs: number): Hlc {
+  checkNow(nowMs);
   const lastMs = last >> LOGICAL_BITS;
   const now = BigInt(nowMs);
   if (now > lastMs) return now << LOGICAL_BITS;
   const logical = (last & LOGICAL_MASK) + 1n;
-  if (logical > LOGICAL_MASK) return (lastMs + 1n) << LOGICAL_BITS;
-  return (lastMs << LOGICAL_BITS) | logical;
+  if (logical <= LOGICAL_MASK) return (lastMs << LOGICAL_BITS) | logical;
+  if (lastMs + 1n > MS_MAX) throw new RangeError('hlcSend: clock is exhausted');
+  return (lastMs + 1n) << LOGICAL_BITS;
+}
+
+function checkNow(nowMs: number): void {
+  if (!Number.isSafeInteger(nowMs) || nowMs < 0 || BigInt(nowMs) > MS_MAX) {
+    throw new RangeError(`now must be a whole number of milliseconds (${nowMs})`);
+  }
 }
 
 export interface HlcReceive {
@@ -55,11 +63,13 @@ export interface HlcReceive {
 }
 
 /**
- * Updates the local clock after receiving an op. The limit only keeps the
- * local clock from jumping ahead; the op's own hlc is never altered, because
- * merging must use the author's raw value on both phones.
+ * Updates the local clock after receiving an op. A remote clock more than the
+ * limit ahead is flagged and not adopted, so the local clock cannot be dragged
+ * forward. The op's own hlc is never altered, because merging must use the
+ * author's raw value on both phones.
  */
 export function hlcReceive(last: Hlc, remote: Hlc, nowMs: number): HlcReceive {
+  checkNow(nowMs);
   const limit = (BigInt(nowMs) + BigInt(HLC_MAX_FUTURE_MS)) << LOGICAL_BITS;
   if (remote > limit) return { hlc: last, flagged: true };
   return { hlc: remote > last ? remote : last, flagged: false };
