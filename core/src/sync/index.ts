@@ -40,3 +40,4 @@ export type {
   OpenWelcomeInputs,
   StartOverReason,
 } from './joiner-session';
+export * from './receiver-codec';
