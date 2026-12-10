@@ -376,7 +376,9 @@ function onScanned(
       persisted: record,
       memory: {
         stage: 'keys',
-        s: qr.s.slice(),
+        // memory.s owns the one buffer decodeQr returned (a fresh copy), so no second live copy
+        // of the pairing secret remains and `wipe` zeroes it.
+        s: qr.s,
         jt: p.jt,
         sk: p.sk,
         kn: p.kn,
