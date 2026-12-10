@@ -3,34 +3,14 @@
 // op the other sealed. The phones' ports are built in sim/phone.ts; time is the relay's test clock.
 // Every step also asserts what the relay itself holds, so a bug both phones share cannot hide.
 
-import { env } from 'cloudflare:workers';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { NOW, toHex } from './fixtures';
-import { SIM_DATA_OP, SIM_KNOWN_OPS, makePhone, textOf } from './sim/phone';
-import type { Phone } from './sim/phone';
-import { advance, eventually, quiesce, startSim, stopSim } from './sim/world';
+import { SIM_DATA_OP, SIM_KNOWN_OPS, textOf } from './sim/phone';
+import { JOIN_POLL_MS, newCouple, useSim } from './sim/scenario';
+import type { Couple } from './sim/scenario';
+import { advance, eventually, quiesce } from './sim/world';
 
-const JOIN_POLL_MS = 2000;
-
-let phones: Phone[] = [];
-
-beforeEach(() => startSim());
-afterEach(async () => {
-  for (const p of phones) await p.stop();
-  phones = [];
-  stopSim();
-});
-
-/** The inviter and joiner phones, the first with a QR on screen. */
-async function newCouple(tag: string) {
-  const a = makePhone(`${tag}-alex`, env);
-  const b = makePhone(`${tag}-sam`, env);
-  phones.push(a, b);
-  const inviter = await a.startInviter({ name: 'Alex' });
-  const joiner = b.startJoiner({ name: 'Sam' });
-  return { a, b, inviter, joiner };
-}
-type Couple = Awaited<ReturnType<typeof newCouple>>;
+useSim();
 
 /** Runs the pairing to the end: A shows the QR, B scans, A taps Allow, then Yes. */
 async function pairThrough(c: Couple): Promise<void> {

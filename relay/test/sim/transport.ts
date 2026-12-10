@@ -222,12 +222,16 @@ class FrameStream implements AsyncIterableIterator<RelayMessage> {
   private failure: Error | null = null;
   private stopped = false;
   private socket: PhoneSocket | null = null;
+  /** While true a dropped socket is not replaced: the phone is offline. */
+  private held = false;
   /** How many sockets this stream has opened and authenticated. */
   connections = 0;
 
   constructor(
     private readonly keys: Keys,
     private readonly coupleId: Uint8Array,
+    /** Every pairing frame that reaches the stream, in arrival order (a test's view). */
+    private readonly log: RelayMessage[],
   ) {
     void this.run();
   }
@@ -263,16 +267,32 @@ class FrameStream implements AsyncIterableIterator<RelayMessage> {
         }
       }
       if (!this.stopped) await delay(10);
+      while (this.held && !this.stopped) await delay(5);
     }
     this.finish();
   }
 
-  /** Closes the current socket from this side, as a dropped network would. It reconnects. */
-  drop(): void {
+  /**
+   * Closes the current socket from this side, as a dropped network would. It reconnects, unless
+   * `hold` keeps the phone offline until `resume`.
+   */
+  drop(hold = false): void {
+    this.held = hold;
     this.socket?.close();
   }
 
-  private push(m: RelayMessage): void {
+  /** The phone is back online: the next reconnect goes ahead. */
+  resume(): void {
+    this.held = false;
+  }
+
+  /** Hands the consumer a frame as if the relay had sent it (a hostile or buggy relay). */
+  inject(m: RelayMessage): void {
+    this.push(m, false);
+  }
+
+  private push(m: RelayMessage, real = true): void {
+    if (real) this.log.push(m);
     if (this.waiter) {
       const resolve = this.waiter;
       this.waiter = null;
@@ -334,6 +354,8 @@ export class RelayTransport implements Transport {
   readonly calls: string[] = [];
   /** The status of every successful `getJoin`, as the port reports it. */
   readonly joinStatuses: string[] = [];
+  /** Every pairing frame the inviter's stream received, across reconnects and streams. */
+  readonly frames: RelayMessage[] = [];
   private stream: FrameStream | null = null;
 
   constructor(private readonly deps: TransportDeps) {}
@@ -581,7 +603,7 @@ export class RelayTransport implements Transport {
 
   messages(coupleId: Uint8Array): AsyncIterable<RelayMessage> {
     this.stream?.return().catch(() => undefined);
-    this.stream = new FrameStream(this.deps.keys, coupleId.slice());
+    this.stream = new FrameStream(this.deps.keys, coupleId.slice(), this.frames);
     return this.stream;
   }
 
@@ -590,8 +612,21 @@ export class RelayTransport implements Transport {
     return this.stream?.connections ?? 0;
   }
 
-  /** Drops the current frame socket from the phone's side. The stream reconnects by itself. */
-  dropStream(): void {
-    this.stream?.drop();
+  /**
+   * Drops the current frame socket from the phone's side. The stream reconnects by itself, unless
+   * `hold` is set: then the phone stays offline until `resumeStream`.
+   */
+  dropStream(opts: { hold?: boolean } = {}): void {
+    this.stream?.drop(opts.hold === true);
+  }
+
+  /** Lets a held stream reconnect. */
+  resumeStream(): void {
+    this.stream?.resume();
+  }
+
+  /** Delivers `m` to the inviter's stream as if the relay had sent it. Test only. */
+  injectFrame(m: RelayMessage): void {
+    this.stream?.inject(m);
   }
 }

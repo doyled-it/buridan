@@ -36,7 +36,7 @@ import type {
   ReceiverState,
   RosterEntry,
 } from '@buridan/core';
-import { runInDurableObject } from 'cloudflare:test';
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { Space } from '../../src/space';
 import { type Frame, decodeB64u } from '../client';
 import { b64u } from '../fixtures';
@@ -100,14 +100,41 @@ export type JoinerLog = {
 
 // ---- the relay's side, read from the Durable Object ----
 
+/** One row of the relay's `joins` table, as a test reads it. */
+export type RelayJoin = {
+  joinId: Uint8Array;
+  status: string;
+  hasWelcome: boolean;
+  hasConfirm: boolean;
+  hasExtra: boolean;
+  expiresAt: number;
+};
+
 export type RelayProbe = {
   devices(): Promise<Array<{ slot: number; deviceId: Uint8Array }>>;
   pairedAt(): Promise<number | null>;
   joinStatuses(): Promise<string[]>;
   hasInvite(): Promise<boolean>;
+  /** The join rows, oldest first. */
+  joins(): Promise<RelayJoin[]>;
+  /** The invite row, or null when there is none. */
+  invite(): Promise<{
+    verifier: Uint8Array;
+    expiresAt: number;
+    wrongTokens: number;
+    burned: boolean;
+  } | null>;
+  /** True once the space is gone (deleted, so only a tombstone is left, or never there). */
+  ended(): Promise<boolean>;
+  /** The Durable Object's alarm time, or null when none is set. */
+  alarmAt(): Promise<number | null>;
+  /** Runs the relay's alarm now (the sim moves time itself, so the real alarm never fires). */
+  runAlarm(): Promise<boolean>;
+  /** How many sockets the space holds open right now. */
+  sockets(): Promise<number>;
 };
 
-function probeOf(env: SimEnv, coupleId: Uint8Array): RelayProbe {
+export function probeOf(env: SimEnv, coupleId: Uint8Array): RelayProbe {
   const stub = env.SPACE.getByName(b64u(coupleId));
   const rows = (query: string) =>
     runInDurableObject(stub, (_i, state) => state.storage.sql.exec(query).toArray());
@@ -127,6 +154,45 @@ function probeOf(env: SimEnv, coupleId: Uint8Array): RelayProbe {
     },
     async hasInvite() {
       return (await rows('SELECT 1 FROM invite')).length > 0;
+    },
+    async joins() {
+      return (
+        await rows(
+          `SELECT join_id, status, welcome IS NOT NULL AS w, confirm IS NOT NULL AS c,
+             extra IS NOT NULL AS x, expires_at FROM joins ORDER BY created_at, rowid`,
+        )
+      ).map((r) => ({
+        joinId: new Uint8Array(r.join_id as ArrayBuffer),
+        status: String(r.status),
+        hasWelcome: Number(r.w) === 1,
+        hasConfirm: Number(r.c) === 1,
+        hasExtra: Number(r.x) === 1,
+        expiresAt: Number(r.expires_at),
+      }));
+    },
+    async invite() {
+      const r = (
+        await rows('SELECT verifier, expires_at, wrong_tokens, burned FROM invite WHERE id = 1')
+      )[0];
+      if (!r) return null;
+      return {
+        verifier: new Uint8Array(r.verifier as ArrayBuffer),
+        expiresAt: Number(r.expires_at),
+        wrongTokens: Number(r.wrong_tokens),
+        burned: Number(r.burned) === 1,
+      };
+    },
+    async ended() {
+      return (await rows("SELECT 1 FROM sqlite_master WHERE name = 'devices'")).length === 0;
+    },
+    alarmAt() {
+      return runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    },
+    runAlarm() {
+      return runDurableObjectAlarm(stub);
+    },
+    sockets() {
+      return runInDurableObject(stub, (_i, state) => state.getWebSockets().length);
     },
   };
 }
@@ -230,6 +296,8 @@ export type Phone = {
   coupleId(): Promise<Uint8Array>;
   /** The relay's rows for this phone's couple. */
   relay(): Promise<RelayProbe>;
+  /** The relay's rows for another couple id (an earlier space of this phone, for example). */
+  relayFor(coupleId: Uint8Array): RelayProbe;
   /** Opens this phone's sync socket (`since` 0). */
   openSync(): Promise<SyncLink>;
   /** Seals a data op with the next counter. */
@@ -416,6 +484,10 @@ class SimPhone implements Phone {
 
   async relay(): Promise<RelayProbe> {
     return probeOf(this.env, await this.coupleId());
+  }
+
+  relayFor(coupleId: Uint8Array): RelayProbe {
+    return probeOf(this.env, coupleId);
   }
 
   /** Seals under `coupleKey` with this phone's device key and its next counter. */
