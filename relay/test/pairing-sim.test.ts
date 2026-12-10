@@ -1,0 +1,199 @@
+// The two-phone simulation (qr-pairing design, "Simulation"): two real driver instances pair
+// through the real relay (the Space Durable Object in the Workers pool), and each opens the data
+// op the other sealed. The phones' ports are built in sim/phone.ts; time is the relay's test clock.
+// Every step also asserts what the relay itself holds, so a bug both phones share cannot hide.
+
+import { env } from 'cloudflare:workers';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { NOW, toHex } from './fixtures';
+import { SIM_DATA_OP, SIM_KNOWN_OPS, makePhone, textOf } from './sim/phone';
+import type { Phone } from './sim/phone';
+import { advance, eventually, quiesce, startSim, stopSim } from './sim/world';
+
+const JOIN_POLL_MS = 2000;
+
+let phones: Phone[] = [];
+
+beforeEach(() => startSim());
+afterEach(async () => {
+  for (const p of phones) await p.stop();
+  phones = [];
+  stopSim();
+});
+
+/** The inviter and joiner phones, the first with a QR on screen. */
+async function newCouple(tag: string) {
+  const a = makePhone(`${tag}-alex`, env);
+  const b = makePhone(`${tag}-sam`, env);
+  phones.push(a, b);
+  const inviter = await a.startInviter({ name: 'Alex' });
+  const joiner = b.startJoiner({ name: 'Sam' });
+  return { a, b, inviter, joiner };
+}
+type Couple = Awaited<ReturnType<typeof newCouple>>;
+
+/** Runs the pairing to the end: A shows the QR, B scans, A taps Allow, then Yes. */
+async function pairThrough(c: Couple): Promise<void> {
+  const { a, b, inviter, joiner } = c;
+  await inviter.start();
+  await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
+  await joiner.scan(a.inviterLog.qrs[0]!.slice());
+  await eventually(() => a.inviterLog.allow.length === 1, 'the Allow prompt');
+  await inviter.allow();
+  await advance(JOIN_POLL_MS);
+  await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+  await inviter.yes();
+  await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
+  await advance(JOIN_POLL_MS);
+  await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
+}
+
+describe('two phones against the real relay', () => {
+  it('two phones pair and each opens the other sealed data op', async () => {
+    const c = await newCouple('happy');
+    const { a, b, inviter, joiner } = c;
+
+    await inviter.start();
+    await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
+    // The relay holds a space with the inviter alone, an invite, and no join.
+    const aRelay = await a.relay();
+    expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0]);
+    expect(await aRelay.pairedAt()).toBeNull();
+    expect(await aRelay.hasInvite()).toBe(true);
+    expect(await aRelay.joinStatuses()).toEqual([]);
+
+    await joiner.scan(a.inviterLog.qrs[0]!.slice());
+    await eventually(() => a.inviterLog.allow.length === 1, 'the Allow prompt');
+    expect(a.inviterLog.allow).toEqual([['Sam', 'Pixel 9']]);
+    expect(await aRelay.joinStatuses()).toEqual(['pending']);
+    expect(b.joinerLog.paired).toEqual([]);
+
+    await inviter.allow();
+    await advance(JOIN_POLL_MS);
+    await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+    expect(a.inviterLog.yesno).toEqual([['Sam', 'Pixel 9']]);
+    // The welcome was deleted by B and the confirm was forwarded; nothing is registered yet.
+    expect(await aRelay.joinStatuses()).toEqual(['approved']);
+    expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0]);
+    expect(a.outbox.calls).toBe(0);
+
+    await inviter.yes();
+    await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
+    expect(a.inviterLog.paired).toEqual([['Sam', 'Pixel 9']]);
+    expect(await aRelay.joinStatuses()).toEqual(['final']);
+    // Finalize ran after the one poll interval B waited for the welcome.
+    expect(await aRelay.pairedAt()).toBe(NOW + JOIN_POLL_MS);
+    const devices = await aRelay.devices();
+    expect(devices.map((d) => d.slot)).toEqual([0, 1]);
+    expect(toHex(devices[0]!.deviceId)).toBe(toHex(await a.deviceId()));
+    expect(toHex(devices[1]!.deviceId)).toBe(toHex(await b.deviceId()));
+
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
+    expect(b.joinerLog.paired).toEqual(['Alex']);
+
+    // Both phones are done, nothing is armed, nobody was warned.
+    expect(inviter.phase()).toBe('final');
+    expect(joiner.phase()).toBe('final');
+    expect(a.timer.pending()).toEqual([]);
+    expect(b.timer.pending()).toEqual([]);
+    expect(a.inviterLog.notices).toEqual([]);
+    expect(b.joinerLog.notices).toEqual([]);
+    expect(b.joinerLog.startOver).toEqual([]);
+    // The relay saw exactly the protocol's calls, in order.
+    expect(a.transport.calls).toEqual(['createSpace', 'putInvite', 'putDecision', 'finalize']);
+    expect(b.transport.calls).toEqual([
+      'postJoin',
+      'getJoin',
+      'deleteWelcome',
+      'postConfirm',
+      'getJoin',
+    ]);
+
+    // Both hold the same CK_1 and the same couple.
+    const pa = await a.paired();
+    const pb = await b.paired();
+    expect(toHex(pb.coupleKey)).toBe(toHex(pa.coupleKey));
+    expect(toHex(pb.coupleId)).toBe(toHex(pa.coupleId));
+    expect(a.outbox.queued).toHaveLength(2);
+
+    // A's sync socket: the relay's `ready` for a paired space, then the pre-pairing ops go up.
+    const linkA = await a.openSync();
+    expect(linkA.ready).toMatchObject({
+      t: 'ready',
+      head_seq: '0',
+      your_last_counter: '0',
+      epoch: 1,
+      partner_online: false,
+    });
+    expect(await a.uploadOutbox(linkA)).toEqual([1n, 2n]);
+    // The relay also sends a phone its own ops on its socket; the sync client must tolerate that.
+    await eventually(() => linkA.ops.length === 2, 'A own ops echoed');
+
+    // B connects as the registered slot 1 device, is told A is online, and catches up on A's ops.
+    const linkB = await b.openSync();
+    expect(linkB.ready).toMatchObject({
+      t: 'ready',
+      head_seq: '2',
+      your_last_counter: '0',
+      epoch: 1,
+      partner_online: true,
+    });
+    await eventually(() => linkB.ops.length === 2 && linkB.caughtUp, 'B catch-up');
+    expect(linkB.ops.map((o) => o.seq)).toEqual([1n, 2n]);
+
+    // B opens the device_add (its roster gains itself) and A's data op.
+    const addedOutcome = await b.receive(linkB.ops[0]!.env, SIM_KNOWN_OPS);
+    expect(addedOutcome.type).toBe('applied');
+    const dataOutcome = await b.receive(linkB.ops[1]!.env, SIM_KNOWN_OPS);
+    expect(dataOutcome.type).toBe('applied');
+    if (dataOutcome.type !== 'applied') throw new Error('unreachable');
+    expect(dataOutcome.opType).toBe(SIM_DATA_OP);
+    expect(textOf(dataOutcome.payload)).toBe('hello from ' + a.name);
+    const rosterB = (await b.receiver()).roster;
+    expect(rosterB.map((e) => e.dr.slot)).toEqual([0, 1]);
+    expect(toHex(rosterB[0]!.dr.deviceId)).toBe(toHex(await a.deviceId()));
+    expect(toHex(rosterB[1]!.dr.deviceId)).toBe(toHex(await b.deviceId()));
+
+    // B seals a data op under CK_1 and uploads it; A receives it live and opens it.
+    expect(await linkB.put(await b.sealData('hello from ' + b.name))).toBe(3n);
+    await eventually(() => linkA.ops.some((o) => o.seq === 3n), 'A receives B op');
+    const theirs = linkA.ops.find((o) => o.seq === 3n)!;
+    const fromB = await a.receive(theirs.env, SIM_KNOWN_OPS);
+    expect(fromB.type).toBe('applied');
+    if (fromB.type !== 'applied') throw new Error('unreachable');
+    expect(textOf(fromB.payload)).toBe('hello from ' + b.name);
+    expect((await a.receiver()).roster.map((e) => e.dr.slot)).toEqual([0, 1]);
+
+    // The relay's counters moved for both authors.
+    const linkB2 = await b.openSync();
+    expect(linkB2.ready).toMatchObject({ head_seq: '3', your_last_counter: '1' });
+  });
+
+  it('a data op is skipped without knownOpTypes', async () => {
+    const c = await newCouple('skip');
+    const { a, b } = c;
+    await pairThrough(c);
+
+    const linkA = await a.openSync();
+    await a.uploadOutbox(linkA);
+    const linkB = await b.openSync();
+    await eventually(() => linkB.ops.length === 2 && linkB.caughtUp, 'B catch-up');
+
+    // The device_add is a system type and always known.
+    expect((await b.receive(linkB.ops[0]!.env)).type).toBe('applied');
+    // Without knownOpTypes the data op is consumed and skipped, not an error and not a stop.
+    const skipped = await b.receive(linkB.ops[1]!.env);
+    expect(skipped.type).toBe('skipped_unknown_type');
+    if (skipped.type !== 'skipped_unknown_type') throw new Error('unreachable');
+    expect(skipped.opType).toBe(SIM_DATA_OP);
+    const state = await b.receiver();
+    expect(state.roster.map((e) => e.dr.slot)).toEqual([0, 1]);
+    expect(state.stopped).toEqual({});
+    expect(state.applied[toHex(await a.deviceId())]).toBe(2n);
+
+    // The same phone, once its build knows the type, is not given the op again: it was consumed.
+    await quiesce();
+    expect((await b.receive(linkB.ops[1]!.env, SIM_KNOWN_OPS)).type).toBe('duplicate');
+  });
+});
