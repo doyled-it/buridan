@@ -156,6 +156,11 @@ describe('two drivers against one relay', () => {
     await toYesNo(p);
     expect(p.aLog.yesno).toEqual([['Sam', 'Pixel 9']]);
     expect(p.relay.join?.status).toBe('approved');
+    // The joiner deleted the welcome, so the relay's `approved` carries no welcome any more and
+    // the port says so.
+    await p.advance(2500);
+    expect(p.relay.joinStatuses).toContain('approved');
+    expect(p.relay.joinStatuses[p.relay.joinStatuses.length - 1]).toBe('approved_gone');
     // Nothing is paired and nothing is queued before the human says Yes.
     expect(p.bLog.paired).toEqual([]);
     expect(p.aLog.paired).toEqual([]);
@@ -224,6 +229,7 @@ describe('two drivers against one relay', () => {
       'getJoin',
       'deleteWelcome',
       'postConfirm',
+      'getJoin',
       'finalize',
       'getJoin',
     ]);

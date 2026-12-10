@@ -67,6 +67,8 @@ export class FakeRelay implements Transport {
   private readonly channels: Channel[] = [];
   /** Every call in order, by name, for assertions on what went over the wire. */
   readonly calls: string[] = [];
+  /** The status name of every `getJoin` that found a join, as the port reports it. */
+  readonly joinStatuses: string[] = [];
 
   constructor(private readonly clock: Clock) {}
 
@@ -283,6 +285,12 @@ export class FakeRelay implements Transport {
     const j = this.forJoiner(r);
     if (!j) return Promise.resolve(refuse('not_found'));
     if (this.expired(j)) return Promise.resolve(ok({ join: { status: 'expired' } as JoinStatus }));
+    if (j.status === 'approved' && !(j.welcome && j.welcomeSig)) {
+      // The joiner deleted the welcome: the relay's `approved` has no fields left.
+      this.joinStatuses.push('approved_gone');
+      return Promise.resolve(ok({ join: { status: 'approved_gone' } satisfies JoinStatus }));
+    }
+    this.joinStatuses.push(j.status);
     if (j.status === 'approved' && j.welcome && j.welcomeSig) {
       // inviter_id rides with the welcome: the joiner needs it to rebuild AAD_WELCOME.
       return Promise.resolve(

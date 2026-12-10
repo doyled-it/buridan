@@ -332,6 +332,8 @@ export type TransportDeps = {
 export class RelayTransport implements Transport {
   /** Every call by name, for assertions on what went over the wire. */
   readonly calls: string[] = [];
+  /** The status of every successful `getJoin`, as the port reports it. */
+  readonly joinStatuses: string[] = [];
   private stream: FrameStream | null = null;
 
   constructor(private readonly deps: TransportDeps) {}
@@ -526,7 +528,7 @@ export class RelayTransport implements Transport {
       this.path(r.coupleId, `/joins/${b64u(r.joinId)}`),
       r.jt,
     );
-    return this.result(reply, (j): { join: JoinStatus } => {
+    const out = this.result(reply, (j): { join: JoinStatus } => {
       const status = j.status;
       if (status === 'approved' && j.welcome !== undefined) {
         return {
@@ -538,18 +540,20 @@ export class RelayTransport implements Transport {
           },
         };
       }
+      // An approved join whose welcome the joiner already deleted carries no welcome fields.
+      if (status === 'approved') return { join: { status: 'approved_gone' } };
       if (
         status === 'pending' ||
         status === 'final' ||
         status === 'aborted' ||
-        status === 'expired' ||
-        status === 'approved'
+        status === 'expired'
       ) {
-        // An approved join whose welcome the joiner already deleted carries no welcome fields.
-        return { join: { status } as JoinStatus };
+        return { join: { status } };
       }
       throw new Error('relay answered a join status it does not define');
     });
+    if (out.ok) this.joinStatuses.push(out.join.status);
+    return out;
   }
 
   async deleteWelcome(r: JoinerCall) {

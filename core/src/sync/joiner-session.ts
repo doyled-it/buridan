@@ -621,6 +621,12 @@ function onStatus(
       return memory.stage === 'waiting'
         ? onApproved(state, record, memory, join, now)
         : again(JOIN_POLL_MS);
+    case 'approved_gone':
+      // After our own deletion (`confirming`, CK_1 held) this is expected and the poll goes on.
+      // Earlier, no welcome was ever opened here and none can come: nobody else deletes it.
+      return memory.stage === 'confirming'
+        ? again(JOIN_POLL_MS)
+        : startOver(state, 'welcome_rejected');
   }
 }
 

@@ -581,6 +581,23 @@ describe('JoinerSession: the welcome', () => {
     expect(r.state.memory).toMatchObject({ stage: 'opening', approvedAtMs: at });
   });
 
+  it('approved_gone before the welcome is open starts over', () => {
+    const j = joined();
+    const gone = statusEvent({ status: 'approved_gone' });
+
+    // Waiting: the relay says approved but holds no welcome, and this phone never opened one.
+    const r1 = run(j.state, gone);
+    expect(find(r1.effects, 'show_start_over').reason).toBe('welcome_rejected');
+    expect(types(r1.effects)).not.toContain('open_welcome');
+    expect(r1.state.persisted).toBeNull();
+
+    // Opening: the welcome was read but is not open yet, so the same ruling holds.
+    const opening = run(j.state, approved(goodWelcome(j)), NOW + 1000n);
+    const r2 = run(opening.state, gone, NOW + 2000n);
+    expect(find(r2.effects, 'show_start_over').reason).toBe('welcome_rejected');
+    expect(r2.state.persisted).toBeNull();
+  });
+
   it('a malformed approved status starts over without opening anything', () => {
     const j = joined();
     const w = goodWelcome(j);
@@ -844,6 +861,10 @@ describe('JoinerSession: confirm and final', () => {
     const wait = run(c.state, statusEvent({ status: 'pending' }), NOW + 9000n);
     expect(types(wait.effects)).toEqual(['poll_status']);
     expect(wait.state).toBe(c.state);
+    // So does approved with the welcome already deleted: it is this phone's own deletion.
+    const gone = run(c.state, statusEvent({ status: 'approved_gone' }), NOW + 9500n);
+    expect(types(gone.effects)).toEqual(['poll_status']);
+    expect(gone.state).toBe(c.state);
 
     const r = run(c.state, FINAL, NOW + 12_000n);
     expect(types(r.effects)).toEqual(['persist_paired', 'wipe', 'cancel_timer', 'show_paired']);

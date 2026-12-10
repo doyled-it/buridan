@@ -102,9 +102,15 @@ export type DeleteSpaceRequest = {
   deletedAtMs: bigint;
 };
 
-/** `GET joins/{j}`: the joiner's poll. `inviterId` and the welcome ride only with `approved`. */
+/**
+ * `GET joins/{j}`: the joiner's poll. `inviterId` and the welcome ride only with `approved`.
+ *
+ * `approved_gone` is the relay's `approved` after the joiner deleted the welcome: the status has
+ * no fields left. The Transport maps a field-less `approved` to it, so `approved` always carries
+ * a welcome.
+ */
 export type JoinStatus =
-  | { status: 'pending' | 'final' | 'aborted' | 'expired' }
+  | { status: 'pending' | 'final' | 'aborted' | 'expired' | 'approved_gone' }
   | {
       status: 'approved';
       /** The inviter's device_id (16 bytes), which AAD_WELCOME binds. */
