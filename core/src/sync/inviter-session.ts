@@ -435,6 +435,10 @@ function onJoinFrame(
 ): InviterStepResult {
   // Idle and final hold no secret and accept nothing (inviterOnJoin: ignored).
   if (state.phase === 'idle' || state.phase === 'final') return nothing(state);
+  // A `join_extra` is a join the relay refused because it already holds another one. Before the
+  // lock the joiner was told no, so asking the human to Allow it would be wrong. After the lock
+  // it is the second-party check below.
+  if (e.type === 'join_extra' && state.phase === 'invite') return nothing(state);
   const { coupleId, pairId } = idsOf(state);
   const fields = fieldsOf(e.join, coupleId, pairId);
 

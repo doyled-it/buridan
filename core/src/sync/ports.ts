@@ -219,7 +219,13 @@ export interface Clock {
   now(): bigint;
 }
 
-/** Deadlines. The simulation advances it together with the relay's test clock. */
+/**
+ * Deadlines. The simulation advances it together with the relay's test clock.
+ *
+ * A deadline already in the past fires on the next tick. The drivers rely on this on restart: a
+ * stored record whose deadline passed while the process was down arms its timer and expects the
+ * event to arrive.
+ */
 export interface Timer {
   /** Arms (or re-arms) the timer `id` to fire at `atMs`. */
   set(id: string, atMs: bigint): void;

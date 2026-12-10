@@ -436,6 +436,17 @@ describe('InviterSession: the first join', () => {
     expect(r.effects).toEqual([]);
   });
 
+  it('join_extra in invite is ignored', () => {
+    const inv = inInvite();
+    const join = joinFor(B, inv.s, inv.coupleId);
+    const r = run(inv.state, { type: 'join_extra', join });
+    expect(r.state).toBe(inv.state);
+    expect(r.effects).toEqual([]);
+    // The same join as a join_request locks, so only the frame kind makes the difference.
+    const first = deliver(inv.state, join, 'join_request');
+    expect(first.state.phase).toBe('locked');
+  });
+
   it('a join in idle or final is ignored', () => {
     const l = inLocked();
     const join = joinFor(B, l.s, l.coupleId);
@@ -463,6 +474,16 @@ describe('InviterSession: after the lock', () => {
         expect(r.state).toBe(l.state);
         expect(r.effects).toEqual([]);
       }
+    }
+  });
+
+  it('join_extra after the lock still raises the second party alarm', () => {
+    for (const l of [inLocked(), inAllowed()]) {
+      const other = joinFor(C, l.s, l.coupleId, { name: 'Eve', model: 'Galaxy S25', joinId: 92 });
+      const r = deliver(l.state, other, 'join_extra');
+      expect(types(r.effects)).toEqual(['persist', 'wipe', 'notice', 'abort_pairing']);
+      expect(find(r.effects, 'notice').code).toBe('second_party_alarm');
+      expect(r.state.phase).toBe('idle');
     }
   });
 
