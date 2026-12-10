@@ -40,7 +40,7 @@ vi.setConfig({ testTimeout: 30000 });
 const hex = (b: Uint8Array) => toHex(b);
 
 describe('no tap and expiry', () => {
-  it('no tap: the Allow prompt expires with the QR_TTL window and the pairing ends', async () => {
+  it("no tap: B gives up at JOIN_WAIT and A's Allow prompt stays until the human acts (known limit)", async () => {
     const c = await newCouple('notap');
     const { a, b } = c;
     await toLocked(c);
@@ -109,7 +109,7 @@ describe('no tap and expiry', () => {
     expect(hex(coupleId)).toBe(hex(await a.coupleId()));
   });
 
-  it('a late Allow after the relay expired the join is refused and the pairing ends through YESNO_TTL', async () => {
+  it('a later Allow gets relay_refused and the pairing ends within YESNO_TTL', async () => {
     const c = await newCouple('lateallow');
     const { a, b } = c;
     await toLocked(c);
@@ -558,33 +558,49 @@ describe('redelivery and garbage', () => {
     expect(a.timer.pending()).toEqual(['yesno']);
   });
 
-  // FINDING for the controller (relay): the relay keeps the first CONFIRM it is given and refuses
-  // a different one with `used`, so a garbage CONFIRM sent with the join's token before the real
-  // one ends the pairing: B's genuine CONFIRM is refused and B starts over. The spec (6.2 step 6)
-  // says A ignores invalid CONFIRMs "(anyone who knows jt can post garbage)", which reads as
-  // "the pairing continues". Only the joiner and the relay know the join id the route needs, so
-  // the exposure is small. This test states the intended outcome and fails until it is decided.
-  it.fails('a garbage confirm sent first does not stop the genuine CONFIRM', async () => {
+  // Known limit (design doc, "Known limits"). The relay keeps the first CONFIRM it is given and
+  // refuses a different one with `used`. Only a party that knows the join id can post one (B, the
+  // relay, A), so a garbage CONFIRM sent first costs one start over: A ignores it, B's genuine
+  // CONFIRM is refused and B shows start over.
+  it('a CONFIRM sent first by a party that knows the join id makes the genuine CONFIRM refused (known limit)', async () => {
     const { c, aRelay } = await allowedWithGarbageConfirm('rawconfirm2');
     const { a, b } = c;
     await advance(JOIN_POLL_MS);
-    await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
-    await finishPairing(c);
-    expect(b.joinerLog.startOver).toEqual([]);
-    expect(await aRelay.joinStatuses()).toEqual(['final']);
+    await eventually(() => b.joinerLog.startOver.length === 1, 'B refused');
+    await quiesce();
+    // B tried its genuine CONFIRM and the relay answered `used`; B starts over and wipes.
+    expect(b.transport.calls.slice(0, 4)).toEqual([
+      'postJoin',
+      'getJoin',
+      'deleteWelcome',
+      'postConfirm',
+    ]);
+    expect(b.joinerLog.startOver).toEqual([['relay_refused', undefined]]);
+    expect(b.joinerLog.paired).toEqual([]);
+    expect(c.joiner.phase()).toBe('idle');
+    expect(await b.store.load()).toBeNull();
+    // The relay still holds the garbage as the first CONFIRM; nobody was registered.
+    expect((await aRelay.joins())[0]).toMatchObject({ status: 'approved', hasConfirm: true });
+    expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0]);
+    // A ignored the garbage and has nothing to answer: it waits for the window to end.
+    expect(a.inviterLog.yesno).toEqual([]);
+    expect(a.inviterLog.notices).toEqual([]);
+    expect(c.inviter.phase()).toBe('allowed');
+    await advance(YESNO_TTL_MS);
+    await eventually(() => a.inviterLog.qrs.length === 2, 'the new QR');
+    expect(a.inviterLog.notices).toEqual(['pairing_did_not_finish']);
+    expect(await aRelay.ended()).toBe(true);
   });
 
-  // FINDING for the controller (core and relay): a garbage join posted first takes the relay's
-  // one join slot (202). A shows the notice and stays in `invite`, as the spec says. B's genuine
-  // join is then refused (`used`) and B starts over, but the relay forwards it to A as
-  // `join_extra`, and A, still in `invite`, locks onto it and asks the human to Allow a join the
-  // relay refused (and whose join id is the garbage join's). Nothing unsafe leaves the phone, but
-  // the human is asked about a phone that already gave up. This test states what A should do:
-  // no prompt for a refused join.
-  it.fails('a join the relay refused is not offered to the human as an Allow prompt', async () => {
+  // Known limit (design doc, "Known limits"). A garbage join from someone holding the QR takes
+  // the relay's single join slot (202). A shows the notice and stays in `invite`. B's genuine
+  // join is refused (`used`) and B starts over; the relay forwards it as `join_extra`, which A
+  // ignores in `invite`, so the human is not asked to Allow a join the relay refused.
+  it('a garbage join first takes the join slot and the genuine joiner starts over (known limit)', async () => {
     const c = await newCouple('garbagefirst');
     const { a, b } = c;
     await showQr(c);
+    const aRelay = await a.relay();
     expect(await postGarbageJoin(a.inviterLog.qrs[0]!, 0x66)).toEqual({ status: 202 });
     await eventually(() => a.inviterLog.notices.length === 1, 'the notice');
     expect(a.inviterLog.notices).toEqual(['join_attempt_failed']);
@@ -593,8 +609,18 @@ describe('redelivery and garbage', () => {
     await c.joiner.scan(a.inviterLog.qrs[0]!.slice());
     await eventually(() => b.joinerLog.startOver.length === 1, 'B refused');
     await quiesce();
+    expect(b.joinerLog.startOver).toEqual([['relay_refused', undefined]]);
+    expect(b.transport.calls).toEqual(['postJoin']);
+    // The relay forwarded B's join as `join_extra`; A took no notice of it and showed no prompt.
+    expect(a.transport.frames.map((f) => f.t)).toEqual(['join_request', 'join_extra']);
     expect(a.inviterLog.allow).toEqual([]);
+    expect(a.inviterLog.notices).toEqual(['join_attempt_failed']);
     expect(c.inviter.phase()).toBe('invite');
+    // The relay holds the garbage join, with B's join as its extra; nobody is registered.
+    const joins = await aRelay.joins();
+    expect(joins).toHaveLength(1);
+    expect(joins[0]).toMatchObject({ status: 'pending', hasExtra: true });
+    expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0]);
   });
 });
 

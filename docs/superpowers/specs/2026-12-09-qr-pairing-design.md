@@ -162,6 +162,22 @@ not from the driver, so a binding bug present on both phones still fails. The
 data-op check uses a real `device_add` through `seal.ts` and `receive.ts` and
 asserts B's roster ends with both devices.
 
+## Known limits
+
+Recorded as passing tests in `relay/test/pairing-sim-failures.test.ts`, each named "(known
+limit)".
+
+- A garbage CONFIRM sent first makes the genuine one refused. The relay keeps the first CONFIRM
+  and answers a different one with `used` (the specified behavior). Only someone who knows the
+  join id (B, the relay, A) can post a CONFIRM, and it costs one start over.
+- A garbage join from someone holding the photographed QR takes the relay's single join slot for
+  the QR window, so the genuine joiner starts over. A ignores the forwarded `join_extra` while in
+  `invite`, so it never asks the human to Allow a join the relay refused. Hardening (A aborting an
+  invalid join so the slot frees) is deferred to relay hardening.
+- The Allow prompt has no timeout in this issue. B gives up at `JOIN_WAIT` while A's prompt stays
+  until the human acts; a later Allow gets `relay_refused` and the pairing ends within
+  `YESNO_TTL`. The pairing-screens issue should dismiss a stale prompt.
+
 ## What is left to the builder
 
 File layout inside `core/src/sync/`, exact event and effect names, the polling
