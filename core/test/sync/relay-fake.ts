@@ -336,6 +336,7 @@ export class FakeRelay implements Transport {
 
   // ---- the inviter's frames ----
 
+  /** The fake holds one space, so the couple id the driver names is not needed. */
   messages(): AsyncIterable<RelayMessage> {
     const ch = new Channel();
     this.channels.push(ch);

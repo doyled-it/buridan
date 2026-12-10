@@ -108,6 +108,8 @@ export class ScriptedTransport implements Transport {
   joinStatus: JoinStatus | { error: RelayErrorCode } | 'throw' = { status: 'pending' };
   /** The streams opened by `messages()`, oldest first. */
   readonly streams: Channel[] = [];
+  /** The couple id each `messages()` call named, oldest first. */
+  readonly messageCouples: Uint8Array[] = [];
 
   named<N extends keyof Requests>(name: N): Array<Requests[N]> {
     return this.calls.filter((c) => c.name === name).map((c) => c.request as Requests[N]);
@@ -123,7 +125,8 @@ export class ScriptedTransport implements Transport {
 
   private readonly backlog: RelayMessage[] = [];
 
-  messages(): AsyncIterable<RelayMessage> {
+  messages(coupleId: Uint8Array): AsyncIterable<RelayMessage> {
+    this.messageCouples.push(coupleId.slice());
     const ch = new Channel();
     this.streams.push(ch);
     for (const f of this.backlog.splice(0)) ch.push(f);

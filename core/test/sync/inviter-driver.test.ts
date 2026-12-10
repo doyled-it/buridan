@@ -632,6 +632,29 @@ describe('the inviter driver', () => {
     expect(second.transport.named('putDecision')).toHaveLength(1);
   });
 
+  it('a restarted inviter opens messages for its persisted couple id without createSpace', async () => {
+    const first = await makeRig();
+    await toLocked(first);
+    await first.driver.stop();
+    const record = await stored(first.store);
+    const coupleId = coupleIdOf(record.coupleNonce);
+    expect(first.transport.messageCouples).toEqual([coupleId]);
+
+    // A new process: a transport that has never seen createSpace.
+    const second = await makeRig({
+      store: first.store,
+      keys: first.keys,
+      clock: first.clock,
+      self: first.self,
+    });
+    await second.driver.restart();
+    await flush();
+
+    expect(second.transport.named('createSpace')).toEqual([]);
+    expect(second.transport.messageCouples).toEqual([coupleId]);
+    expect(second.driver.phase()).toBe('locked');
+  });
+
   it('restart in allowed with the lock verifies a CONFIRM from the stored hash', async () => {
     const first = await makeRig();
     const join = await toLocked(first);

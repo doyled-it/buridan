@@ -332,7 +332,6 @@ export type TransportDeps = {
 export class RelayTransport implements Transport {
   /** Every call by name, for assertions on what went over the wire. */
   readonly calls: string[] = [];
-  private couple: Uint8Array | null = null;
   private stream: FrameStream | null = null;
 
   constructor(private readonly deps: TransportDeps) {}
@@ -446,17 +445,13 @@ export class RelayTransport implements Transport {
         }),
       }),
     );
-    const out = this.result(reply, (j) => {
+    return this.result(reply, (j) => {
       const limits: Record<string, number> = {};
       for (const [k, v] of Object.entries((j.limits ?? {}) as Record<string, unknown>)) {
         if (typeof v === 'number') limits[k] = v;
       }
       return { unpairedExpiresAtMs: BigInt(String(j.unpaired_expires_at)), limits };
     });
-    // The frame stream belongs to the space this phone created last. `exists` is the driver's own
-    // repeat of a call that went through, so the stream belongs to that space too.
-    if (out.ok || out.error === 'exists') this.couple = r.coupleId.slice();
-    return out;
   }
 
   async putInvite(r: PutInviteRequest) {
@@ -580,20 +575,10 @@ export class RelayTransport implements Transport {
 
   // ---- the inviter's frames ----
 
-  messages(): AsyncIterable<RelayMessage> {
-    if (!this.couple) throw new Error('no space to listen to');
+  messages(coupleId: Uint8Array): AsyncIterable<RelayMessage> {
     this.stream?.return().catch(() => undefined);
-    this.stream = new FrameStream(this.deps.keys, this.couple);
+    this.stream = new FrameStream(this.deps.keys, coupleId.slice());
     return this.stream;
-  }
-
-  /**
-   * Names the space `messages()` listens to. `Transport.messages()` takes no argument, and a
-   * restarted inviter calls it without `createSpace` having run in this process, so a real adapter
-   * needs some way to learn the couple id (see the task 7 report). The simulation calls this.
-   */
-  bindSpace(coupleId: Uint8Array): void {
-    this.couple = coupleId.slice();
   }
 
   /** How many sockets the current frame stream has opened (1 until it reconnects). */

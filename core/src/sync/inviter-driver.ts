@@ -289,16 +289,17 @@ export function createInviterDriver(
   }
 
   /**
-   * (Re)opens the inviter's message stream. Tied to the space: it is opened when a space is
-   * created and on restart, so a start-over in a new space gets a stream of its own.
+   * (Re)opens the inviter's message stream for the space `coupleId`. Tied to the space: it is
+   * opened when a space is created and on restart (with the persisted record's couple id), so a
+   * start-over in a new space gets a stream of its own.
    */
-  function subscribe(): void {
+  function subscribe(coupleId: Uint8Array): void {
     closeSubscription();
     if (stopped) return;
     const gen = ++subGen;
     let iterator: AsyncIterator<RelayMessage>;
     try {
-      iterator = transport.messages()[Symbol.asyncIterator]();
+      iterator = transport.messages(coupleId)[Symbol.asyncIterator]();
     } catch {
       // The space exists either way; without a stream the human sees the problem and can restart.
       notice('connection_problem');
@@ -436,7 +437,7 @@ export function createInviterDriver(
         }
         // `exists` for this couple_id means a repeat of a call that already went through.
         if (!r.ok && r.error !== 'exists') throw new EffectFailure('relay_refused', true);
-        subscribe();
+        subscribe(effect.request.coupleId);
         return;
       }
 
@@ -727,7 +728,7 @@ export function createInviterDriver(
           current.phase === 'locked' ||
           current.phase === 'allowed'
         ) {
-          subscribe();
+          subscribe(coupleIdOf(current.coupleNonce));
         }
       }),
 

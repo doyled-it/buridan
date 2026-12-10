@@ -168,8 +168,12 @@ export interface Transport {
    * (`join_request`, then `join_confirm`, then `join_extra`), so a consumer must treat every
    * frame as possibly repeated. It ends only when the space is deleted or the implementation is
    * closed.
+   *
+   * `coupleId` is the id of the space whose pairing frames to receive. A restarted phone calls
+   * this without having created or joined a space in this process, so the implementation cannot
+   * learn the id from an earlier call.
    */
-  messages(): AsyncIterable<RelayMessage>;
+  messages(coupleId: Uint8Array): AsyncIterable<RelayMessage>;
 }
 
 // ---- Keys ----
