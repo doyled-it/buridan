@@ -178,6 +178,12 @@ limit)".
   until the human acts; a later Allow gets `relay_refused` and the pairing ends within
   `YESNO_TTL`. The pairing-screens issue should dismiss a stale prompt.
 
+- A joining phone that restarts while its record is still `joining` discards its device key and
+  starts over. If the inviter had already finalized, the joiner's slot stays registered with no key
+  on any phone, and that phone cannot sign a leave until the inviter leaves. Leaving before the
+  restart works. The recovery is for the inviter to leave and for both phones to pair again in a
+  new space (D11). The sync-client or pairing-screens issue may add a better path.
+
 ## What is left to the builder
 
 File layout inside `core/src/sync/`, exact event and effect names, the polling
