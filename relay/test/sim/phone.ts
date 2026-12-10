@@ -217,7 +217,10 @@ export type Phone = {
   readonly joinerLog: JoinerLog;
   /** This phone's device id, once it holds device keys. */
   deviceId(): Promise<Uint8Array>;
-  /** Generates the device keys and builds the inviter driver. */
+  /**
+   * Generates the device keys and builds the inviter driver. Called again, it builds a new driver
+   * over the same keys and store, as a restarted app does.
+   */
   startInviter(opts?: { name?: string }): Promise<InviterDriver>;
   /** Builds the joiner driver; it generates its keys when it scans. */
   startJoiner(opts?: { name?: string; model?: string }): JoinerDriver;
@@ -313,12 +316,15 @@ class SimPhone implements Phone {
   }
 
   async startInviter(opts: { name?: string } = {}): Promise<InviterDriver> {
-    const { signPk, kemPk } = await this.keys.generateDevice({
-      sign: this.keyRandom.bytes(32),
-      kem: this.keyRandom.bytes(32),
-    });
-    const dr = makeDeviceRecord({ slot: 0, signPk, kemPk });
-    this.dr = dr;
+    // A second call is a restart of the app: the device keys are the ones already generated.
+    if (!this.dr) {
+      const { signPk, kemPk } = await this.keys.generateDevice({
+        sign: this.keyRandom.bytes(32),
+        kem: this.keyRandom.bytes(32),
+      });
+      this.dr = makeDeviceRecord({ slot: 0, signPk, kemPk });
+    }
+    const dr = this.dr;
     const log = this.inviterLog;
     const ui: InviterUi = {
       showQr: (qr) => log.qrs.push(qr.slice()),

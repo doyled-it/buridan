@@ -196,4 +196,32 @@ describe('two phones against the real relay', () => {
     await quiesce();
     expect((await b.receive(linkB.ops[1]!.env, SIM_KNOWN_OPS)).type).toBe('duplicate');
   });
+
+  it('a restarted inviter in locked re-prompts Allow against the real relay', async () => {
+    const { a, b, inviter, joiner } = await newCouple('restart');
+    await inviter.start();
+    await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
+    await joiner.scan(a.inviterLog.qrs[0]!.slice());
+    await eventually(() => a.inviterLog.allow.length === 1, 'the Allow prompt');
+    await inviter.stop();
+
+    // A new process: a new driver over the same keys and store, with no createSpace in it. Its
+    // frame stream can only open for the couple id the stored record names.
+    const createSpaceCalls = a.transport.calls.filter((c) => c === 'createSpace').length;
+    const again = await a.startInviter({ name: 'Alex' });
+    await again.restart();
+    await eventually(() => a.inviterLog.allow.length === 2, 'the Allow prompt again');
+    expect(a.inviterLog.allow[1]).toEqual(['Sam', 'Pixel 9']);
+    expect(a.transport.calls.filter((c) => c === 'createSpace')).toHaveLength(createSpaceCalls);
+
+    // The restarted driver's stream is live: B's confirm reaches it and the pairing finishes.
+    await again.allow();
+    await advance(JOIN_POLL_MS);
+    await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+    await again.yes();
+    await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
+    expect((await (await a.relay()).devices()).map((d) => d.slot)).toEqual([0, 1]);
+  });
 });
