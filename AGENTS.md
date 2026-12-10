@@ -73,6 +73,18 @@ between two equally good haystacks.
   minute. Re-measure rows written and read when a handler changes.
 - `core/src/sync/` is the only crypto and wire code; nothing else in the repo
   touches keys, ciphers or wire layouts.
+- Pairing ports and drivers live in `core/src/sync/`: `ports.ts` (Transport, Keys,
+  Clock, Timer, Random, Store, Outbox), the pure reducers `inviter-session.ts` and
+  `joiner-session.ts`, and the drivers `inviter-driver.ts` and `joiner-driver.ts`. A
+  session has no clock, randomness or I/O: time and fresh secrets arrive as arguments and
+  it returns effects. A driver owns all I/O through the ports, runs the effects in order,
+  and zero-fills the secrets it holds. A `Store` copies buffers in and out for that reason.
+- The two-phone pairing simulation lives in `relay/test/sim/` with its tests in
+  `relay/test/pairing-sim*.test.ts`. It runs the real Space Durable Object. `@buridan/core`
+  is a workspace devDependency of relay used only from `relay/test`; ESLint forbids
+  `relay/src` importing it, so the relay stays an independent reading of the spec. A change
+  to a core pairing reducer or driver, or to the relay's pairing routes, re-runs the
+  simulation (`pnpm --filter @buridan/relay test`) before it is committed.
 - Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with
   `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`. The independent Python
   check is `pip install --require-hashes -r core/vectors-check/requirements.txt`
