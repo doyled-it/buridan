@@ -82,8 +82,21 @@ function sameId(a: Uint8Array, b: Uint8Array): boolean {
 
 /** Returns HDR || nonce b24 || LEN32(ct) || sig b64. */
 export function sealOp(p: SealParams): Uint8Array {
-  sized(p.coupleKey, KEY_LEN, 'coupleKey');
   sized(p.signSk, KEY_LEN, 'signSk');
+  const { signSk, ...rest } = p;
+  return sealOpWith(rest, (message) => ed25519.sign(message, signSk));
+}
+
+/**
+ * Like sealOp, but the caller signs. `sign` receives SIG_OP (the exact bytes
+ * sealOp signs) and returns the 64-byte Ed25519 signature, so a driver can keep
+ * the signing key behind a port. The bytes equal sealOp's for the same key.
+ */
+export function sealOpWith(
+  p: Omit<SealParams, 'signSk'>,
+  sign: (message: Uint8Array) => Uint8Array,
+): Uint8Array {
+  sized(p.coupleKey, KEY_LEN, 'coupleKey');
   sized(p.nonce, NONCE_LEN, 'nonce');
   sized(p.coupleId, ID_LEN, 'coupleId');
   sized(p.deviceId, ID_LEN, 'deviceId');
@@ -126,7 +139,8 @@ export function sealOp(p: SealParams): Uint8Array {
   padded.set(body);
 
   const ct = xchacha20poly1305(p.coupleKey, p.nonce, aadOp(hdrBytes)).encrypt(padded);
-  const sig = ed25519.sign(sigOpInput(hdrBytes, p.nonce, ct), p.signSk);
+  const sig = sign(sigOpInput(hdrBytes, p.nonce, ct));
+  sized(sig, SIG_LEN, 'signature');
   const wire = concat(hdrBytes, p.nonce, len32(ct), sig);
   if (wire.length > ENV_MAX) throw new Error('envelope exceeds ENV_MAX');
   return wire;

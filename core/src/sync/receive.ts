@@ -73,6 +73,7 @@ export type RejectReason =
   | 'unknown_device'
   | 'counter_zero'
   | 'stream_stopped'
+  | 'not_stopped'
   | 'pending_full';
 
 /** An item from a gap, signature verified, kept unopened until it is next. */
@@ -570,5 +571,49 @@ export function receiveOp(
     state: retry.state,
     outcome: first.outcome,
     followUps: [...first.followUps, ...retry.outcomes],
+  };
+}
+
+const UPDATE_REASONS: ReadonlySet<StopReason> = new Set<StopReason>([
+  'version',
+  'kind',
+  'key_class',
+  'epoch',
+  'unknown_critical_type',
+]);
+
+/**
+ * Resumes an author whose stream stopped for an update-required reason, after
+ * an app update widened what this build understands. The stop is cleared and
+ * the stored raw item runs through `receiveOp` again; the result is that call's.
+ * If the item is still unreadable the stop returns with it.
+ *
+ * An equivocation stop is never cleared: the state comes back unchanged with
+ * `rejected stream_stopped`. A device that is not stopped gets the state back
+ * unchanged with `rejected not_stopped`. Never mutates `state`.
+ *
+ * Items the author sent after the stopped one were not kept by the reducer
+ * (the relay still holds them), so the caller re-requests them from the relay.
+ */
+export function resumeStopped(
+  state: ReceiverState,
+  device: string,
+  ctx: ReceiveContext,
+): ReceiveResult {
+  const stopped = Object.prototype.hasOwnProperty.call(state.stopped, device)
+    ? state.stopped[device]
+    : undefined;
+  if (stopped === undefined) return rejected(state, 'not_stopped');
+  if (!UPDATE_REASONS.has(stopped.reason)) return rejected(state, 'stream_stopped');
+
+  const rest = Object.fromEntries(Object.entries(state.stopped).filter(([d]) => d !== device));
+  const result = receiveOp({ ...state, stopped: rest }, stopped.raw, ctx);
+  if (result.outcome.type !== 'update_required' || result.state.stopped[device] !== undefined) {
+    return result;
+  }
+  // Rules 1 (version, kind) report without stopping, so put the stop back.
+  return {
+    ...result,
+    state: { ...result.state, stopped: { ...result.state.stopped, [device]: stopped } },
   };
 }

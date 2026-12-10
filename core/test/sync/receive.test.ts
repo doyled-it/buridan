@@ -15,6 +15,7 @@ import {
   type ReceiverState,
   createReceiverState,
   receiveOp,
+  resumeStopped,
 } from '../../src/sync/receive';
 import { sealOp } from '../../src/sync/seal';
 import type { SealParams } from '../../src/sync/seal';
@@ -740,5 +741,81 @@ describe('property: delivery order and duplication', () => {
       ),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('resumeStopped', () => {
+  const NEW_TYPE = 0x0150;
+  const widened = () => ctx({ knownOpTypes: new Set([FILLER, NEW_TYPE]) });
+
+  it('resumeStopped re-feeds the stored item after the set widens', () => {
+    const stopped = receiveOp(fresh(), op(A, 1n, { opType: NEW_TYPE, flags: 1 }), ctx());
+    expect(stopped.state.stopped[A.hex]?.reason).toBe('unknown_critical_type');
+
+    // Still unknown: the stream stays stopped and the outcome says so again.
+    const still = resumeStopped(stopped.state, A.hex, ctx());
+    expect(still.outcome).toMatchObject({
+      type: 'update_required',
+      reason: 'unknown_critical_type',
+    });
+    expect(still.state.stopped[A.hex]?.reason).toBe('unknown_critical_type');
+    expect(counterOf(still.state, A)).toBe(0n);
+
+    const r = resumeStopped(stopped.state, A.hex, widened());
+    expect(r.outcome).toMatchObject({
+      type: 'applied',
+      device: A.hex,
+      counter: 1n,
+      opType: NEW_TYPE,
+    });
+    expect(r.state.stopped[A.hex]).toBeUndefined();
+    expect(counterOf(r.state, A)).toBe(1n);
+    // The stream flows again, and the input state was not touched.
+    expect(receiveOp(r.state, op(A, 2n), widened()).outcome.type).toBe('applied');
+    expect(stopped.state.stopped[A.hex]?.reason).toBe('unknown_critical_type');
+    // The other author was never affected.
+    expect(receiveOp(stopped.state, op(B, 1n), ctx()).outcome.type).toBe('applied');
+  });
+
+  it('resumeStopped re-feeds an epoch stop and drains items buffered after it', () => {
+    // An epoch item stays stopped while it is unreadable; it is re-fed on resume.
+    const stopped = receiveOp(fresh(), custom(A, 1n, { epoch: 2 }), ctx());
+    const r = resumeStopped(stopped.state, A.hex, ctx());
+    expect(r.outcome).toMatchObject({ type: 'update_required', reason: 'epoch' });
+    expect(r.state.stopped[A.hex]?.reason).toBe('epoch');
+    expect(r.state.stopped[A.hex]?.raw).toEqual(stopped.state.stopped[A.hex]?.raw);
+  });
+
+  it('resumeStopped keeps a version or kind stop when the item is still unreadable', () => {
+    const base = fresh();
+    const raw = custom(A, 1n, { v: 2 });
+    const state: ReceiverState = {
+      ...base,
+      stopped: { [A.hex]: { reason: 'version', counter: 1n, raw } },
+    };
+    const r = resumeStopped(state, A.hex, ctx());
+    expect(r.outcome).toMatchObject({ type: 'update_required', reason: 'version' });
+    expect(r.state.stopped[A.hex]).toEqual(state.stopped[A.hex]);
+  });
+
+  it('resumeStopped leaves an equivocation stopped', () => {
+    const first = receiveOp(fresh(), op(A, 1n), ctx());
+    const evil = receiveOp(first.state, op(A, 1n, { payload: Uint8Array.of(9, 9) }), ctx());
+    expect(evil.state.stopped[A.hex]?.reason).toBe('equivocation');
+    const r = resumeStopped(evil.state, A.hex, ctx());
+    expect(r.state).toBe(evil.state);
+    expect(r.outcome).toEqual({ type: 'rejected', reason: 'stream_stopped' });
+    expect(r.followUps).toEqual([]);
+    expect(r.state.stopped[A.hex]?.reason).toBe('equivocation');
+  });
+
+  it('resumeStopped on a device that is not stopped is a no-op', () => {
+    const state = fresh();
+    const r = resumeStopped(state, A.hex, ctx());
+    expect(r.state).toBe(state);
+    expect(r.outcome).toEqual({ type: 'rejected', reason: 'not_stopped' });
+    expect(r.followUps).toEqual([]);
+    // An unknown device id is the same.
+    expect(resumeStopped(state, 'ff'.repeat(16), ctx()).state).toBe(state);
   });
 });

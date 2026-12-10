@@ -494,6 +494,20 @@ const KNOWN_TYPES: ReadonlySet<number> = new Set<number>([
   OP.HISTORY_VOID,
 ]);
 
+/**
+ * Every op type this version understands: the set the sync client passes to the
+ * receiver as `knownOpTypes`. It equals `isKnownType` over the whole u16 range
+ * (a test checks that). `device_add` (0x0001) is the envelope layer's, not here.
+ */
+export const KNOWN_OP_TYPES: ReadonlySet<number> = new Set<number>([
+  ...KNOWN_TYPES,
+  OP.DECISION_START,
+  ...Array.from(
+    { length: OP.DECISION_EVENT_LAST - OP.DECISION_EVENT_FIRST + 1 },
+    (_, i) => OP.DECISION_EVENT_FIRST + i,
+  ),
+]);
+
 /** True for type numbers this version understands. Used by tests to cover the whole registry. */
 export function isKnownType(type: number): boolean {
   return KNOWN_TYPES.has(type) || type === OP.DECISION_START || isDecisionEventType(type);
