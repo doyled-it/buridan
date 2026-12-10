@@ -1,9 +1,12 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { DecodeError } from './bytes';
+import { sha256 } from './kdf';
 import { DR_LEN, HDR_LEN, checkDR, decodeDR, encodeDR } from './layouts';
 import type { RosterEntry } from './layouts';
 import { ENV_MAX, MAX_PENDING } from './limits';
 import type { ParkedItem, PendingItem, ReceiverState, StopReason, StoppedStream } from './receive';
+import { parseWire } from './seal';
+import type { ParsedWire } from './seal';
 
 // The persisted form of a ReceiverState: one JSON text, version 1.
 //
@@ -17,6 +20,13 @@ import type { ParkedItem, PendingItem, ReceiverState, StopReason, StoppedStream 
 //   the 1265-byte device record in hex plus status, finalCounter, authority),
 //   applied (device to counter), hashes (device to bucket to counter to 64 hex),
 //   pending, parked, stopped (device to reason, counter, raw).
+// Cross checks: every `applied` and `stopped` key is a roster device (the receiver
+// only advances or stops active roster devices); every `pending` wire parses, its
+// header names the item's device and counter, and the stored hash is SHA-256 over
+// its nonce and ciphertext, so a drain can never trust a hash that is not the
+// wire's; every `parked` wire parses and its header names the item's device and
+// counter (parked content is otherwise untrusted: the signature is unchecked).
+// Not checked: that `hashes` only holds counters at or below `applied`.
 // Counters are canonical decimal strings (no sign, no leading zero, at most
 // u64), bytes are lowercase hex of the exact length. The output is
 // deterministic: map keys are written in sorted order, arrays keep their order.
@@ -213,10 +223,15 @@ function decodeRoster(x: unknown): RosterEntry[] {
   return out;
 }
 
-function decodeApplied(x: unknown): Record<string, bigint> {
+function rosterIds(roster: readonly RosterEntry[]): ReadonlySet<string> {
+  return new Set(roster.map((e) => bytesToHex(e.dr.deviceId)));
+}
+
+function decodeApplied(x: unknown, ids: ReadonlySet<string>): Record<string, bigint> {
   const out: Record<string, bigint> = {};
   for (const [k, v] of Object.entries(map(x, 'applied'))) {
     hexExact(k, 'applied.*', ID_LEN);
+    if (!ids.has(k)) fail('roster', 'applied.*');
     out[k] = decimal(v, 'applied.*', 1n);
   }
   return out;
@@ -242,33 +257,52 @@ function decodeHashes(x: unknown): Record<string, Record<string, Record<string, 
   return out;
 }
 
+/** The same structural parse the receiver runs. Any failure is a `field` error on the wire. */
+function parseItemWire(wire: Uint8Array, path: string): ParsedWire {
+  try {
+    return parseWire(wire);
+  } catch {
+    return fail('field', path);
+  }
+}
+
+/** The wire's signed header must name the item's device and counter. */
+function checkHeader(p: ParsedWire, device: string, counter: bigint, path: string): void {
+  if (bytesToHex(p.hdr.deviceId) !== device) fail('field', `${path}.device`);
+  if (p.hdr.counter !== counter) fail('field', `${path}.counter`);
+}
+
 function decodePending(x: unknown): PendingItem[] {
   return list(x, 'pending').map((item) => {
     const o = record(item, 'pending[]', ['device', 'counter', 'hash', 'wire']);
-    return {
-      device: hexExact(o['device'], 'pending[].device', ID_LEN),
-      counter: decimal(o['counter'], 'pending[].counter', 1n),
-      hash: hexExact(o['hash'], 'pending[].hash', HASH_LEN),
-      wire: hexToBytes(hexBounded(o['wire'], 'pending[].wire', HDR_LEN, ENV_MAX)),
-    };
+    const device = hexExact(o['device'], 'pending[].device', ID_LEN);
+    const counter = decimal(o['counter'], 'pending[].counter', 1n);
+    const hash = hexExact(o['hash'], 'pending[].hash', HASH_LEN);
+    const wire = hexToBytes(hexBounded(o['wire'], 'pending[].wire', HDR_LEN, ENV_MAX));
+    const parsed = parseItemWire(wire, 'pending[].wire');
+    checkHeader(parsed, device, counter, 'pending[]');
+    // Exactly as receive.ts computes it: hex SHA-256 over nonce || ct.
+    if (bytesToHex(sha256(parsed.nonce, parsed.ct)) !== hash) fail('field', 'pending[].hash');
+    return { device, counter, hash, wire };
   });
 }
 
 function decodeParked(x: unknown): ParkedItem[] {
   return list(x, 'parked').map((item) => {
     const o = record(item, 'parked[]', ['device', 'counter', 'wire']);
-    return {
-      device: hexExact(o['device'], 'parked[].device', ID_LEN),
-      counter: decimal(o['counter'], 'parked[].counter', 1n),
-      wire: hexToBytes(hexBounded(o['wire'], 'parked[].wire', HDR_LEN, ENV_MAX)),
-    };
+    const device = hexExact(o['device'], 'parked[].device', ID_LEN);
+    const counter = decimal(o['counter'], 'parked[].counter', 1n);
+    const wire = hexToBytes(hexBounded(o['wire'], 'parked[].wire', HDR_LEN, ENV_MAX));
+    checkHeader(parseItemWire(wire, 'parked[].wire'), device, counter, 'parked[]');
+    return { device, counter, wire };
   });
 }
 
-function decodeStopped(x: unknown): Record<string, StoppedStream> {
+function decodeStopped(x: unknown, ids: ReadonlySet<string>): Record<string, StoppedStream> {
   const out: Record<string, StoppedStream> = {};
   for (const [dev, item] of Object.entries(map(x, 'stopped'))) {
     hexExact(dev, 'stopped.*', ID_LEN);
+    if (!ids.has(dev)) fail('roster', 'stopped.*');
     const o = record(item, 'stopped.*', ['reason', 'counter', 'raw']);
     const reason = o['reason'];
     if (typeof reason !== 'string' || !STOP_REASONS.has(reason)) fail('field', 'stopped.*.reason');
@@ -307,15 +341,19 @@ export function decodeReceiverState(text: string): ReceiverState {
     'parked',
     'stopped',
   ]);
+  const coupleId = hexToBytes(hexExact(o['coupleId'], 'coupleId', ID_LEN));
+  const selfDeviceId = hexToBytes(hexExact(o['selfDeviceId'], 'selfDeviceId', ID_LEN));
+  const roster = decodeRoster(o['roster']);
+  const ids = rosterIds(roster);
   const state: ReceiverState = {
-    coupleId: hexToBytes(hexExact(o['coupleId'], 'coupleId', ID_LEN)),
-    selfDeviceId: hexToBytes(hexExact(o['selfDeviceId'], 'selfDeviceId', ID_LEN)),
-    roster: decodeRoster(o['roster']),
-    applied: decodeApplied(o['applied']),
+    coupleId,
+    selfDeviceId,
+    roster,
+    applied: decodeApplied(o['applied'], ids),
     hashes: decodeHashes(o['hashes']),
     pending: decodePending(o['pending']),
     parked: decodeParked(o['parked']),
-    stopped: decodeStopped(o['stopped']),
+    stopped: decodeStopped(o['stopped'], ids),
   };
   if (state.pending.length + state.parked.length > MAX_PENDING) fail('limit', 'pending');
   return state;

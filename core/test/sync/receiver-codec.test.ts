@@ -2,8 +2,9 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { deviceIdOf } from '../../src/sync/kdf';
-import { DR_LEN, HDR_LEN } from '../../src/sync/layouts';
+import { concat, len32 } from '../../src/sync/bytes';
+import { deviceIdOf, sha256 } from '../../src/sync/kdf';
+import { DR_LEN, HDR_LEN, encodeHdr } from '../../src/sync/layouts';
 import type { RosterEntry } from '../../src/sync/layouts';
 import { ENV_MAX, MAX_PENDING } from '../../src/sync/limits';
 import { receiveOp } from '../../src/sync/receive';
@@ -34,6 +35,53 @@ const counterArb = fc.bigInt({ min: 1n, max: U64_MAX });
 const hex32 = bytesN(16).map(bytesToHex);
 const hash64 = bytesN(32).map(bytesToHex);
 const wireArb = fc.uint8Array({ minLength: HDR_LEN, maxLength: 400 });
+
+const COUPLE = new Uint8Array(16).fill(1);
+
+/** A structurally valid op wire (the codec parses, it does not verify signatures). */
+function wireFor(
+  device: string,
+  counter: bigint,
+  nonce: Uint8Array,
+  ct: Uint8Array,
+  sig: Uint8Array = new Uint8Array(64).fill(3),
+): Uint8Array {
+  const hdr = encodeHdr({
+    v: 1,
+    kind: 1,
+    coupleId: COUPLE,
+    keyClass: 0,
+    epoch: 1,
+    deviceId: hexToBytes(device),
+    counter,
+  });
+  return concat(hdr, nonce, len32(ct), sig);
+}
+
+const hashOf = (nonce: Uint8Array, ct: Uint8Array): string => bytesToHex(sha256(nonce, ct));
+
+const bodyArb = fc.record({
+  nonce: bytesN(24),
+  ct: fc.uint8Array({ minLength: 16, maxLength: 100 }),
+  sig: bytesN(64),
+});
+
+const pendingArb = fc
+  .record({ device: hex32, counter: counterArb, body: bodyArb })
+  .map(({ device, counter, body }) => ({
+    device,
+    counter,
+    hash: hashOf(body.nonce, body.ct),
+    wire: wireFor(device, counter, body.nonce, body.ct, body.sig),
+  }));
+
+const parkedArb = fc
+  .record({ device: hex32, counter: counterArb, body: bodyArb })
+  .map(({ device, counter, body }) => ({
+    device,
+    counter,
+    wire: wireFor(device, counter, body.nonce, body.ct, body.sig),
+  }));
 
 const entryArb = (slot: 0 | 1): fc.Arbitrary<RosterEntry> =>
   fc
@@ -78,29 +126,35 @@ const recordOf = <T>(value: fc.Arbitrary<T>) =>
     .array(fc.tuple(hex32, value), { maxLength: 3 })
     .map((pairs) => Object.fromEntries(pairs) as Record<string, T>);
 
-const stateArb: fc.Arbitrary<ReceiverState> = fc
-  .record({
-    coupleId: bytesN(16),
-    selfDeviceId: bytesN(16),
-    roster: rosterArb,
-    applied: recordOf(counterArb),
-    hashes: recordOf(bucketsArb),
-    pending: fc.array(
-      fc.record({ device: hex32, counter: counterArb, hash: hash64, wire: wireArb }),
-      { maxLength: 4 },
-    ),
-    parked: fc.array(fc.record({ device: hex32, counter: counterArb, wire: wireArb }), {
-      maxLength: 4,
-    }),
-    stopped: recordOf(
-      fc.record({
-        reason: fc.constantFrom(...STOP_REASONS),
-        counter: counterArb,
-        raw: wireArb,
-      }),
-    ),
-  })
-  .map((s) => s as ReceiverState);
+/** A record keyed by a subset of the roster's device ids: the receiver's own invariant. */
+const onRoster = <T>(ids: string[], value: fc.Arbitrary<T>) =>
+  fc
+    .subarray(ids)
+    .chain((keys) =>
+      fc
+        .array(value, { minLength: keys.length, maxLength: keys.length })
+        .map(
+          (vals) => Object.fromEntries(keys.map((k, i) => [k, vals[i] as T])) as Record<string, T>,
+        ),
+    );
+
+const stateArb: fc.Arbitrary<ReceiverState> = rosterArb.chain((roster) => {
+  const ids = roster.map((e) => bytesToHex(e.dr.deviceId));
+  return fc
+    .record({
+      coupleId: bytesN(16),
+      selfDeviceId: bytesN(16),
+      applied: onRoster(ids, counterArb),
+      hashes: recordOf(bucketsArb),
+      pending: fc.array(pendingArb, { maxLength: 4 }),
+      parked: fc.array(parkedArb, { maxLength: 4 }),
+      stopped: onRoster(
+        ids,
+        fc.record({ reason: fc.constantFrom(...STOP_REASONS), counter: counterArb, raw: wireArb }),
+      ),
+    })
+    .map((s): ReceiverState => ({ roster, ...s }));
+});
 
 // ---- helpers ----
 
@@ -115,6 +169,10 @@ function codeOf(text: string): { code: string; path: string } {
 }
 
 type Json = Record<string, unknown>;
+
+const N = new Uint8Array(24).fill(2);
+const CT = new Uint8Array(40).fill(8);
+const PARKED = 'ee'.repeat(16);
 
 /** A fixed, fully populated state: every field kind appears at least once. */
 function sample(): ReceiverState {
@@ -134,8 +192,8 @@ function sample(): ReceiverState {
     roster: [entry(sign0, 0, 0), entry(sign1, 1, 1)],
     applied: { [a]: 3n, [b]: 1n },
     hashes: { [a]: { '0': { '1': 'ab'.repeat(32), '3': 'cd'.repeat(32) } } },
-    pending: [{ device: a, counter: 5n, hash: 'ef'.repeat(32), wire: new Uint8Array(60).fill(4) }],
-    parked: [{ device: 'ee'.repeat(16), counter: 2n, wire: new Uint8Array(60).fill(5) }],
+    pending: [{ device: a, counter: 5n, hash: hashOf(N, CT), wire: wireFor(a, 5n, N, CT) }],
+    parked: [{ device: PARKED, counter: 2n, wire: wireFor(PARKED, 2n, N, CT) }],
     stopped: { [b]: { reason: 'version', counter: 2n, raw: new Uint8Array(60).fill(6) } },
   };
 }
@@ -186,7 +244,14 @@ describe('encode and decode', () => {
     const big: ReceiverState = {
       ...s,
       applied: { ...s.applied, [a]: U64_MAX },
-      parked: [{ device: a, counter: U64_MAX, wire: new Uint8Array(ENV_MAX).fill(1) }],
+      parked: [
+        {
+          device: a,
+          counter: U64_MAX,
+          // The largest legal envelope: 47 header + 24 nonce + 4 length + ct + 64 signature.
+          wire: wireFor(a, U64_MAX, N, new Uint8Array(ENV_MAX - HDR_LEN - 24 - 4 - 64).fill(1)),
+        },
+      ],
     };
     expect(decodeReceiverState(encodeReceiverState(big))).toEqual(big);
   });
@@ -412,6 +477,68 @@ describe('decode rejects', () => {
       delete target[Object.keys(target)[0] as string];
       expect(codeOf(text(missing))).toEqual({ code: 'field', path });
     }
+  });
+
+  it('a pending item whose hash does not match its wire', () => {
+    const j = parsed() as { pending: { hash: string }[] };
+    const item = j.pending[0] as { hash: string };
+    item.hash = (item.hash[0] === '0' ? '1' : '0') + item.hash.slice(1);
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'pending[].hash' });
+  });
+
+  it('a pending wire that does not parse', () => {
+    const j = parsed() as { pending: { wire: string }[] };
+    const item = j.pending[0] as { wire: string };
+    const good = item.wire;
+    // Declared ciphertext length disagrees with the bytes present.
+    item.wire = good.slice(0, -2);
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'pending[].wire' });
+    // Long enough to hold a header but nothing else.
+    item.wire = good.slice(0, HDR_LEN * 2);
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'pending[].wire' });
+    // Trailing bytes.
+    item.wire = `${good}00`;
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'pending[].wire' });
+  });
+
+  it('a pending header that disagrees with the item', () => {
+    const j = parsed() as { pending: { device: string; counter: string }[] };
+    const item = j.pending[0] as { device: string; counter: string };
+    const { device, counter } = item;
+    item.counter = '6';
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'pending[].counter' });
+    item.counter = counter;
+    item.device = 'aa'.repeat(16);
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'pending[].device' });
+    item.device = device;
+    expect(decodeReceiverState(text(j)).pending).toHaveLength(1);
+  });
+
+  it('a parked wire that does not parse, or whose header disagrees', () => {
+    const j = parsed() as { parked: { wire: string; counter: string; device: string }[] };
+    const item = j.parked[0] as { wire: string; counter: string; device: string };
+    const good = item.wire;
+    item.wire = good.slice(0, -2);
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'parked[].wire' });
+    item.wire = good;
+    item.counter = '3';
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'parked[].counter' });
+    item.counter = '2';
+    item.device = 'aa'.repeat(16);
+    expect(codeOf(text(j))).toEqual({ code: 'field', path: 'parked[].device' });
+  });
+
+  it('an applied or stopped key that is not on the roster', () => {
+    const j = parsed() as { applied: Record<string, unknown> };
+    j.applied['aa'.repeat(16)] = '1';
+    expect(codeOf(text(j))).toEqual({ code: 'roster', path: 'applied.*' });
+    const k = parsed() as { stopped: Record<string, unknown> };
+    k.stopped['aa'.repeat(16)] = Object.values(k.stopped)[0];
+    expect(codeOf(text(k))).toEqual({ code: 'roster', path: 'stopped.*' });
+    // An empty roster admits no keys.
+    const m = parsed() as { roster: unknown[] };
+    m.roster = [];
+    expect(codeOf(text(m))).toEqual({ code: 'roster', path: 'applied.*' });
   });
 
   it('arrays and objects in the wrong places', () => {
