@@ -1,6 +1,7 @@
 // Conformance of the relay's independent wire code (src/wire.ts, no @buridan/core import) with the
 // sync test vectors that core generates and the Python check reproduces. The vector file is read
 // as test data only; every expected value below comes from it, never from core code.
+import { JOIN_TTL_MS, QR_TTL_MS, WELCOME_WAIT_MS, YESNO_TTL_MS } from '@buridan/core';
 import { describe, expect, it } from 'vitest';
 import vectorFile from '../../core/test/vectors/sync-1a.json';
 import {
@@ -22,6 +23,7 @@ import {
   verifyStrict,
   z,
 } from '../src/wire';
+import { INVITE_MAX_TTL, JOIN_TTL } from '../src/limits';
 import { fromHex, toHex } from './fixtures';
 
 type Fields = Record<string, string>;
@@ -386,5 +388,29 @@ describe('sync vectors: device records', () => {
     expect(parseDr(dr.slice(0, -1))).toBeNull();
     expect(parseDr(new Uint8Array([...dr, 0]))).toBeNull();
     expect(parseDr(new Uint8Array(0))).toBeNull();
+  });
+});
+
+// The relay keeps its own copy of the two limits it uses (it must stay independent of core); the
+// phones' windows come from core. These tests tie the two sides together so one cannot drift.
+describe('pairing constants: relay and core agree', () => {
+  it("JOIN_TTL equals core's JOIN_TTL_MS", () => {
+    expect(JOIN_TTL).toBe(JOIN_TTL_MS);
+    expect(JOIN_TTL).toBe(10 * 60 * 1000);
+  });
+
+  it('QR_TTL <= INVITE_MAX_TTL', () => {
+    // A's invite expiry is QR_TTL from now; the relay refuses one longer than INVITE_MAX_TTL.
+    expect(QR_TTL_MS).toBeLessThanOrEqual(INVITE_MAX_TTL);
+  });
+
+  it('QR_TTL + YESNO_TTL (confirm window) + YESNO_TTL (yes/no window) + WELCOME_WAIT <= JOIN_TTL', () => {
+    // The longest honest pairing: the QR is scanned at the last moment, A allows within the
+    // confirm window, the welcome is opened at WELCOME_WAIT, and the Yes or No window restarts
+    // from the CONFIRM. 2 + 2 + 2 + 0.5 = 6.5 minutes against 10, so the relay's join outlives
+    // every wait a phone has.
+    const longest = QR_TTL_MS + YESNO_TTL_MS + YESNO_TTL_MS + WELCOME_WAIT_MS;
+    expect(longest).toBe(6.5 * 60 * 1000);
+    expect(longest).toBeLessThanOrEqual(JOIN_TTL);
   });
 });
