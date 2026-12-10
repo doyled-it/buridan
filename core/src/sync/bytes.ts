@@ -196,3 +196,19 @@ export class Reader {
     if (this.remaining !== 0) throw new DecodeError('trailing bytes');
   }
 }
+
+/**
+ * A deep copy of plain data: bytes, arrays and objects (bigints and primitives are values). The
+ * drivers use it at the Store boundary, so a buffer they later zero-fill is never one a Store
+ * keeps, and a record a Store returns is never one the driver zero-fills.
+ */
+export function cloneData<T>(value: T): T {
+  if (value instanceof Uint8Array) return value.slice() as T;
+  if (Array.isArray(value)) return value.map((v) => cloneData(v)) as T;
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = cloneData(v);
+    return out as T;
+  }
+  return value;
+}

@@ -204,6 +204,30 @@ export default tseslint.config(
     },
   },
   {
+    // The relay is an independent reading of the sync spec: it must not borrow core's wire code.
+    // relay/test may import core (the two-phone simulation runs the real drivers against it).
+    files: ['relay/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@buridan/core',
+              message: 'relay/src must stay independent of core; only relay/test may import it.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['@buridan/core/*', '**/core/src/**', '**/core/test/**'],
+              message: 'relay/src must stay independent of core; only relay/test may import it.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['app/**/*.{ts,tsx,js,jsx}'],
     rules: { 'no-restricted-syntax': ['error', ...reactionRules, ...rawReactionRule] },
   },

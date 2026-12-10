@@ -33,6 +33,17 @@ function hsealKey(ss: Uint8Array, extra: Uint8Array, aad: Uint8Array): Uint8Arra
   return kdf(concat(ss, extra), NO_SALT, 'hseal', sha256(aad), 32);
 }
 
+/**
+ * Derives the X-Wing keypair for a 32-byte seed (the same derivation the
+ * vectors use for xwing_seed). kemSk is the 32-byte seed form that hybridOpen
+ * takes. The seed comes from the caller's randomness port.
+ */
+export function xwingKeypair(seed: Uint8Array): { kemPk: Uint8Array; kemSk: Uint8Array } {
+  sized(seed, 32, 'seed');
+  const kem = ml_kem768_x25519.keygen(seed);
+  return { kemPk: kem.publicKey, kemSk: kem.secretKey };
+}
+
 export type HybridSealParams = {
   /** The recipient's X-Wing public key (1216 bytes). */
   kemPk: Uint8Array;

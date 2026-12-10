@@ -78,6 +78,20 @@ export function decodeDR(b: Uint8Array): DeviceRecord {
   return d;
 }
 
+/** Builds a device record, deriving deviceId from signPk. Throws a plain Error on a bad key length or slot. */
+export function makeDeviceRecord(p: {
+  slot: 0 | 1;
+  signPk: Uint8Array;
+  kemPk: Uint8Array;
+}): DeviceRecord {
+  if (p.slot !== 0 && p.slot !== 1) throw new Error('slot must be 0 or 1');
+  const signPk = sized(p.signPk, SIGN_PK_LEN, 'signPk');
+  const kemPk = sized(p.kemPk, KEM_PK_LEN, 'kemPk');
+  const d: DeviceRecord = { slot: p.slot, deviceId: deviceIdOf(signPk), signPk, kemPk };
+  checkDR(d);
+  return d;
+}
+
 /** Throws unless deviceId is the id derived from signPk. */
 export function checkDR(d: DeviceRecord): void {
   if (!equalBytes(d.deviceId, deviceIdOf(d.signPk))) {
