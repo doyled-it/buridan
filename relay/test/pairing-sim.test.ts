@@ -224,4 +224,30 @@ describe('two phones against the real relay', () => {
     await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
     expect((await (await a.relay()).devices()).map((d) => d.slot)).toEqual([0, 1]);
   });
+
+  it('a poll after the welcome was deleted reads approved_gone and the joiner keeps waiting', async () => {
+    const c = await newCouple('gone');
+    const { a, b, inviter, joiner } = c;
+    await inviter.start();
+    await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
+    await joiner.scan(a.inviterLog.qrs[0]!.slice());
+    await eventually(() => a.inviterLog.allow.length === 1, 'the Allow prompt');
+    await inviter.allow();
+    await advance(JOIN_POLL_MS);
+    await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+    expect(b.transport.joinStatuses).toEqual(['approved']);
+
+    // The relay still says `approved`, but with no fields: B deleted the welcome.
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.transport.joinStatuses.length === 2, 'the next poll');
+    expect(b.transport.joinStatuses).toEqual(['approved', 'approved_gone']);
+    expect(b.joinerLog.startOver).toEqual([]);
+    expect(joiner.phase()).toBe('joining');
+
+    await inviter.yes();
+    await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
+    expect(b.transport.joinStatuses.slice(-1)).toEqual(['final']);
+  });
 });
