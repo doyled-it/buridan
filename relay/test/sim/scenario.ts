@@ -28,9 +28,12 @@ export function useSim(): void {
   });
 }
 
-/** A phone that is stopped when the test ends. */
-export function newPhone(name: string): Phone {
-  const p = makePhone(name, env);
+/**
+ * A phone that is stopped when the test ends. `existing` builds the phone of an app that was
+ * killed and started again: the same device keys and stored record.
+ */
+export function newPhone(name: string, existing?: Parameters<typeof makePhone>[2]): Phone {
+  const p = makePhone(name, env, existing);
   phones.push(p);
   return p;
 }

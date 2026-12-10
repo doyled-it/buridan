@@ -102,8 +102,18 @@ export class SimTimer implements Timer {
     timers.add(this);
   }
 
+  private killed = false;
+
   set(id: string, atMs: bigint): void {
+    if (this.killed) return;
     this.armed.set(id, { atMs, order: order++ });
+  }
+
+  /** The app was killed: nothing fires again, and nothing can be armed. */
+  kill(): void {
+    this.killed = true;
+    this.armed.clear();
+    timers.delete(this);
   }
 
   cancel(id: string): void {

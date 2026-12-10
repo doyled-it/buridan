@@ -80,6 +80,28 @@ export class SimKeys extends FakeKeys {
     if (!this.seed) throw new Error('no device keys');
     return this.seed.slice();
   }
+
+  private kemGate: Promise<void> | null = null;
+
+  /**
+   * A slow key store: `kemSecret()` waits until the returned `release` is called. Used to keep a
+   * welcome from opening while the clock moves.
+   */
+  holdKemSecret(): () => void {
+    let release!: () => void;
+    this.kemGate = new Promise<void>((resolve) => {
+      release = () => {
+        this.kemGate = null;
+        resolve();
+      };
+    });
+    return release;
+  }
+
+  override async kemSecret(): Promise<Uint8Array> {
+    if (this.kemGate) await this.kemGate;
+    return super.kemSecret();
+  }
 }
 
 // ---- what a phone's screens would have shown ----
@@ -283,6 +305,14 @@ export type Phone = {
   readonly joinerLog: JoinerLog;
   /** This phone's device id, once it holds device keys. */
   deviceId(): Promise<Uint8Array>;
+  /** The inviter's own device record (slot 0), once `startInviter` generated the keys. */
+  inviterDr(): DeviceRecord;
+  /**
+   * The app is killed: its timers stop, its drivers are dropped without being awaited (one may be
+   * blocked on a write that never finishes), and `stop()` has nothing left to wait for. The keys
+   * and the store stay, so a new phone can be built over them.
+   */
+  kill(): void;
   /**
    * Generates the device keys and builds the inviter driver. Called again, it builds a new driver
    * over the same keys and store, as a restarted app does.
@@ -347,8 +377,8 @@ export class SimOutbox implements Outbox {
 }
 
 class SimPhone implements Phone {
-  readonly keys = new SimKeys();
-  readonly store = new FakeStore();
+  readonly keys: SimKeys;
+  readonly store: FakeStore;
   readonly clock = new SimClock();
   readonly timer = new SimTimer();
   readonly transport: RelayTransport;
@@ -366,11 +396,16 @@ class SimPhone implements Phone {
   private rx: ReceiverState | null = null;
   private readonly links: SyncLink[] = [];
 
+  private dead = false;
+
   constructor(
     readonly name: string,
     private readonly env: SimEnv,
     ip: string,
+    existing: { keys?: SimKeys; store?: FakeStore } = {},
   ) {
+    this.keys = existing.keys ?? new SimKeys();
+    this.store = existing.store ?? new FakeStore();
     const seed = seedOf(name);
     this.driverRandom = new FakeRandom(seed);
     this.keyRandom = new FakeRandom(seed ^ 0x9e3779b9);
@@ -381,6 +416,19 @@ class SimPhone implements Phone {
 
   async deviceId(): Promise<Uint8Array> {
     return deviceIdOf(await this.keys.signPk());
+  }
+
+  inviterDr(): DeviceRecord {
+    if (!this.dr) throw new Error('the inviter has no device record');
+    return this.dr;
+  }
+
+  kill(): void {
+    this.dead = true;
+    this.timer.kill();
+    for (const l of this.links) l.close();
+    this.inviter = null;
+    this.joiner = null;
   }
 
   async startInviter(opts: { name?: string } = {}): Promise<InviterDriver> {
@@ -572,6 +620,7 @@ class SimPhone implements Phone {
   }
 
   async stop(): Promise<void> {
+    if (this.dead) return;
     for (const l of this.links) l.close();
     await this.inviter?.stop();
     await this.joiner?.stop();
@@ -580,11 +629,19 @@ class SimPhone implements Phone {
 
 let phones = 0;
 
-/** A phone with its own keys, store and timer, talking to the real relay through `env`. */
-export function makePhone(name: string, env: SimEnv): Phone {
+/**
+ * A phone with its own keys, store and timer, talking to the real relay through `env`. Pass
+ * `existing` to build the phone of an app that was killed and started again: the same device keys
+ * and the same stored record, everything else new.
+ */
+export function makePhone(
+  name: string,
+  env: SimEnv,
+  existing: { keys?: SimKeys; store?: FakeStore } = {},
+): Phone {
   phones++;
   // One client IP per phone: the relay limits `POST /spaces` per IP.
-  return new SimPhone(name, env, `10.77.${(phones >> 8) & 255}.${phones & 255}`);
+  return new SimPhone(name, env, `10.77.${(phones >> 8) & 255}.${phones & 255}`, existing);
 }
 
 export { textOf };
