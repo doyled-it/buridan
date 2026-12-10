@@ -44,14 +44,14 @@
 
 ---
 
-### Task B1: Fold in the review Minor (joiner secret buffer)
+### Task 1: Fold in the review Minor (joiner secret buffer)
 
 **Files:** Modify `core/src/sync/joiner-session.ts`; Test `core/test/sync/joiner-session.test.ts`.
 
 - [ ] Test `onScanned zeroes the decoded pairing secret s or hands it to memory.s` (assert no live copy of `s` outside `memory.s` remains after `scanned`, and that `wipe` still zeroes every secret buffer).
 - [ ] Zero the decoded `qr.s` in `onScanned` (or let `memory.s` own it, with a single copy). Commit `fix(core): zero the decoded pairing secret after scan`.
 
-### Task B2: Additive envelope and data-model changes
+### Task 2: Additive envelope and data-model changes
 
 **Files:** Modify `core/src/sync/receive.ts`, `core/src/sync/seal.ts`, `core/src/payloads.ts` (and `core/src/index.ts` if needed); Tests `core/test/sync/receive.test.ts`, `seal.test.ts` (or the nearest existing files), `core/test/payloads.test.ts`.
 
@@ -63,7 +63,7 @@
 - [ ] Tests: `resumeStopped re-feeds the stored item after the set widens`, `resumeStopped leaves an equivocation stopped`, `resumeStopped on a device that is not stopped is a no-op`, `sealOpWith with a signer equals sealOp bytes` (and the existing 1a vector tests still pass), `KNOWN_OP_TYPES matches isKnownType for every OP value and rejects the rest`.
 - [ ] Implement; keep the 1a vector file unchanged (`UPDATE_VECTORS` is not used). Commit `feat(core): resumeStopped, sealOpWith and the op-type set`.
 
-### Task B3: Receiver state serializer
+### Task 3: Receiver state serializer
 
 **Files:** Create `core/src/sync/receiver-codec.ts`; Test `core/test/sync/receiver-codec.test.ts`; barrel export.
 
@@ -72,7 +72,7 @@
 - [ ] Tests: a fast-check round trip over random states including `hashes` buckets, `pending`, `parked` and `stopped`; `decode rejects a wrong version`, `rejects a negative or non-decimal counter`, `rejects bad hex and wrong byte lengths`, `rejects an unknown stop reason`, `rejects extra or missing fields`, `decode of encode of a real receiver state from the 1a vectors equals the original`.
 - [ ] Commit `feat(core): receiver state serializer`.
 
-### Task B4: Sync ports and the batch shape
+### Task 4: Sync ports and the batch shape
 
 **Files:** Modify `core/src/sync/ports.ts`, `core/test/sync/fakes.ts`; Test `core/test/sync/sync-ports.test.ts`.
 
@@ -84,7 +84,7 @@
 - [ ] Tests: batch atomicity in `FakeStore` (a failing commit leaves the old set), copy contract on every new field.
 - [ ] Commit `feat(core): sync ports and the commit batch`.
 
-### Task B5: SyncClient reducer, connection and catch-up
+### Task 5: SyncClient reducer, connection and catch-up
 
 **Files:** Create `core/src/sync/sync-client.ts`; Test `core/test/sync/sync-client.test.ts`.
 
@@ -93,7 +93,7 @@
 - [ ] Tests: `connect then hello then ready then catch up from the saved since`, `reconnect uses capped exponential backoff`, `clock_skew is shown and not retried in a loop`, `rate_limited hello waits retry_after_ms then retries`, `cursor is the lowest unresolved seq minus 1 and never passes an unretained frame` (stopped stream, pending_full, dropped_bad_sig), `a resume re-catches-up from the first unretained seq of that stream`, `a gap older than GAP_TIMEOUT_MS raises the gap notice and reconnects from that author's last applied seq`, `one received batch is one commit`.
 - [ ] Commit `feat(core): sync client reducer (connection, catch-up, cursor)`.
 
-### Task B6: Receive path into the data model
+### Task 6: Receive path into the data model
 
 **Files:** Modify `core/src/sync/sync-client.ts`; Create `core/src/sync/model-bridge.ts`; Test `core/test/sync/receive-path.test.ts`.
 
@@ -102,7 +102,7 @@
 - [ ] Tests: `each ops item runs parseWire then receiveOp with coupleKey, nowMs, highestSentCounter and KNOWN_OP_TYPES`, `gap-drained and parked-retried ops (followUps) are applied to the model`, `hlc_flagged ops are applied to the model too`, `a data op is skipped without knownOpTypes` and `applied after the set widens (parseWire, openInner, applyOp from the stored wire, not through receiveOp)`, `update_required and equivocation stop a stream and become notices`, `resumeStopped clears an update stop after widening`, `invalid JSON payload is a notice and a consumed counter, never a throw`, `a payload failing the model validator is the same`, `our own ops apply before our device_add lands`, `every applied op feeds HlcClock.receive so a fast partner clock does not lose LWW`.
 - [ ] Commit `feat(core): receive path into the data model`.
 
-### Task B7: Writing, outbox, ack, echo and rollback
+### Task 7: Writing, outbox, ack, echo and rollback
 
 **Files:** Modify `core/src/sync/sync-client.ts`; Test `core/test/sync/write-path.test.ts`.
 
@@ -111,7 +111,7 @@
 - [ ] Tests: `write allocates the next counter and computes vv from the partner's highest applied counter (at most MAX_VV)`, `the sealed wire is committed before put is sent`, `ack alone does not delete the outbox entry; the echo with a matching hash does`, `counter_gap with expected > counter counts as an ack for sending only`, `rate_limited waits retry_after_ms and keeps order`, `too_large and unsupported_version surface as status`, `quota_full backs off long, keeps later ops queued behind it, and shows the status`, `after a reconnect the client catches up before sending and next = max(local, highest own counter seen verified in the log) + 1`, `rollback: your_last_counter < local highest sent re-uploads the exact retained wires (no re-seal), resets the cursor and catches up`, `head_seq < cursor alone is also a rollback signal`, `a higher your_last_counter than we sent is ignored unless those ops verify under our own key`, `an ack-and-drop relay is caught by the missing echo`.
 - [ ] Commit `feat(core): sync client write path, outbox and rollback`.
 
-### Task B8: Driver, selectors and the real Outbox
+### Task 8: Driver, selectors and the real Outbox
 
 **Files:** Create `core/src/sync/sync-driver.ts`; Test `core/test/sync/sync-driver.test.ts`.
 
@@ -120,14 +120,14 @@
 - [ ] Tests: `commit rejects: no put is sent`, `a throwing effect leaves the persisted state unchanged`, `dispatch refuses answer events`, `enqueuePrePairing seals unsealed ops in order and device_add lands at n+1, in one commit`, `enqueuePrePairing twice does not duplicate`, `ops written during the Yes wait are sealed too`, `counters and ids of pre-pairing ops are stable across an aborted pairing and a second pairing`, `partnerStalled fires at 24 hours`, `needsUpdate follows update_required`, `restart resumes from Store at every boundary named in Review Focus`.
 - [ ] Commit `feat(core): sync driver, selectors and the pre-pairing outbox`.
 
-### Task B9: Two-client simulation, convergence and restarts
+### Task 9: Two-client simulation, convergence and restarts
 
 **Files:** Create `relay/test/sim/sync-phone.ts`, `relay/test/sync-sim.test.ts`; Modify `relay/test/sim/transport.ts` (a `SyncTransport` over a real WebSocket).
 
 - [ ] Tests, each asserting phone state and relay side: `offline edits then reconnect converge on identical canonical state`, `simultaneous edits converge`, `kill and restart mid-catch-up loses and duplicates nothing`, `kill between an ack and its commit loses and duplicates nothing`, `a relay that drops one frame and serves it later does not wedge the stream`, `pre-pairing ops reach the partner with their original ids, also after one aborted pairing`, `A killed between finalize and the end of the upload resumes`, `the stall selector fires at 24 hours`.
 - [ ] Commit `test(relay): two-client sync simulation`.
 
-### Task B10: Adversarial relay scenarios and notes
+### Task 10: Adversarial relay scenarios and notes
 
 **Files:** Modify `relay/test/sync-sim.test.ts` (or a sibling `sync-sim-attacks.test.ts`), `AGENTS.md`.
 
