@@ -27,6 +27,7 @@ import type {
   SyncClient,
   SyncDriverConfig,
   SyncStatus,
+  SyncTransport,
   SyncUi,
   SyncUiNotice,
   WriteResult,
@@ -81,6 +82,11 @@ export class SyncPhone {
   hlc!: HlcClock;
   writer!: DraftWriter;
   private alive = false;
+
+  /** The op types this build understands, for the next boot (default: the data model's set). */
+  knownOpTypes: ReadonlySet<number> | undefined;
+  /** Wraps the boot's transport before the client sees it (a tampering network). */
+  wrapTransport: ((inner: RelaySyncTransport) => SyncTransport) | undefined;
 
   constructor(readonly phone: Phone) {}
 
@@ -141,7 +147,7 @@ export class SyncPhone {
     };
     this.client = createSyncClient(
       {
-        transport: this.transport,
+        transport: this.wrapTransport ? this.wrapTransport(this.transport) : this.transport,
         keys: phone.keys,
         clock: new SimClock(),
         timer: this.timer,
@@ -155,6 +161,7 @@ export class SyncPhone {
         signPk: await phone.keys.signPk(),
         model: createState(),
         hlc: this.hlc,
+        ...(this.knownOpTypes ? { knownOpTypes: this.knownOpTypes } : {}),
       },
     );
     this.alive = true;

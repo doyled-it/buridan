@@ -829,6 +829,12 @@ class RelaySyncConnection implements SyncConnection {
     if (this.ended) return;
     const sent = wire.slice();
     this.owner.puts.push({ conn: this.index, id, wire: sent });
+    if (this.owner.putHook?.(id, sent) === 'ack_and_drop') {
+      // A relay that says "stored" and keeps nothing: the phone gets an `ack` the relay never
+      // backs. The seq is a plausible next one; it is never stored or echoed.
+      this.owner.arrived(this, { t: 'ack', id, seq: this.owner.nextSeqGuess() });
+      return;
+    }
     this.sock.send({ t: 'put', id, env: b64u(sent) });
   }
 
@@ -869,6 +875,13 @@ export class RelaySyncTransport implements SyncTransport {
   intercept: ((frame: SyncFrame, conn: number) => FrameFate) | null = null;
   /** Cut every `ops` frame into frames of at most this many items. */
   splitOps: number | null = null;
+  /**
+   * Decides what happens to each `put` the phone sends: `forward` (default) or `ack_and_drop`
+   * (the phone is told the relay stored it, and the relay never hears of it).
+   */
+  putHook: ((id: string, wire: Uint8Array) => 'forward' | 'ack_and_drop') | null = null;
+  /** The highest seq the relay has told this phone about. */
+  private headSeen = 0n;
   private offline = false;
   private dead = false;
   private current: RelaySyncConnection | null = null;
@@ -924,9 +937,19 @@ export class RelaySyncTransport implements SyncTransport {
     );
   }
 
+  /** A seq a lying relay could name in an `ack`: one past the highest it has shown. */
+  nextSeqGuess(): bigint {
+    return this.headSeen + 1n;
+  }
+
   /** A frame came off the socket of `conn`: split it, ask the hook, and hand it on. */
   arrived(conn: RelaySyncConnection, frame: SyncFrame): void {
     if (this.dead) return;
+    if (frame.t === 'ready' || frame.t === 'caught_up') {
+      if (frame.headSeq > this.headSeen) this.headSeen = frame.headSeq;
+    } else if (frame.t === 'ops') {
+      for (const i of frame.items) if (i.seq > this.headSeen) this.headSeen = i.seq;
+    }
     const parts: SyncFrame[] =
       frame.t === 'ops' && this.splitOps !== null && frame.items.length > this.splitOps
         ? chunks(frame.items, this.splitOps).map((items) => ({ t: 'ops' as const, items }))

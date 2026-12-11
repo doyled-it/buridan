@@ -9,79 +9,19 @@
 // cannot hide behind symmetry, and a duplicate or a lost op shows on the relay side too.
 
 import { BACKOFF_BASE_MS, GAP_TIMEOUT_MS, STALL_WINDOW_MS, YESNO_TTL_MS } from '@buridan/core';
-import type { DraftWriter, WriteResult } from '@buridan/core';
 import { describe, expect, it, vi } from 'vitest';
 import { toHex } from './fixtures';
 import type { CommitHold } from './sim/crash-store';
 import type { RelayProbe } from './sim/phone';
 import { JOIN_POLL_MS, finishPairing, newCouple, toYesNo } from './sim/scenario';
+import { expectDisk, idea, react, relayFacts, rename, saved } from './sim/sync-facts';
 import { converged, makeSyncPhone, pairedCouple, startBoth, useSyncSim } from './sim/sync-phone';
-import type { SyncCouple, SyncPhone } from './sim/sync-phone';
+import type { SyncCouple } from './sim/sync-phone';
 import { advance, eventually, quiesce, simNowMs } from './sim/world';
 
 useSyncSim();
 // Scenarios step a clock through minutes of timers, each step waiting for the phones to go quiet.
 vi.setConfig({ testTimeout: 30000 });
-
-const idea = (name: string) => (w: DraftWriter, now: number) => w.ideaCreate(now, 'eat', { name });
-const rename = (id: string, name: string) => (w: DraftWriter, now: number) =>
-  w.ideaEdit(now, id, { name });
-const react = (id: string, value: 'love' | 'fine') => (w: DraftWriter, now: number) =>
-  w.reactionSet(now, id, value);
-
-/** A write that must have been saved: its counter. */
-function saved(r: WriteResult): bigint {
-  if (!r.ok) throw new Error(`write refused: ${r.reason}`);
-  return r.counter;
-}
-
-/** What the relay holds, checked for the shape every honest run must have. */
-async function relayFacts(c: SyncCouple) {
-  const relay = await c.a.relay();
-  const aHex = await c.a.deviceHex();
-  const bHex = await c.b.deviceHex();
-  // Two registered devices, A in slot 0 and B in slot 1, and nobody else.
-  expect((await relay.devices()).map((d) => [d.slot, toHex(d.deviceId)])).toEqual([
-    [0, aHex],
-    [1, bHex],
-  ]);
-  const log = await relay.opLog();
-  const head = await relay.headSeq();
-  const count = await relay.opCount();
-  // The log is gapless (seq 1..n) and each author's counters are 1, 2, 3 ... in seq order: no op
-  // was lost, none was stored twice.
-  expect(head).toBe(count);
-  expect(log.map((o) => o.seq)).toEqual(Array.from({ length: count }, (_, i) => i + 1));
-  const next: Record<string, number> = {};
-  for (const o of log) {
-    next[o.device] = (next[o.device] ?? 0) + 1;
-    expect(o.counter).toBe(next[o.device]);
-  }
-  expect(await relay.lastCounters()).toEqual({ [aHex]: next[aHex] ?? 0, [bHex]: next[bHex] ?? 0 });
-  return {
-    relay,
-    head,
-    count,
-    log,
-    aHex,
-    bHex,
-    last: { [aHex]: next[aHex] ?? 0, [bHex]: next[bHex] ?? 0 },
-  };
-}
-
-/**
- * The disk of a phone after a settled run: nothing waits in the outbox, the log is one entry per
- * (author, counter) in apply order, and the cursor is at the relay's head.
- */
-async function expectDisk(p: SyncPhone, count: number) {
-  const disk = await p.disk();
-  expect(disk?.outbox).toEqual([]);
-  expect(disk?.ops.map((o) => o.order)).toEqual(Array.from({ length: count }, (_, i) => i + 1));
-  const keys = disk?.ops.map((o) => `${o.device}:${o.counter}`) ?? [];
-  expect(new Set(keys).size).toBe(keys.length);
-  expect(disk?.since).toBe(BigInt(count));
-  return disk;
-}
 
 describe('two clients against the real relay', () => {
   it('offline edits then reconnect converge on identical canonical state', async () => {
