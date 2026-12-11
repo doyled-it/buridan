@@ -13,6 +13,7 @@ import type {
   Outbox,
   PersistedOutboxEntry,
   PersistedPairing,
+  PersistedSolo,
   PersistedSync,
   Random,
   Store,
@@ -69,7 +70,6 @@ function emptySync(): PersistedSync {
     hlc: 0n,
     firstUnretained: {},
     lastAppliedSeq: {},
-    prePairing: [],
   };
 }
 
@@ -104,7 +104,6 @@ function applySync(
   if (b.hlc !== undefined) next.hlc = b.hlc;
   if (b.firstUnretained) next.firstUnretained = dup(b.firstUnretained);
   if (b.lastAppliedSeq) next.lastAppliedSeq = dup(b.lastAppliedSeq);
-  if (b.prePairing) next.prePairing = dup(b.prePairing);
   if (b.unreachable === null) delete next.unreachable;
   else if (b.unreachable !== undefined) next.unreachable = dup(b.unreachable);
   return next;
@@ -118,6 +117,7 @@ function applySync(
 export class FakeStore implements Store {
   protected record: PersistedPairing | null = null;
   protected syncSets = new Map<string, PersistedSync>();
+  protected solos = new Map<string, PersistedSolo>();
   private failure: Error | null = null;
   /** Number of commits that applied. */
   commits = 0;
@@ -141,6 +141,11 @@ export class FakeStore implements Store {
     return Promise.resolve(set ? this.dup(set) : null);
   }
 
+  loadSolo(deviceId: Uint8Array): Promise<PersistedSolo | null> {
+    const rec = this.solos.get(bytesToHex(deviceId));
+    return Promise.resolve(rec ? this.dup(rec) : null);
+  }
+
   commit(batch: StoreBatch): Promise<void> {
     // Stage everything on copies and swap in one step: the stored state is never half-written.
     let nextRecord = this.record;
@@ -154,6 +159,11 @@ export class FakeStore implements Store {
         applySync(nextSets.get(key), batch.sync, (v) => this.dup(v)),
       );
     }
+    let nextSolos = this.solos;
+    if (batch.solo) {
+      nextSolos = new Map(this.solos);
+      nextSolos.set(bytesToHex(batch.solo.deviceId), this.dup(batch.solo));
+    }
     const failure = this.failure;
     if (failure) {
       this.failure = null;
@@ -161,6 +171,7 @@ export class FakeStore implements Store {
     }
     this.record = nextRecord;
     this.syncSets = nextSets;
+    this.solos = nextSolos;
     this.commits += 1;
     return Promise.resolve();
   }

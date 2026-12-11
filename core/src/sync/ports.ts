@@ -365,14 +365,40 @@ export type PersistedOutboxEntry = {
 
 /**
  * An op written before pairing, stored unsealed because nothing may be sealed under `CK_1` before
- * Yes. Counters are device-local (1..n) and survive an aborted pairing.
+ * Yes. Counters are device-local (1..n) and survive an aborted pairing. It lives in the device's
+ * `PersistedSolo`, never under a couple id: a phone writes before any space exists.
  */
 export type PersistedPrePairingOp = {
   counter: bigint;
   /** The HLC value fixed at write time (64-bit packed value). */
   hlc: bigint;
+  /** The op type of the draft (a data op type). */
+  opType: number;
   /** The payload JSON text, exactly as written. */
   payload: string;
+};
+
+/**
+ * What a phone keeps of its own writes before it is paired (sync-client design, "Pre-pairing
+ * ops"). It is keyed by device id, not by couple, because the ops are written before any space
+ * exists and must survive an aborted pairing into a NEW space.
+ *
+ * `ops` holds every op written so far, ascending by `counter` (1..n, no gaps), unsealed. Sealing
+ * them into a couple's outbox does not delete them: they stay so that a later space can seal the
+ * same counters under its own key. `sealedInto` names the couple whose outbox holds them now; once
+ * it is set, solo writes are refused and the app writes through the `SyncClient`.
+ */
+export type PersistedSolo = {
+  /** 16 bytes, the phone's device id. */
+  deviceId: Uint8Array;
+  /** The highest counter allocated (0n when none); equals the last op's counter. */
+  localCounter: bigint;
+  /** The last HLC value an op was written with (0n when none). */
+  hlc: bigint;
+  /** Unsealed ops, ascending by `counter`. */
+  ops: PersistedPrePairingOp[];
+  /** The couple (16 bytes) whose outbox holds these ops sealed. Absent until the Yes of a pairing. */
+  sealedInto?: Uint8Array;
 };
 
 /**
@@ -425,16 +451,13 @@ export type PersistedSync = {
    * `GAP_TIMEOUT_MS` re-requests from here.
    */
   lastAppliedSeq: Record<string, bigint>;
-  /** Unsealed pre-pairing ops, ascending by `counter`. Empty once sealed. */
-  prePairing: PersistedPrePairingOp[];
   /** The refused-handshake streak; absent when the last handshake got through or none failed. */
   unreachable?: PersistedUnreachable;
 };
 
 /**
  * One commit's change to the sync set of one couple (`StoreBatch.sync`). Omitted fields are left
- * as they are. The list parts append, the maps and the pre-pairing list replace, so a Store never
- * merges maps:
+ * as they are. The list parts append and the maps replace, so a Store never merges maps:
  *
  * - `receiver`: replaces the serialized receiver state.
  * - `appliedOps`: appended to `ops` in the given order.
@@ -443,7 +466,6 @@ export type PersistedSync = {
  *   deletes entries (unknown counters are ignored). Applied in that order.
  * - `since`, `localCounter`, `hlc`: replace the value.
  * - `firstUnretained`, `lastAppliedSeq`: replace the whole map (the caller sends the full map).
- * - `prePairing`: replaces the whole unsealed list (`[]` clears it once the ops are sealed).
  * - `unreachable`: replaces the refused-handshake streak; `null` clears it.
  *
  * A Store that has no set for `coupleId` starts from the defaults of `PersistedSync` (null
@@ -464,7 +486,6 @@ export type SyncBatch = {
   hlc?: bigint;
   firstUnretained?: Record<string, bigint>;
   lastAppliedSeq?: Record<string, bigint>;
-  prePairing?: PersistedPrePairingOp[];
   unreachable?: PersistedUnreachable | null;
 };
 
@@ -479,6 +500,12 @@ export type StoreBatch = {
   dropSync?: Uint8Array;
   /** A change to the sync set of one couple. */
   sync?: SyncBatch;
+  /**
+   * Replaces the whole solo record of `solo.deviceId` (there is no partial change). Applied with
+   * the rest of the batch, so one commit can seal the solo ops into a couple's outbox and mark
+   * the record sealed.
+   */
+  solo?: PersistedSolo;
 };
 
 export interface Store {
@@ -496,13 +523,18 @@ export interface Store {
   /**
    * Applies the whole batch or none of it: the pairing record, the dropped set and every part of
    * `sync` (receiver state, applied ops, outbox changes, cursor, counter and HLC, the two seq
-   * maps, the pre-pairing list) are written together or not at all, and a crash or a rejection
+   * maps) and the solo record are written together or not at all, and a crash or a rejection
    * leaves the old set, never a mix. The driver awaits it before running the next effect. The
    * caller may zero-fill the buffers it passed once the call settles, so an implementation must
    * copy them in (or serialize them before it resolves) and never keep a reference to a buffer it
    * was given.
    */
   commit(batch: StoreBatch): Promise<void>;
+  /**
+   * The pre-pairing record of one device, or null before its first solo write. The same copy
+   * contract as `load`.
+   */
+  loadSolo(deviceId: Uint8Array): Promise<PersistedSolo | null>;
 }
 
 // ---- Outbox ----

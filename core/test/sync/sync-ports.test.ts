@@ -2,6 +2,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it } from 'vitest';
 import { deviceIdOf, sigWsInput } from '../../src/sync';
 import type {
+  PersistedSolo,
   PersistedSync,
   Store,
   SyncBatch,
@@ -14,6 +15,20 @@ const COUPLE = new Uint8Array(16).fill(7);
 const OTHER_COUPLE = new Uint8Array(16).fill(8);
 const AUTHOR_A = 'aa'.repeat(16);
 const AUTHOR_B = 'bb'.repeat(16);
+
+const DEVICE_A = new Uint8Array(16).fill(0xa1);
+const DEVICE_B = new Uint8Array(16).fill(0xb2);
+
+/** A solo record of `n` unsealed ops, counters 1..n. */
+function soloOf(deviceId: Uint8Array, n: bigint): PersistedSolo {
+  const ops = Array.from({ length: Number(n) }, (_, i) => ({
+    counter: BigInt(i + 1),
+    hlc: BigInt(100 + i),
+    opType: 0x100,
+    payload: `{"n":${i + 1}}`,
+  }));
+  return { deviceId: deviceId.slice(), localCounter: n, hlc: BigInt(99 + Number(n)), ops };
+}
 
 const wire = (n: number, len = 8): Uint8Array => new Uint8Array(len).fill(n);
 
@@ -37,10 +52,6 @@ function fullBatch(): SyncBatch {
     hlc: 99n,
     firstUnretained: { [AUTHOR_B]: 14n },
     lastAppliedSeq: { [AUTHOR_A]: 10n, [AUTHOR_B]: 11n },
-    prePairing: [
-      { counter: 1n, hlc: 5n, payload: '{"t":"idea"}' },
-      { counter: 2n, hlc: 6n, payload: '{"t":"idea2"}' },
-    ],
   };
 }
 
@@ -67,7 +78,6 @@ describe('sync ports: Store', () => {
       hlc: 0n,
       firstUnretained: {},
       lastAppliedSeq: {},
-      prePairing: [],
     } satisfies PersistedSync);
   });
 
@@ -89,10 +99,6 @@ describe('sync ports: Store', () => {
       hlc: 99n,
       firstUnretained: { [AUTHOR_B]: 14n },
       lastAppliedSeq: { [AUTHOR_A]: 10n, [AUTHOR_B]: 11n },
-      prePairing: [
-        { counter: 1n, hlc: 5n, payload: '{"t":"idea"}' },
-        { counter: 2n, hlc: 6n, payload: '{"t":"idea2"}' },
-      ],
     } satisfies PersistedSync);
   });
 
@@ -108,7 +114,6 @@ describe('sync ports: Store', () => {
         since: 13n,
         firstUnretained: {},
         lastAppliedSeq: { [AUTHOR_A]: 13n },
-        prePairing: [],
       },
     });
     const got = await store.loadSync(COUPLE);
@@ -125,7 +130,6 @@ describe('sync ports: Store', () => {
     // Named: replaced.
     expect(got?.firstUnretained).toEqual({});
     expect(got?.lastAppliedSeq).toEqual({ [AUTHOR_A]: 13n });
-    expect(got?.prePairing).toEqual([]);
   });
 
   it('dropSync deletes one couple set, in the same commit as a new one', async () => {
@@ -133,10 +137,10 @@ describe('sync ports: Store', () => {
     await store.commit({ sync: fullBatch() });
     await store.commit({
       dropSync: COUPLE,
-      sync: { coupleId: OTHER_COUPLE, prePairing: [{ counter: 1n, hlc: 1n, payload: '{}' }] },
+      sync: { coupleId: OTHER_COUPLE, since: 1n },
     });
     expect(await store.loadSync(COUPLE)).toBeNull();
-    expect((await store.loadSync(OTHER_COUPLE))?.prePairing).toHaveLength(1);
+    expect((await store.loadSync(OTHER_COUPLE))?.since).toBe(1n);
   });
 
   it('the end-of-space attempts are stored, replaced, copied and cleared with null', async () => {
@@ -178,7 +182,6 @@ describe('sync ports: Store', () => {
     batch.coupleId.fill(0);
     if (batch.firstUnretained) batch.firstUnretained[AUTHOR_B] = 0n;
     if (batch.lastAppliedSeq) batch.lastAppliedSeq[AUTHOR_A] = 0n;
-    if (batch.prePairing?.[0]) batch.prePairing[0].counter = 0n;
     batch.appliedOps?.push({ order: 9, device: AUTHOR_A, counter: 9n, wire: wire(9) });
 
     const first = await store.loadSync(COUPLE);
@@ -187,7 +190,6 @@ describe('sync ports: Store', () => {
     expect(first?.outbox[1]?.wire).toEqual(wire(4));
     expect(first?.firstUnretained).toEqual({ [AUTHOR_B]: 14n });
     expect(first?.lastAppliedSeq).toEqual({ [AUTHOR_A]: 10n, [AUTHOR_B]: 11n });
-    expect(first?.prePairing[0]?.counter).toBe(1n);
 
     // Copy out: wiping or editing a loaded record changes nothing that is stored.
     if (first) {
@@ -195,7 +197,6 @@ describe('sync ports: Store', () => {
       for (const e of first.outbox) e.wire.fill(0);
       first.firstUnretained[AUTHOR_B] = 0n;
       first.lastAppliedSeq[AUTHOR_A] = 0n;
-      first.prePairing.length = 0;
       first.ops.length = 0;
       first.outbox.length = 0;
     }
@@ -204,7 +205,6 @@ describe('sync ports: Store', () => {
     expect(second?.outbox.map((e) => e.wire)).toEqual([wire(3), wire(4)]);
     expect(second?.firstUnretained).toEqual({ [AUTHOR_B]: 14n });
     expect(second?.lastAppliedSeq).toEqual({ [AUTHOR_A]: 10n, [AUTHOR_B]: 11n });
-    expect(second?.prePairing).toHaveLength(2);
   });
 
   it('ReferenceStore keeps the caller buffers, so a driver that wipes one is caught', async () => {
@@ -244,7 +244,6 @@ describe('sync ports: Store', () => {
           hlc: 500n,
           firstUnretained: {},
           lastAppliedSeq: {},
-          prePairing: [],
         },
       }),
     ).rejects.toThrow('disk full');
@@ -256,6 +255,64 @@ describe('sync ports: Store', () => {
     // The failure is one-shot: the same batch applies afterwards.
     await store.commit({ sync: { coupleId: COUPLE, since: 500n } });
     expect((await store.loadSync(COUPLE))?.since).toBe(500n);
+  });
+
+  it('loadSolo is null for a device that never wrote, and keyed by device id', async () => {
+    const store = new FakeStore();
+    expect(await store.loadSolo(DEVICE_A)).toBeNull();
+    await store.commit({ solo: soloOf(DEVICE_A, 2n) });
+    expect(await store.loadSolo(DEVICE_B)).toBeNull();
+    expect((await store.loadSolo(DEVICE_A))?.localCounter).toBe(2n);
+  });
+
+  it('a solo batch replaces the whole record, and an absent one leaves it alone', async () => {
+    const store = new FakeStore();
+    await store.commit({ solo: soloOf(DEVICE_A, 2n) });
+    await store.commit({ sync: { coupleId: COUPLE, since: 1n } });
+    expect((await store.loadSolo(DEVICE_A))?.ops).toHaveLength(2);
+    await store.commit({ solo: { ...soloOf(DEVICE_A, 3n), sealedInto: COUPLE.slice() } });
+    const got = await store.loadSolo(DEVICE_A);
+    expect(got?.ops.map((o) => o.counter)).toEqual([1n, 2n, 3n]);
+    expect(got?.sealedInto).toEqual(COUPLE);
+    await store.commit({ solo: soloOf(DEVICE_A, 1n) });
+    expect((await store.loadSolo(DEVICE_A))?.sealedInto).toBeUndefined();
+  });
+
+  it('the solo record is copied in and out, also in the same commit as a sync set', async () => {
+    const store = new FakeStore();
+    const rec = { ...soloOf(DEVICE_A, 2n), sealedInto: COUPLE.slice() };
+    await store.commit({ solo: rec, sync: { coupleId: COUPLE, since: 4n } });
+    rec.deviceId.fill(0);
+    rec.sealedInto?.fill(0);
+    rec.ops[0]!.payload = 'changed';
+    rec.ops.length = 0;
+    const first = await store.loadSolo(DEVICE_A);
+    expect(first?.sealedInto).toEqual(COUPLE);
+    expect(first?.ops).toHaveLength(2);
+    expect(first?.ops[0]?.payload).not.toBe('changed');
+    first?.deviceId.fill(0);
+    first?.sealedInto?.fill(0);
+    first?.ops.splice(0);
+    const second = await store.loadSolo(DEVICE_A);
+    expect(second?.deviceId).toEqual(DEVICE_A);
+    expect(second?.sealedInto).toEqual(COUPLE);
+    expect(second?.ops).toHaveLength(2);
+    expect((await store.loadSync(COUPLE))?.since).toBe(4n);
+  });
+
+  it('a failed commit leaves the solo record as it was', async () => {
+    const store = new FakeStore();
+    await store.commit({ solo: soloOf(DEVICE_A, 1n) });
+    store.failNextCommit(new Error('disk full'));
+    await expect(store.commit({ solo: soloOf(DEVICE_A, 5n) })).rejects.toThrow('disk full');
+    expect((await store.loadSolo(DEVICE_A))?.localCounter).toBe(1n);
+  });
+
+  it('ReferenceStore keeps the caller solo record (the bad Store the drivers are tested against)', async () => {
+    const store = new ReferenceStore();
+    const rec = soloOf(DEVICE_A, 1n);
+    await store.commit({ solo: rec });
+    expect(await store.loadSolo(DEVICE_A)).toBe(rec);
   });
 
   it('each Fake satisfies its port interface', () => {

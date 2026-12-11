@@ -41,7 +41,6 @@ function persisted(over: Partial<PersistedSync> = {}): PersistedSync {
     hlc: 0n,
     firstUnretained: {},
     lastAppliedSeq: {},
-    prePairing: [],
     ...over,
   };
 }

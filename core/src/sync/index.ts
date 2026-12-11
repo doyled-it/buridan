@@ -88,3 +88,4 @@ export type {
   StoredWire,
 } from './receive-path';
 export * from './sync-driver';
+export * from './solo-writer';
