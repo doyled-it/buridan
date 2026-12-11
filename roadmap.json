@@ -73,11 +73,11 @@
   "releases": [
     {
       "id": "v0.1",
-      "note": "Stage 1a: the core loop for the two of you, then two weeks of real use"
+      "note": "Stages 0 and 1a: groundwork and the core loop for the two of you, then two weeks of real use"
     },
     {
       "id": "v0.2",
-      "note": "Stage 1b: the rest of the first version, plus the watch catalog"
+      "note": "Stage 1b: the rest of the first version, learning from cuts and the watch catalog"
     },
     {
       "id": "v1.0",
@@ -899,7 +899,7 @@
       "date": "Dec 11",
       "title": "Release versions added",
       "author": "claude",
-      "text": "At the owner's request (roadmap plugin 1.4.0), the roadmap now groups issues into release versions taken from the design's stages, since the app has no tags yet and stands at 0.0.0: v0.1 is stage 1a and its two weeks of real use (13 issues), v0.2 is stage 1b plus the watch catalog (8), v1.0 is the public launch (5), and v1.1 is chore splitting (1). None has shipped. The orchestrator chose the grouping, as the owner asked."
+      "text": "At the owner's request (roadmap plugin 1.4.0), the roadmap now groups issues into release versions taken from the design's stages, since the app has no tags yet and stands at 0.0.0: v0.1 is the stage 0 groundwork, stage 1a and its two weeks of real use (13 issues), v0.2 is stage 1b plus learning from cuts and the watch catalog (8), v1.0 is the public launch (5), and v1.1 is chore splitting (1). None has shipped. The orchestrator chose the grouping, as the owner asked."
     }
   ],
   "agreed_by": "the owner",
