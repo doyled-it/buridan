@@ -105,6 +105,8 @@ function applySync(
   if (b.firstUnretained) next.firstUnretained = dup(b.firstUnretained);
   if (b.lastAppliedSeq) next.lastAppliedSeq = dup(b.lastAppliedSeq);
   if (b.prePairing) next.prePairing = dup(b.prePairing);
+  if (b.unreachable === null) delete next.unreachable;
+  else if (b.unreachable !== undefined) next.unreachable = dup(b.unreachable);
   return next;
 }
 

@@ -376,6 +376,22 @@ export type PersistedPrePairingOp = {
 };
 
 /**
+ * The end-of-space evidence (sync protocol 5.2): the handshakes the relay refused with `not_found`
+ * since the last successful `ready`. The space counts as ended only after 24 hours of attempts
+ * across at least 3 distinct app launches, and only the app decides that.
+ */
+export type PersistedUnreachable = {
+  /** Time of the first refused handshake of this streak, in ms. */
+  sinceMs: bigint;
+  /** How many handshakes were refused. */
+  attempts: number;
+  /** In how many distinct launches (see `lastLaunch`) a handshake was refused. */
+  launches: number;
+  /** The id of the launch that recorded the latest attempt (hex, drawn from `Random`). */
+  lastLaunch: string;
+};
+
+/**
  * Everything the sync client keeps for one couple. It is the sum of the batches committed so far;
  * `loadSync` returns it whole. Before the first commit the Store has none (`loadSync` is null).
  */
@@ -411,6 +427,8 @@ export type PersistedSync = {
   lastAppliedSeq: Record<string, bigint>;
   /** Unsealed pre-pairing ops, ascending by `counter`. Empty once sealed. */
   prePairing: PersistedPrePairingOp[];
+  /** The refused-handshake streak; absent when the last handshake got through or none failed. */
+  unreachable?: PersistedUnreachable;
 };
 
 /**
@@ -426,6 +444,7 @@ export type PersistedSync = {
  * - `since`, `localCounter`, `hlc`: replace the value.
  * - `firstUnretained`, `lastAppliedSeq`: replace the whole map (the caller sends the full map).
  * - `prePairing`: replaces the whole unsealed list (`[]` clears it once the ops are sealed).
+ * - `unreachable`: replaces the refused-handshake streak; `null` clears it.
  *
  * A Store that has no set for `coupleId` starts from the defaults of `PersistedSync` (null
  * receiver, empty lists and maps, zeros), so the first batch may name only some fields.
@@ -446,6 +465,7 @@ export type SyncBatch = {
   firstUnretained?: Record<string, bigint>;
   lastAppliedSeq?: Record<string, bigint>;
   prePairing?: PersistedPrePairingOp[];
+  unreachable?: PersistedUnreachable | null;
 };
 
 /** One atomic write. Omitted fields are left as they are. */

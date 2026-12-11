@@ -139,6 +139,34 @@ describe('sync ports: Store', () => {
     expect((await store.loadSync(OTHER_COUPLE))?.prePairing).toHaveLength(1);
   });
 
+  it('the end-of-space attempts are stored, replaced, copied and cleared with null', async () => {
+    const store = new FakeStore();
+    const streak = { sinceMs: 1000n, attempts: 2, launches: 1, lastLaunch: 'ab'.repeat(8) };
+    await store.commit({ sync: { coupleId: COUPLE, since: 1n, unreachable: streak } });
+    expect((await store.loadSync(COUPLE))?.unreachable).toEqual(streak);
+
+    // A batch that does not name it leaves it alone.
+    await store.commit({ sync: { coupleId: COUPLE, since: 2n } });
+    expect((await store.loadSync(COUPLE))?.unreachable).toEqual(streak);
+
+    // Copy in and out.
+    streak.attempts = 99;
+    const loaded = await store.loadSync(COUPLE);
+    if (loaded?.unreachable) loaded.unreachable.attempts = 77;
+    expect((await store.loadSync(COUPLE))?.unreachable?.attempts).toBe(2);
+
+    await store.commit({
+      sync: {
+        coupleId: COUPLE,
+        unreachable: { sinceMs: 1000n, attempts: 3, launches: 2, lastLaunch: 'cd'.repeat(8) },
+      },
+    });
+    expect((await store.loadSync(COUPLE))?.unreachable?.launches).toBe(2);
+
+    await store.commit({ sync: { coupleId: COUPLE, unreachable: null } });
+    expect((await store.loadSync(COUPLE))?.unreachable).toBeUndefined();
+  });
+
   it('every new Store field is copied in and out', async () => {
     const store = new FakeStore();
     const batch = fullBatch();
