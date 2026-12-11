@@ -139,7 +139,8 @@ export type SyncDriverConfig = {
 /** What `write` resolves to: the counter the op got, or why it was not accepted. */
 export type WriteResult =
   | { readonly ok: true; readonly counter: bigint }
-  | { readonly ok: false; readonly reason: WriteRejectReason };
+  | { readonly ok: false; readonly reason: WriteRejectReason }
+  | { readonly ok: false; readonly reason: 'maybe_saved'; readonly counter: bigint };
 
 /** What `dispatch` accepts: only the app's own signal. Every other event is built by the driver. */
 export type SyncDriverEvent = Extract<SyncEvent, { type: 'retry' }>;
@@ -152,9 +153,16 @@ export interface SyncClient {
   /** Reloads everything from the Store and reconnects from the saved cursor. */
   restart(): Promise<void>;
   /**
-   * Seals, saves and (when live) sends one op. Resolves when it is saved and applied to the
-   * model, or when it was refused. A write dropped by a restart or `stop` resolves
-   * `not_started`; it may have been saved.
+   * Seals, saves and (when live) sends one op. Resolves:
+   *   - `{ ok: true, counter }` when it is saved and applied to the model;
+   *   - `{ ok: false, reason }` when it was refused (the reducer's closed set);
+   *   - `{ ok: false, reason: 'not_started' }` when a fault, `restart()` or `stop()` dropped it
+   *     before any commit holding it was handed to `Store.commit`: nothing was saved, the app may
+   *     write it again;
+   *   - `{ ok: false, reason: 'maybe_saved', counter }` when the commit was issued and the answer
+   *     was lost to a fault, `restart()` or `stop()`: do NOT write it again. After a restart the op
+   *     is in the outbox, or in the log once its echo returned, under that counter, exactly once
+   *     (an app that needs certainty looks for it there).
    */
   write(draft: OpDraft): Promise<WriteResult>;
   /** Sends a hint to the partner when connected and live. */
@@ -202,17 +210,19 @@ export interface SyncClient {
 /** The timer the driver arms to restart itself after a fault. */
 const RESTART_TIMER = 'driver_restart';
 
-const CLOSE_KINDS: ReadonlySet<string> = new Set([
-  'clock_skew',
-  'rate_limited',
-  'not_found',
-  'gone',
-  'unauthenticated',
-  'unsupported_version',
-  'bad_request',
-  'ended',
-  'network',
-]);
+/** Every kind of `SyncCloseReason`; the `satisfies` makes a new or removed kind a compile error. */
+const CLOSE_KIND_FLAGS = {
+  clock_skew: true,
+  rate_limited: true,
+  not_found: true,
+  gone: true,
+  unauthenticated: true,
+  unsupported_version: true,
+  bad_request: true,
+  ended: true,
+  network: true,
+} as const satisfies Record<SyncCloseReason['kind'], true>;
+const CLOSE_KINDS: ReadonlySet<string> = new Set(Object.keys(CLOSE_KIND_FLAGS));
 
 /** A close reason from a transport, or `network` when it is not one of the closed set. */
 function closeReason(r: unknown): SyncCloseReason {
@@ -320,7 +330,14 @@ type Mem = {
   own: Map<bigint, OwnOp>;
 };
 
-type Sealed = { counter: bigint; hlc: bigint; opType: number; payload: Uint8Array };
+type Sealed = {
+  counter: bigint;
+  hlc: bigint;
+  opType: number;
+  payload: Uint8Array;
+  /** A commit holding this op's wire was handed to `Store.commit` (it may have landed). */
+  issued: boolean;
+};
 
 type Idle = { run: () => Promise<void>; cancel: () => void };
 
@@ -647,12 +664,13 @@ export function createSyncClient(
       launches: (prev?.launches ?? 0) + (prev?.lastLaunch === launchId ? 0 : 1),
       lastLaunch: launchId,
     };
-    // Best effort: the count in memory stands for this launch if the Store refuses.
-    unreachable = next;
+    // The count in memory moves only once the Store holds it, so the evidence the app reads is
+    // never ahead of what survives a restart. A refused commit loses this one attempt.
     try {
       await store.commit({ sync: { coupleId: coupleId.slice(), unreachable: { ...next } } });
+      unreachable = next;
     } catch {
-      // Saved with the next attempt.
+      // Counted again with the next attempt.
     }
   }
 
@@ -702,9 +720,22 @@ export function createSyncClient(
 
   // ---- bring up, fault, teardown ----
 
-  function resolveWrites(reason: WriteRejectReason): void {
-    for (const resolve of writes.values()) resolve({ ok: false, reason });
+  /**
+   * The reducer is gone (fault, restart, stop): every write still waiting resolves. One whose
+   * commit was already handed to the Store may have landed, so it says `maybe_saved` with its
+   * counter; the rest never reached the Store and say `not_started`.
+   */
+  function dropWrites(): void {
+    for (const [id, resolve] of writes) {
+      const s = sealed.get(id);
+      resolve(
+        s !== undefined && s.issued
+          ? { ok: false, reason: 'maybe_saved', counter: s.counter }
+          : { ok: false, reason: 'not_started' },
+      );
+    }
     writes.clear();
+    for (const s of sealed.values()) zero(s.payload);
     sealed.clear();
   }
 
@@ -763,7 +794,7 @@ export function createSyncClient(
     teardown();
     rs = initialSyncState();
     fedHlc = 0n;
-    resolveWrites('not_started');
+    dropWrites();
     try {
       await reloadMemory();
     } catch {
@@ -897,6 +928,10 @@ export function createSyncClient(
       }
 
       case 'commit': {
+        // From here the Store may hold the op, whatever the answer turns out to be.
+        for (const add of effect.batch.outbox?.add ?? []) {
+          for (const s of sealed.values()) if (s.counter === add.counter) s.issued = true;
+        }
         try {
           await commitToStore(effect.batch);
         } catch {
@@ -947,6 +982,7 @@ export function createSyncClient(
             hlc: effect.hlc,
             opType: effect.opType,
             payload: payload.slice(),
+            issued: false,
           });
           answers.push({ type: 'op_sealed', opId: effect.opId, wire });
         } catch {
@@ -1137,7 +1173,7 @@ export function createSyncClient(
           launchId = bytesToHex(random.bytes(8));
         }
         teardown();
-        resolveWrites('not_started');
+        dropWrites();
         faults = 0;
         await bringUp();
       }),
@@ -1146,7 +1182,7 @@ export function createSyncClient(
       if (stopped) return;
       stopped = true;
       teardown();
-      resolveWrites('not_started');
+      dropWrites();
       for (const t of idle.splice(0)) t.cancel();
       await tail;
       zero(coupleKey);

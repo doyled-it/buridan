@@ -125,6 +125,8 @@ class SpyKeys implements Keys {
   readonly signed: Uint8Array[] = [];
   readonly others: string[] = [];
   failSign = false;
+  /** While set, `sign` waits for it before it answers. */
+  gate: Promise<void> | null = null;
 
   constructor(private readonly inner: FakeKeys) {}
 
@@ -138,9 +140,10 @@ class SpyKeys implements Keys {
     return this.inner.signPk();
   }
 
-  sign(message: Uint8Array): Promise<Uint8Array> {
+  async sign(message: Uint8Array): Promise<Uint8Array> {
     this.signed.push(message.slice());
-    if (this.failSign) return Promise.reject(new Error('sign failed'));
+    if (this.gate) await this.gate;
+    if (this.failSign) throw new Error('sign failed');
     return this.inner.sign(message);
   }
 
@@ -509,6 +512,106 @@ describe('createSyncClient: persistence and failure', () => {
     expect(await h.client.write(draftOf('nosig'))).toEqual({ ok: false, reason: 'seal_failed' });
     h.keys.failSign = false;
     expect(await h.client.write(draftOf('again'))).toEqual({ ok: true, counter: 2n });
+    await h.client.stop();
+  });
+
+  it('a write whose commit answer is lost resolves maybe_saved with its counter', async () => {
+    const h = await harness();
+    await live(h);
+    // The commit lands, then the next effect throws: the driver faults before it can say so.
+    let boom = true;
+    const realCancel = h.timer.cancel.bind(h.timer);
+    h.timer.cancel = (id) => {
+      if (boom && id === 'commit_retry') {
+        boom = false;
+        throw new Error('timer port failed');
+      }
+      realCancel(id);
+    };
+    const r = await h.client.write(draftOf('lost answer'));
+    expect(r).toEqual({ ok: false, reason: 'maybe_saved', counter: 1n });
+    // It did land.
+    expect((await h.store.loadSync(COUPLE))?.outbox.map((e) => e.counter)).toEqual([1n]);
+    await h.client.stop();
+  });
+
+  it('a write dropped before commit resolves not_started', async () => {
+    const h = await harness();
+    await live(h);
+    let open: () => void = () => undefined;
+    h.keys.gate = new Promise<void>((r) => {
+      open = r;
+    });
+    const commits = h.store.commits;
+    const p = h.client.write(draftOf('never saved'));
+    await settle();
+    // Sealing waits on the key; stop drops the write before any commit exists.
+    const stopped = h.client.stop();
+    expect(await p).toEqual({ ok: false, reason: 'not_started' });
+    open();
+    await stopped;
+    expect(h.store.commits).toBe(commits);
+    expect((await h.store.loadSync(COUPLE))?.outbox).toEqual([]);
+  });
+
+  it('after restart the maybe_saved op is in the outbox exactly once', async () => {
+    const h = await harness();
+    h.relay();
+    await live(h);
+    let boom = true;
+    const realCancel = h.timer.cancel.bind(h.timer);
+    h.timer.cancel = (id) => {
+      if (boom && id === 'commit_retry') {
+        boom = false;
+        throw new Error('timer port failed');
+      }
+      realCancel(id);
+    };
+    expect(await h.client.write(draftOf('once'))).toEqual({
+      ok: false,
+      reason: 'maybe_saved',
+      counter: 1n,
+    });
+    // The fault restarts the client from the Store after a short wait.
+    await settle();
+    await h.tick(1000n);
+    await settle();
+    expect(h.client.status()).toBe('live');
+    const saved = await h.store.loadSync(COUPLE);
+    expect(saved?.outbox.map((e) => e.counter)).toEqual([1n]);
+    expect(saved?.localCounter).toBe(1n);
+    // Shown once, sent once, under the counter the app was told.
+    expect(h.client.model().ideas.size).toBe(1);
+    expect(ideaName(h.client.model(), SELF_HEX, 1)).toBe('once');
+    expect(h.conn(1).puts.map((x) => x.id)).toEqual(['1']);
+    // The next write does not reuse the counter.
+    expect(await h.client.write(draftOf('next'))).toEqual({ ok: true, counter: 2n });
+    await h.client.stop();
+  });
+
+  it('a space_deleted frame is a hint: the client reconnects, counts it and keeps working', async () => {
+    const h = await harness();
+    await live(h);
+    h.conn().push({ t: 'space_deleted', deletedAtMs: 5n });
+    await settle();
+    expect(h.client.status()).toBe('offline');
+    expect(h.conn().closedByClient).toBe(true);
+    const codes = h.client.notices().map((n) => n.code);
+    expect(codes).toContain('cannot_reach');
+    expect(codes).not.toContain('space_deleted');
+    expect((await h.store.loadSync(COUPLE))?.unreachable).toMatchObject({
+      attempts: 1,
+      launches: 1,
+    });
+    // Writes are still taken while it reconnects; the normal backoff opens a new socket.
+    expect(await h.client.write(draftOf('still here'))).toEqual({ ok: true, counter: 1n });
+    h.script();
+    await h.tick(1000n);
+    expect(h.transport.opens).toHaveLength(2);
+    expect(h.client.status()).toBe('live');
+    // A relay that is really there clears the evidence.
+    expect((await h.store.loadSync(COUPLE))?.unreachable).toBeUndefined();
+    expect(h.client.notices().map((n) => n.code)).not.toContain('cannot_reach');
     await h.client.stop();
   });
 
@@ -1073,6 +1176,26 @@ describe('createSyncClient: selectors', () => {
       await h.client.stop();
     }
     expect((await store.loadSync(COUPLE))?.unreachable).toMatchObject({ launches: 2 });
+  });
+
+  it('the unreachable count moves only after the Store holds it', async () => {
+    const store = new FlakyStore();
+    const attempt = async (seedN: number, at: bigint, failCommit: boolean) => {
+      const h = await harness({ store, seed: seedN, clockMs: at });
+      h.transport.refuseNext({ kind: 'not_found' });
+      store.rejectRemaining = failCommit ? 1 : 0;
+      await h.client.start();
+      await settle();
+      const out = (ms: bigint) => h.client.endOfSpaceSuspected(ms);
+      await h.client.stop();
+      return out;
+    };
+    await attempt(41, NOW, false);
+    await attempt(42, NOW + HOUR, false);
+    const third = await attempt(43, NOW + 2n * HOUR, true);
+    // The third launch's attempt was not saved, so it is not counted either in memory or on disk.
+    expect((await store.loadSync(COUPLE))?.unreachable).toMatchObject({ attempts: 2, launches: 2 });
+    expect(third(NOW + 24n * HOUR)).toBe(false);
   });
 
   it('unauthenticated refusals do not count toward the end of the space', async () => {
