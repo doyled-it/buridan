@@ -905,7 +905,7 @@
       "date": "Dec 11",
       "title": "Reviewer effort lowered",
       "author": "claude",
-      "text": "The owner moved task reviews to Opus 4.8 at medium effort; security, credential and privacy reviews and the final whole-feature review stay at high. Opus 4.8 reviews run from the command line or as Orca workers, since the Agent tool's opus alias is now blocked. Leads keep their state in report files because Sonnet sessions now compact at 250k tokens."
+      "text": "The owner lowered task reviews (Opus 4.8) from high to medium effort; security, credential and privacy reviews and the final whole-feature review stay at high. Opus 4.8 reviews run as claude -p --model claude-opus-4-8 or as Orca workers, since a hook now blocks the Agent tool's opus alias, which is Opus 5.5. Leads keep their state in report files because Sonnet sessions now compact at 250k tokens."
     }
   ],
   "agreed_by": "the owner",
@@ -932,7 +932,7 @@
         "reviewer": {
           "model": "claude-opus-4-8",
           "effort": "medium",
-          "note": "task reviews; run as claude -p or an Orca worker, never the Agent tool's opus alias"
+          "note": "task reviews; run as claude -p --model claude-opus-4-8 or an Orca worker, never the Agent tool opus alias (Opus 5.5, blocked by a hook)"
         },
         "final_reviewer": {
           "model": "claude-opus-4-8",
