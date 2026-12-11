@@ -554,6 +554,36 @@ describe('createSyncClient: persistence and failure', () => {
     expect((await h.store.loadSync(COUPLE))?.outbox).toEqual([]);
   });
 
+  it('stop during an in-flight seal leaves no payload copy that is not zero-filled', async () => {
+    const h = await harness();
+    await live(h);
+    let open: () => void = () => undefined;
+    h.keys.gate = new Promise<void>((r) => {
+      open = r;
+    });
+    // Every copy the driver makes of a buffer that holds the draft's text.
+    const copies: Uint8Array[] = [];
+    const realSlice = Uint8Array.prototype.slice;
+    Uint8Array.prototype.slice = function (this: Uint8Array, ...args: [number?, number?]) {
+      const out = realSlice.apply(this, args);
+      if (new TextDecoder().decode(out).includes('secret words')) copies.push(out);
+      return out;
+    };
+    try {
+      const p = h.client.write(draftOf('secret words'));
+      await settle();
+      const stopped = h.client.stop();
+      expect(await p).toEqual({ ok: false, reason: 'not_started' });
+      open();
+      await stopped;
+      await settle();
+    } finally {
+      Uint8Array.prototype.slice = realSlice;
+    }
+    expect(copies.length).toBeGreaterThan(0);
+    for (const c of copies) expect(c.every((b) => b === 0)).toBe(true);
+  });
+
   it('after restart the maybe_saved op is in the outbox exactly once', async () => {
     const h = await harness();
     h.relay();

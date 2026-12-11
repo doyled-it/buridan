@@ -207,5 +207,6 @@ Names of the events and effects, the backoff constants (in `limits.ts`), the
   from a lying relay: the client keeps syncing after a reconnect and no data is removed.
 - **A write dropped by a fault, `restart()` or `stop()`** resolves `not_started` when no commit
   holding it was issued, and `maybe_saved` with its counter when one was. After a restart a
-  `maybe_saved` op is in the outbox (or the log) under that counter exactly once; the app must
-  not write it again.
+  `maybe_saved` op may be unsaved if the commit failed, so the app checks the outbox and the log
+  for that counter before writing it again: if it is there it is saved once, if not it may be
+  written again.

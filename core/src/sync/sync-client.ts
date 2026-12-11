@@ -283,7 +283,6 @@ export type SyncClientState = {
   readonly ready: SyncReady | null;
   /** `ready.headSeq` was below the committed cursor: a relay rollback. Task 7 acts on it. */
   readonly rollbackSuspected: boolean;
-  readonly deletedAtMs: bigint | null;
   // Session accumulators; reset by every open.
   /** The `since` this connection was opened (and says hello) with. */
   readonly connSince: bigint;
@@ -497,7 +496,6 @@ export function initialSyncState(): SyncClientState {
     halt: null,
     ready: null,
     rollbackSuspected: false,
-    deletedAtMs: null,
     connSince: 0n,
     lastFrameSeq: 0n,
     maxSeen: 0n,
@@ -740,15 +738,7 @@ function halt(
 }
 
 /** The space is gone. Open work may still finish (commit events), nothing new starts. */
-function stopSpace(
-  state: SyncClientState,
-  fx: Fx,
-  deletedAtMs: bigint | null,
-  closeIt: boolean,
-): SyncClientState {
-  if (closeIt && OPEN_PHASES.has(state.phase)) {
-    fx.push({ type: 'close_connection', conn: state.conn });
-  }
+function stopSpace(state: SyncClientState, fx: Fx): SyncClientState {
   cancelGapTimers(state, fx);
   fx.push({ type: 'cancel_timer', id: RECONNECT_TIMER });
   // Writes that never reached the outbox are told so; the sealed ones stay in the Store.
@@ -759,7 +749,6 @@ function stopSpace(
     state,
     {
       phase: 'stopped',
-      deletedAtMs,
       queue: [],
       writeQueue: [],
       caughtUpPending: false,
@@ -1024,7 +1013,7 @@ function onClosed(
       return goOffline(state, now, fx, { closeIt: false, delayMs: wait, attempt: state.attempt });
     }
     case 'gone':
-      return stopSpace(state, fx, null, false);
+      return stopSpace(state, fx);
     case 'not_found':
     case 'unauthenticated':
       // One of these alone never ends a space (sync protocol 5.2): count it, show it, keep trying.

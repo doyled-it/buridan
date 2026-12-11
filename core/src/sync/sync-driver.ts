@@ -161,9 +161,10 @@ export interface SyncClient {
    *     before any commit holding it was handed to `Store.commit`: nothing was saved, the app may
    *     write it again;
    *   - `{ ok: false, reason: 'maybe_saved', counter }` when the commit was issued and the answer
-   *     was lost to a fault, `restart()` or `stop()`: do NOT write it again. After a restart the op
-   *     is in the outbox, or in the log once its echo returned, under that counter, exactly once
-   *     (an app that needs certainty looks for it there).
+   *     was lost to a fault, `restart()` or `stop()`. The op may be saved (the commit may have
+   *     landed) or not (the commit may have failed). Check the outbox and the log for that counter
+   *     before writing it again: if it is there it is saved once, and if it is not it is unsaved
+   *     and the app may write it again.
    */
   write(draft: OpDraft): Promise<WriteResult>;
   /** Sends a hint to the partner when connected and live. */
@@ -978,6 +979,9 @@ export function createSyncClient(
             throw new Error('signature does not verify');
           }
           const wire = sealOpWith(params, () => sig);
+          // A stop, restart or fault while the key was signing already resolved this write and
+          // cleared `sealed`: keep no copy of its payload in a client that is gone.
+          if (!writes.has(effect.opId)) return;
           sealed.set(effect.opId, {
             counter: effect.counter,
             hlc: effect.hlc,

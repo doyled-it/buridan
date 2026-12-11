@@ -399,7 +399,6 @@ describe('sync client reducer: connection', () => {
     expect(ofType(again, 'open_connection')).toHaveLength(1);
     expect(h.state.phase).toBe('opening');
     // Writes are still accepted: the space is not declared gone.
-    expect(h.state.deletedAtMs).toBeNull();
 
     // A stale frame for a connection that is down does nothing.
     const late = new Harness();
