@@ -210,3 +210,14 @@ Names of the events and effects, the backoff constants (in `limits.ts`), the
   `maybe_saved` op may be unsaved if the commit failed, so the app checks the outbox and the log
   for that counter before writing it again: if it is there it is saved once, if not it may be
   written again.
+- **A late frame leaves a hole that heals through the gap timer.** When an op arrives after
+  later ones from the same author, the stream waits with a gap. The 60 second gap timer drops
+  the connection and the client reconnects after a doubled backoff, which delivers the missing
+  op. Nothing wedges and nothing is lost; the retained op stays persisted meanwhile.
+- **A relay reset that renumbers the log.** After a reset and refill the new seqs can fall below
+  a phone's cursor, so its own echo never arrives in a catch-up from that cursor. When the relay
+  answers a resent put with `counter_gap` (it already holds the counter) and the echo is
+  overdue, the client resets its cursor to 0 and reads the log again, once, until an echo
+  lands. The retained wires are kept and nothing is sealed again.
+- **`gone` and `space_deleted` are not verified against the tombstone here.** Checking the
+  tombstone and `leave_sig` before a space counts as ended belongs to the app epic.
