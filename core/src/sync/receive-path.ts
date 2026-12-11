@@ -197,6 +197,13 @@ function applyFields(model: ModelState, f: OpFields, roster: Roster): Applied {
   }
 }
 
+/** Compile-time exhaustiveness: the argument is `never` once every case is handled. */
+export function assertNever(x: never): never {
+  throw new Error(
+    `receive path: unhandled outcome ${JSON.stringify(x, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v))}`,
+  );
+}
+
 const BUCKET = 256n;
 
 /** The ciphertext hash the receiver recorded when it accepted (device, counter). */
@@ -290,8 +297,16 @@ class Accumulator {
         case 'consumed_bad_item':
           this.note('bad_item', o.device, o.counter, o.reason);
           break;
-        default:
+        // Kept nothing: the receiver holds these, or they are never valid. Listed so that a new
+        // ReceiveOutcome kind is a compile error here instead of being dropped.
+        case 'duplicate':
+        case 'gap':
+        case 'parked':
+        case 'dropped_bad_sig':
+        case 'rejected':
           break;
+        default:
+          assertNever(o);
       }
     });
   }

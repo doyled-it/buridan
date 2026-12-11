@@ -9,6 +9,7 @@ import type { ReceiveOutcome, ReceiverState } from '../../src/sync/receive';
 import { createReceiverState, receiveOp } from '../../src/sync/receive';
 import { decodeReceiverState } from '../../src/sync/receiver-codec';
 import {
+  assertNever,
   openGapsOf,
   processOps,
   reapplyUnknown,
@@ -611,5 +612,15 @@ describe('reapplyUnknown', () => {
       { code: 'bad_item', device: A.hex, counter: 2n, reason: 'payload_invalid' },
     ]);
     expect(model.ideas.size).toBe(0);
+  });
+});
+
+describe('assertNever', () => {
+  it('only accepts a value the compiler has narrowed to never, and throws if one arrives', () => {
+    // The outcome switch in receive-path.ts ends in assertNever(o): a new ReceiveOutcome kind
+    // makes that call a type error. This line pins the guard's own signature.
+    const outcome = { type: 'duplicate', device: A.hex, counter: 1n } as ReceiveOutcome;
+    // @ts-expect-error a ReceiveOutcome is not never
+    expect(() => assertNever(outcome)).toThrow('unhandled');
   });
 });
