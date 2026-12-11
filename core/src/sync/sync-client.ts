@@ -359,6 +359,10 @@ export type SyncEvent =
     }
   | { type: 'ops'; conn: number; items: readonly FrameItem[] }
   | { type: 'caught_up'; conn: number; headSeq: bigint }
+  /**
+   * The relay says the couple left. The frame has no `leave_sig`, so it is only a hint: the client
+   * reconnects through the backoff and counts it like a `not_found` handshake.
+   */
   | { type: 'space_deleted'; conn: number; deletedAtMs: bigint }
   /** The `closed` frame, or the refusal from `open`. */
   | { type: 'closed'; conn: number; reason: SyncCloseReason }
@@ -963,6 +967,21 @@ function onStart(
   return openConnection(next, fx);
 }
 
+/** Counts one refused handshake (or its stand-in) toward the end-of-space record and shows `cannot_reach`. */
+function countUnreachable(
+  state: SyncClientState,
+  kind: 'not_found' | 'unauthenticated',
+  now: bigint,
+  fx: Fx,
+): SyncClientState {
+  fx.push({ type: 'unreachable_attempt', kind, atMs: now });
+  const unreachable = {
+    sinceMs: state.unreachable?.sinceMs ?? now,
+    attempts: (state.unreachable?.attempts ?? 0) + 1,
+  };
+  return raise({ ...state, unreachable }, fx, 'cannot_reach');
+}
+
 function onClosed(
   state: SyncClientState,
   reason: SyncCloseReason,
@@ -991,16 +1010,9 @@ function onClosed(
     case 'gone':
       return stopSpace(state, fx, null, false);
     case 'not_found':
-    case 'unauthenticated': {
+    case 'unauthenticated':
       // One of these alone never ends a space (sync protocol 5.2): count it, show it, keep trying.
-      fx.push({ type: 'unreachable_attempt', kind: reason.kind, atMs: now });
-      const unreachable = {
-        sinceMs: state.unreachable?.sinceMs ?? now,
-        attempts: (state.unreachable?.attempts ?? 0) + 1,
-      };
-      const next = raise({ ...state, unreachable }, fx, 'cannot_reach');
-      return backOff(next, now, fx, false);
-    }
+      return backOff(countUnreachable(state, reason.kind, now, fx), now, fx, false);
     case 'bad_request':
     case 'ended':
     case 'network':
@@ -1892,7 +1904,12 @@ export function step(state: SyncClientState, event: SyncEvent, now: bigint): Syn
       if (state.phase !== 'catching_up') return done(state);
       return done(pump({ ...state, caughtUpPending: true }, now, fx));
     case 'space_deleted':
-      return done(stopSpace(state, fx, event.deletedAtMs, true));
+      // The frame carries no `leave_sig`, so it proves nothing (the tombstone check is the app's,
+      // a known limit). It is a hint that the space may be gone: drop the connection and go through
+      // the normal backoff, counting it like a `not_found` handshake. Only a handshake that really
+      // fails repeatedly (sync protocol 5.2) can end the space, and the app decides that.
+      if (!OPEN_PHASES.has(state.phase)) return done(state);
+      return done(backOff(countUnreachable(state, 'not_found', now, fx), now, fx, true));
     case 'closed':
       if (!OPEN_PHASES.has(state.phase)) return done(state);
       return done(onClosed(state, event.reason, now, fx));

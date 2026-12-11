@@ -901,7 +901,7 @@ describe('sync client write path', () => {
 
     const gone = new H();
     gone.live(null);
-    gone.send({ type: 'space_deleted', conn: gone.state.conn, deletedAtMs: 1n });
+    gone.send({ type: 'closed', conn: gone.state.conn, reason: { kind: 'gone' } });
     expect(gone.send({ type: 'write', id: 1, draft: draft(1) })).toEqual([
       { type: 'write_rejected', opId: 1, reason: 'space_deleted' },
     ]);

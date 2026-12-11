@@ -377,30 +377,48 @@ describe('sync client reducer: connection', () => {
     expect(h.state.unreachable).toBeNull();
   });
 
-  it('space_deleted stops the client and surfaces a notice', () => {
+  it('a space_deleted frame is a hint: the client reconnects and counts it toward end-of-space, it never stops on the frame alone', () => {
     const h = new Harness();
     h.connect();
     h.batch([item(1n, applied(A, 1n))]);
     h.send({ type: 'caught_up', conn: 1, headSeq: 1n });
     const fx = h.send({ type: 'space_deleted', conn: 1, deletedAtMs: 99n });
     expect(ofType(fx, 'close_connection')).toEqual([{ type: 'close_connection', conn: 1 }]);
-    expect(ofType(fx, 'notice')).toEqual([{ type: 'notice', code: 'space_deleted' }]);
+    // Counted like a `not_found` handshake, shown as unreachable, never as a deleted space.
+    expect(ofType(fx, 'unreachable_attempt')).toEqual([
+      { type: 'unreachable_attempt', kind: 'not_found', atMs: T0 },
+    ]);
+    expect(ofType(fx, 'notice')).toEqual([{ type: 'notice', code: 'cannot_reach' }]);
+    expect(fx.some((e) => e.type === 'notice' && e.code === 'space_deleted')).toBe(false);
     expect(ofType(fx, 'set_status')).toEqual([{ type: 'set_status', status: 'offline' }]);
-    expect(h.state.phase).toBe('stopped');
-    expect(h.state.deletedAtMs).toBe(99n);
-    // Nothing starts again.
-    expect(h.send({ type: 'retry' })).toEqual([]);
-    expect(h.send({ type: 'timer_fired', id: RECONNECT_TIMER })).toEqual([]);
-    expect(h.send({ type: 'ops', conn: 1, items: frame(2) })).toEqual([]);
-    expect(h.send({ type: 'closed', conn: 1, reason: { kind: 'network' } })).toEqual([]);
+    expect(h.state.phase).toBe('offline');
+    expect(h.state.unreachable?.attempts).toBe(1);
+    // The normal backoff reopens it.
+    const timer = ofType(fx, 'set_timer').find((e) => e.id === RECONNECT_TIMER);
+    expect(timer).toBeDefined();
+    const again = h.send({ type: 'timer_fired', id: RECONNECT_TIMER });
+    expect(ofType(again, 'open_connection')).toHaveLength(1);
+    expect(h.state.phase).toBe('opening');
+    // Writes are still accepted: the space is not declared gone.
+    expect(h.state.deletedAtMs).toBeNull();
 
-    // A `gone` close (the tombstone case) ends it the same way.
+    // A stale frame for a connection that is down does nothing.
+    const late = new Harness();
+    late.connect();
+    late.send({ type: 'closed', conn: 1, reason: { kind: 'network' } });
+    expect(late.send({ type: 'space_deleted', conn: 1, deletedAtMs: 1n })).toEqual([]);
+  });
+
+  it('a gone handshake (the tombstone) stops the client and surfaces a notice', () => {
     const g = new Harness();
     g.send({ type: 'start', coupleId: COUPLE, persisted: null });
     const gf = g.send({ type: 'closed', conn: 1, reason: { kind: 'gone' } });
     expect(ofType(gf, 'notice')).toEqual([{ type: 'notice', code: 'space_deleted' }]);
     expect(g.state.phase).toBe('stopped');
     expect(ofType(gf, 'set_timer')).toEqual([]);
+    // Nothing starts again.
+    expect(g.send({ type: 'retry' })).toEqual([]);
+    expect(g.send({ type: 'timer_fired', id: RECONNECT_TIMER })).toEqual([]);
   });
 
   it('unsupported_version asks for an update and does not retry in a loop', () => {
