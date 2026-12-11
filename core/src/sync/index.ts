@@ -41,3 +41,26 @@ export type {
   StartOverReason,
 } from './joiner-session';
 export * from './receiver-codec';
+export {
+  COMMIT_RETRY_TIMER,
+  GAP_TIMER_PREFIX,
+  RECONNECT_TIMER,
+  backoffMs,
+  initialSyncState,
+  statusOf,
+  step as syncStep,
+} from './sync-client';
+export type {
+  FrameItem,
+  ProcessedItem,
+  ProcessedParts,
+  SyncClientState,
+  SyncEffect,
+  SyncEvent,
+  SyncNotice,
+  SyncNoticeCode,
+  SyncPhase,
+  SyncReady,
+  SyncStatus,
+  SyncStepResult,
+} from './sync-client';

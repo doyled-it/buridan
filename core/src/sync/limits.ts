@@ -33,3 +33,22 @@ export const JOIN_WAIT_MS = 120000;
 export const JOIN_TTL_MS = 600000;
 /** How often the inviter and joiner poll the join status route (2 s). */
 export const JOIN_POLL_MS = 2000;
+
+// Sync client timers and bounds (sync-client design, "Cursor" and "Connection").
+
+/** First reconnect delay after a failed or dropped connection, in ms. Doubles per failure. */
+export const BACKOFF_BASE_MS = 1000;
+/** Longest reconnect delay, in ms (5 min). The app also reconnects at once when it is foregrounded. */
+export const BACKOFF_CAP_MS = 300000;
+/** Longest wait the client honours from a relay `rate_limited` hello, in ms (2 min), whatever the relay says. */
+export const RATE_LIMIT_WAIT_MAX_MS = 120000;
+/** First delay before a failed Store commit is tried again, in ms. Doubles per failure. */
+export const COMMIT_RETRY_MS = 1000;
+/** How many times a failed commit is retried before the client surfaces `storage_failed` and reconnects. */
+export const COMMIT_MAX_RETRIES = 3;
+/** Most `ops` frames held while an earlier one is still being applied and saved. */
+export const MAX_QUEUED_BATCHES = 64;
+/** The WebSocket protocol version this client speaks in `hello` (sync protocol 5.1). */
+export const SYNC_PROTO = 1;
+/** The key epoch this client speaks in `hello`; always 1 in stage 1a. */
+export const SYNC_EPOCH = 1;
