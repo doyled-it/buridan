@@ -11,14 +11,12 @@ import type { ModelOpFailure } from './model-bridge';
 import type { PersistedOp } from './ports';
 import { receiveOp, resumeStopped } from './receive';
 import type {
-  ConsumedReason,
   OpFields,
   ReceiveContext,
   ReceiveOutcome,
   ReceiveResult,
   ReceiverState,
   StopReason,
-  UpdateReason,
 } from './receive';
 import { encodeReceiverState } from './receiver-codec';
 import { OpenError, openInner, parseWire, verifyWireSig } from './seal';
@@ -46,17 +44,21 @@ import type { FrameItem, ProcessedItem } from './sync-client';
 // wire and applies it directly; it never goes back through `receiveOp`.
 //
 // The model is the one input that is changed in place, because `applyOp` is in place by
-// design (a rolled-back commit makes the driver rebuild the model from the Store). The
-// receiver state, the items, the keys and every set are never mutated.
+// design. The receiver state, the items, the keys and every set are never mutated.
+// RELOAD CONTRACT: `processOps`, `resumeAndApply` and `reapplyUnknown` change the model
+// before anything is committed, so the driver must reload the model, the receiver and the
+// hlc from the Store after a failed commit AND after any throw from these functions (a
+// throw can come after earlier ops of the batch already changed the model).
+//
+// Notices. The reducer already raises `update_required`, `equivocation` and `bad_item` for
+// consumed bad items from the outcomes in `items`. This layer returns only what the reducer
+// cannot see: payloads the model could not use.
 
-/** What the driver surfaces. `bad_item` also covers a payload the model could not use. */
-export type ReceiveNoticeCode = 'bad_item' | 'update_required' | 'equivocation';
+/** The reducer's `bad_item` code: the driver raises it for each notice returned here. */
+export type ReceiveNoticeCode = 'bad_item';
 
 /** A closed set of reasons. Never carries payload text or relay text. */
 export type ReceiveNoticeReason =
-  | ConsumedReason
-  | UpdateReason
-  | 'equivocation'
   | ModelOpFailure
   /** The model's validator refused a payload that was valid JSON. */
   | 'payload_invalid'
@@ -111,6 +113,7 @@ export type ReceiveBatch = {
   stopped: Record<string, StopReason>;
   /** Authors with a gap-buffered item in the new receiver (the `ops_processed.openGaps` field). */
   openGaps: string[];
+  /** Payload-level notices only (see the header); stream stops and consumed items are in `items`. */
   notices: ReceiveNotice[];
 };
 
@@ -148,13 +151,19 @@ export type ReapplyStatus =
 
 export type ReapplyInput = {
   receiver: ReceiverState;
+  /** Changed in place. */
   model: ModelState;
+  /** The stored clock value (`PersistedSync.hlc`). */
+  hlc: bigint;
+  nowMs: bigint;
   coupleKey: Uint8Array;
   knownOpTypes?: ReadonlySet<number>;
   ops: readonly StoredWire[];
 };
 
 export type ReapplyResult = {
+  /** The clock value after observing the hlc of every op that reached the model. */
+  hlc: bigint;
   results: { device: string; counter: bigint; status: ReapplyStatus }[];
   notices: ReceiveNotice[];
 };
@@ -262,13 +271,8 @@ class Accumulator {
     this.order += 1;
   }
 
-  private note(
-    code: ReceiveNoticeCode,
-    device: string,
-    counter: bigint,
-    reason: ReceiveNoticeReason,
-  ) {
-    this.notices.push({ code, device, counter, reason });
+  private note(device: string, counter: bigint, reason: ReceiveNoticeReason) {
+    this.notices.push({ code: 'bad_item', device, counter, reason });
   }
 
   /** Handles `[outcome, ...followUps]` of one receiver call. `mainWire` is the item that ran. */
@@ -282,23 +286,18 @@ class Accumulator {
           // A flagged hlc is not adopted by the clock; the op still keeps the author's value.
           this.clock.receive(o.hlc, this.nowNumber);
           const a = applyFields(this.model, o, roster);
-          if (a.status === 'failed') this.note('bad_item', o.device, o.counter, a.reason);
+          if (a.status === 'failed') this.note(o.device, o.counter, a.reason);
           break;
         }
         case 'skipped_unknown_type':
           this.log(o.device, o.counter, o.raw);
           break;
+        // No notice from here: the reducer raises these from `items` (stream stops, consumed
+        // bad items). Others kept nothing: the receiver holds them or they are never valid.
+        // All are listed so that a new ReceiveOutcome kind is a compile error, not a drop.
         case 'update_required':
-          this.note('update_required', o.device, o.counter, o.reason);
-          break;
         case 'equivocation':
-          this.note('equivocation', o.device, o.counter, 'equivocation');
-          break;
         case 'consumed_bad_item':
-          this.note('bad_item', o.device, o.counter, o.reason);
-          break;
-        // Kept nothing: the receiver holds these, or they are never valid. Listed so that a new
-        // ReceiveOutcome kind is a compile error here instead of being dropped.
         case 'duplicate':
         case 'gap':
         case 'parked':
@@ -344,7 +343,11 @@ function headerDevice(wire: Uint8Array): string | null {
 /**
  * Runs every item of one `ops` frame through the receiver and into the model. The result
  * holds the new receiver, the clock, the per-item results and the commit parts, in the
- * shape of the reducer's `ops_processed` event. `input.model` is changed in place.
+ * shape of the reducer's `ops_processed` event.
+ *
+ * `input.model` is changed in place, before anything is committed. The driver must reload
+ * the model, the receiver and the hlc from the Store on a failed commit AND on any throw
+ * from this function.
  */
 export function processOps(input: ProcessOpsInput): ProcessOpsResult {
   const ctx = contextOf(input);
@@ -366,6 +369,9 @@ export function processOps(input: ProcessOpsInput): ProcessOpsResult {
  * `resumeStopped`, re-feeds its stored raw item and applies what that runs, as `processOps`
  * does. The driver commits `parts`, then emits the reducer's `stream_resumed`. A stream that
  * is not stopped, or stopped for equivocation, comes back unchanged with a `rejected` outcome.
+ *
+ * `input.model` is changed in place, before the commit: reload the model, the receiver and
+ * the hlc from the Store on a failed commit AND on any throw from this function.
  */
 export function resumeAndApply(input: ResumeInput): ResumeResult {
   const ctx = contextOf(input);
@@ -383,13 +389,22 @@ export function resumeAndApply(input: ResumeInput): ResumeResult {
  * `KNOWN_OP_TYPES`), with `parseWire`, `openInner`, `toModelOp` and `applyOp`; never
  * through `receiveOp`, because their counters are already consumed. Applying is idempotent,
  * so the whole log can be passed. The roster comes from `receiver` plus our own device, so
- * our own ops apply before our `device_add` lands. `input.model` is changed in place.
+ * our own ops apply before our `device_add` lands.
+ *
+ * Every op that reaches the model also feeds `HlcClock.receive` (as in `processOps`), so an
+ * op skipped as unknown and applied after an update cannot leave our clock behind it. A
+ * flagged (too far ahead) hlc is not adopted. The new value is `result.hlc`; commit it.
+ *
+ * `input.model` is changed in place: reload the model, the receiver and the hlc from the
+ * Store on a failed commit AND on any throw from this function.
  */
 export function reapplyUnknown(input: ReapplyInput): ReapplyResult {
   const known = input.knownOpTypes ?? KNOWN_OP_TYPES;
   const roster = rosterOf(input.receiver);
   const notices: ReceiveNotice[] = [];
   const results: ReapplyResult['results'] = [];
+  const clock = new HlcClock(input.hlc);
+  const nowNumber = Number(input.nowMs);
   for (const stored of input.ops) {
     const { device, counter } = stored;
     const done = (status: ReapplyStatus) => results.push({ device, counter, status });
@@ -424,6 +439,7 @@ export function reapplyUnknown(input: ReapplyInput): ReapplyResult {
       done('still_unknown');
       continue;
     }
+    clock.receive(fields.hlc, nowNumber);
     const a = applyFields(input.model, fields, roster);
     if (a.status === 'failed') {
       notices.push({ code: 'bad_item', device, counter, reason: a.reason });
@@ -432,5 +448,5 @@ export function reapplyUnknown(input: ReapplyInput): ReapplyResult {
       done(a.status);
     }
   }
-  return { results, notices };
+  return { hlc: clock.value, results, notices };
 }

@@ -107,6 +107,39 @@ function input(items: Uint8Array[], over: Partial<ProcessOpsInput> = {}): Proces
   };
 }
 
+/** Runs one frame through processOps and the real reducer; returns the effects after commit_done. */
+function viaReducer(wires: Uint8Array[], over: Partial<ProcessOpsInput> = {}) {
+  let state: SyncClientState = initialSyncState();
+  const send = (event: SyncEvent): SyncEffect[] => {
+    const r = syncStep(state, event, 1_000_000n);
+    state = r.state;
+    return r.effects;
+  };
+  send({ type: 'start', coupleId, persisted: null });
+  send({ type: 'connection_opened', conn: state.conn });
+  send({
+    type: 'ready',
+    conn: state.conn,
+    headSeq: 10n,
+    yourLastCounter: 0n,
+    expiresAtMs: 9_999_999n,
+    partnerOnline: true,
+  });
+  const fx = send({ type: 'ops', conn: state.conn, items: frame(...wires) });
+  const dispatched = fx.find((e) => e.type === 'process_ops');
+  if (dispatched?.type !== 'process_ops') throw new Error('no process_ops');
+  const out = processOps(input([], { ...over, items: [...dispatched.items] }));
+  send({
+    type: 'ops_processed',
+    batchId: dispatched.batchId,
+    items: out.items,
+    parts: out.parts,
+    stopped: out.stopped,
+    openGaps: out.openGaps,
+  });
+  return { out, effects: send({ type: 'commit_done', batchId: dispatched.batchId }) };
+}
+
 const ideaKeys = (m: ReturnType<typeof createState>): string[] => [...m.ideas.keys()].sort();
 const types = (os: readonly ReceiveOutcome[]): string[] => os.map((o) => o.type);
 
@@ -302,6 +335,8 @@ describe('processOps', () => {
 
     // After the update widens the set, the stored wire is opened and applied directly.
     const r = reapplyUnknown({
+      hlc: 0n,
+      nowMs: NOW,
       receiver: first.receiver,
       model,
       coupleKey,
@@ -313,6 +348,8 @@ describe('processOps', () => {
     // Still narrow: nothing applies and the item is reported as still unknown.
     const model2 = createState();
     const still = reapplyUnknown({
+      hlc: 0n,
+      nowMs: NOW,
       receiver: first.receiver,
       model: model2,
       coupleKey,
@@ -331,9 +368,12 @@ describe('processOps', () => {
       type: 'update_required',
       reason: 'unknown_critical_type',
     });
-    expect(r.notices).toEqual([
-      { code: 'update_required', device: A.hex, counter: 1n, reason: 'unknown_critical_type' },
-    ]);
+    // This layer adds no notice for a stop: the reducer raises it once the stop is committed.
+    expect(r.notices).toEqual([]);
+    const stopFx = viaReducer([crit], { knownOpTypes: new Set() }).effects;
+    expect(stopFx).toContainEqual(
+      expect.objectContaining({ type: 'notice', code: 'update_required', device: A.hex }),
+    );
     expect(r.stopped).toEqual({ [A.hex]: 'unknown_critical_type' });
     expect(r.receiver.stopped[A.hex]?.raw).toEqual(crit);
     expect(r.parts.appliedOps).toEqual([]);
@@ -343,9 +383,10 @@ describe('processOps', () => {
     const other = seal(A, 1n, OP.IDEA_CREATE, create('other'), { nonce: ramp(24, 99) });
     const e = processOps(input([one, other]));
     expect(e.items[1]?.outcome.type).toBe('equivocation');
-    expect(e.notices).toEqual([
-      { code: 'equivocation', device: A.hex, counter: 1n, reason: 'equivocation' },
-    ]);
+    expect(e.notices).toEqual([]);
+    expect(viaReducer([one, other]).effects).toContainEqual(
+      expect.objectContaining({ type: 'notice', code: 'equivocation', device: A.hex }),
+    );
     expect(e.stopped).toEqual({ [A.hex]: 'equivocation' });
     expect(stoppedOf(e.receiver)).toEqual(e.stopped);
   });
@@ -390,7 +431,7 @@ describe('processOps', () => {
     });
     expect(again.outcome.type).toBe('update_required');
     expect(again.stopped).toEqual({ [A.hex]: 'unknown_critical_type' });
-    expect(again.notices).toHaveLength(1);
+    expect(again.notices).toEqual([]);
     expect(ideaKeys(model2)).toEqual([]);
   });
 
@@ -448,6 +489,8 @@ describe('processOps', () => {
     const mine = idea(B, 1n, 'mine');
     const model = createState();
     const r = reapplyUnknown({
+      hlc: 0n,
+      nowMs: NOW,
       receiver: joiner,
       model,
       coupleKey,
@@ -570,15 +613,65 @@ describe('processOps', () => {
     expect(openGapsOf(r.receiver)).toEqual([A.hex]);
   });
 
-  it('consumed_bad_item becomes a bad_item notice with its closed reason', () => {
+  it('consumed_bad_item adds no notice here: the reducer raises bad_item from the outcome', () => {
     const r = processOps(input([idea(A, 1n)], { coupleKey: wrongKey }));
-    expect(r.notices).toEqual([{ code: 'bad_item', device: A.hex, counter: 1n, reason: 'aead' }]);
+    expect(r.notices).toEqual([]);
+    const fx = viaReducer([idea(A, 1n)], { coupleKey: wrongKey }).effects;
+    expect(fx).toContainEqual(
+      expect.objectContaining({ type: 'notice', code: 'bad_item', device: A.hex }),
+    );
   });
 });
 
 describe('reapplyUnknown', () => {
+  it('a reapplied unknown op feeds the HLC clock', () => {
+    // A future-version op from a partner whose clock runs an hour fast is skipped, then applied.
+    const fast = hlcAt(NOW + HOUR, 7n);
+    const w = seal(A, 1n, OP.IDEA_CREATE, create('fast'), { hlc: fast });
+    const first = processOps(input([w], { knownOpTypes: new Set() }));
+    expect(first.items[0]?.outcome.type).toBe('skipped_unknown_type');
+    const own = hlcAt(NOW - 10n);
+    const r = reapplyUnknown({
+      receiver: first.receiver,
+      model: createState(),
+      hlc: own,
+      nowMs: NOW,
+      coupleKey,
+      knownOpTypes: KNOWN_OP_TYPES,
+      ops: first.parts.appliedOps,
+    });
+    expect(r.results[0]?.status).toBe('applied');
+    expect(r.hlc).toBe(fast);
+    expect(new HlcClock(r.hlc).send(Number(NOW))).toBeGreaterThan(fast);
+
+    // Not yet known: the clock is left alone. A too-far-ahead hlc is not adopted.
+    const still = reapplyUnknown({
+      receiver: first.receiver,
+      model: createState(),
+      hlc: own,
+      nowMs: NOW,
+      coupleKey,
+      knownOpTypes: new Set(),
+      ops: first.parts.appliedOps,
+    });
+    expect(still.hlc).toBe(own);
+    const far = seal(A, 1n, OP.IDEA_CREATE, create('far'), { hlc: hlcAt(NOW + 48n * HOUR) });
+    const flagged = reapplyUnknown({
+      receiver: first.receiver,
+      model: createState(),
+      hlc: own,
+      nowMs: NOW,
+      coupleKey,
+      ops: [{ device: A.hex, counter: 1n, wire: far }],
+    });
+    expect(flagged.results[0]?.status).toBe('applied');
+    expect(flagged.hlc).toBe(own);
+  });
+
   it('reports unreadable stored wires instead of throwing', () => {
     const r = reapplyUnknown({
+      hlc: 0n,
+      nowMs: NOW,
       receiver: bothOnRoster(),
       model: createState(),
       coupleKey,
@@ -598,6 +691,8 @@ describe('reapplyUnknown', () => {
     const bad = seal(A, 2n, OP.IDEA_CREATE, { kind: 'zzz', fields: {} });
     const model = createState();
     const r = reapplyUnknown({
+      hlc: 0n,
+      nowMs: NOW,
       receiver: bothOnRoster(),
       model,
       coupleKey,
