@@ -89,3 +89,5 @@ export type {
 } from './receive-path';
 export * from './sync-driver';
 export * from './solo-writer';
+export * from './prepairing-outbox';
+export * from './initial-sync';

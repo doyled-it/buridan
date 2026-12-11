@@ -22,9 +22,10 @@
 //     for an answer that will never come;
 //   - `stop` cancels every timer, closes the socket and no event reaches the reducer afterwards.
 //
-// Not here: the real pre-pairing `Outbox` (`enqueuePrePairing`) and unsealed pre-pairing writes
-// are task 8b. This driver starts after pairing, with a receiver state in the Store (or the
-// roster in the config); there is no `enqueuePrePairing` and nothing stubs it.
+// Not here: the pairing `Outbox` and the unsealed pre-pairing writes. They are
+// `prepairing-outbox.ts` and `solo-writer.ts`; this driver starts after pairing, with a receiver
+// state in the Store (the Outbox and `initialSyncForJoiner` create it) or the roster in the
+// config, and it uploads what the Outbox put in the couple's outbox.
 //
 // Selectors read memory only. `partnerStalled` is defined at its method.
 
