@@ -1021,4 +1021,92 @@ describe('sync client write path', () => {
     expect(putIds(done)).toEqual(['1']);
     expect(h.state.notices).not.toContainEqual({ code: 'storage_failed' });
   });
+
+  describe('a relay reset that renumbers the log', () => {
+    /** A client with a saved cursor of 5, one own op of counter 1 sent and acked, live on a head of 6. */
+    function acked() {
+      const h = new H();
+      h.start(persisted({ since: 5n }));
+      h.open();
+      h.ready({ headSeq: 6n, yourLastCounter: 0n });
+      h.caughtUp(6n);
+      const w = h.writeCommitted();
+      h.ack(1n);
+      return { h, w };
+    }
+
+    it('a counter_gap nack for an overdue echo resets the cursor to 0 and reconnects without re-sealing', () => {
+      const { h, w } = acked();
+      // The echo does not come; the timer resends the same wire after ECHO_TIMEOUT_MS.
+      const at = h.now + BigInt(ECHO_TIMEOUT_MS);
+      const again = h.send({ type: 'timer_fired', id: OUTBOX_TIMER }, at);
+      expect(puts(again)).toEqual([
+        { type: 'send_put', conn: h.state.conn, id: '1', wire: w.wire },
+      ]);
+
+      const fx = h.nack(1n, { code: 'counter_gap', expected: 3n });
+      expect(ofType(fx, 'close_connection')).toEqual([
+        { type: 'close_connection', conn: h.state.conn },
+      ]);
+      const commit = ofType(fx, 'commit')[0]!;
+      expect(commit.batch.since).toBe(0n);
+      expect(commit.batch.firstUnretained).toEqual({});
+      expect(commit.batch.lastAppliedSeq).toEqual({});
+      expect(ofType(fx, 'seal_op')).toEqual([]);
+      expect(puts(fx)).toEqual([]);
+      expect(h.outboxCounters()).toEqual([1n]);
+
+      const done = h.send({ type: 'commit_done', batchId: commit.batchId });
+      expect(ofType(done, 'open_connection')).toEqual([
+        { type: 'open_connection', conn: 2, since: 0n },
+      ]);
+      expect(h.outboxCounters()).toEqual([1n]);
+      expect(h.state.outbox[0]?.wire).toEqual(w.wire);
+      expect(ofType(h.log, 'seal_op')).toHaveLength(1);
+    });
+
+    it('a counter_gap nack for an echo that is not overdue yet is only an ack (no reset)', () => {
+      const { h } = acked();
+      const fx = h.nack(1n, { code: 'counter_gap', expected: 3n });
+      expect(ofType(fx, 'commit')).toEqual([]);
+      expect(ofType(fx, 'close_connection')).toEqual([]);
+      expect(h.state.outbox[0]?.status).toBe('sent');
+    });
+
+    it('a connection that read the log from the start has nothing to re-read', () => {
+      const h = new H();
+      h.live(null);
+      h.writeCommitted();
+      h.ack(1n);
+      const at = h.now + BigInt(ECHO_TIMEOUT_MS);
+      h.send({ type: 'timer_fired', id: OUTBOX_TIMER }, at);
+      const fx = h.nack(1n, { code: 'counter_gap', expected: 3n });
+      expect(ofType(fx, 'commit')).toEqual([]);
+      expect(ofType(fx, 'close_connection')).toEqual([]);
+      expect(h.state.outbox[0]?.status).toBe('sent');
+    });
+
+    it('a relay that keeps saying so is re-read once, not in a loop, until an echo lands', () => {
+      const { h, w } = acked();
+      h.send({ type: 'timer_fired', id: OUTBOX_TIMER }, h.now + BigInt(ECHO_TIMEOUT_MS));
+      const first = h.nack(1n, { code: 'counter_gap', expected: 3n });
+      const commit = ofType(first, 'commit')[0]!;
+      h.send({ type: 'commit_done', batchId: commit.batchId });
+      // The reconnect after the reset reads the whole log; still no echo, the put is nacked again.
+      h.open();
+      h.ready({ headSeq: 6n, yourLastCounter: 1n });
+      expect(putIds(h.caughtUp(6n))).toEqual(['1']);
+      const quick = h.nack(1n, { code: 'counter_gap', expected: 3n });
+      expect(ofType(quick, 'commit')).toEqual([]);
+      // Even after another echo timeout the reset is not repeated.
+      h.send({ type: 'timer_fired', id: OUTBOX_TIMER }, h.now + BigInt(ECHO_TIMEOUT_MS));
+      const late = h.nack(1n, { code: 'counter_gap', expected: 3n });
+      expect(ofType(late, 'commit')).toEqual([]);
+      expect(ofType(late, 'close_connection')).toEqual([]);
+      // An echo is progress: the next renumbering is handled again.
+      h.frame([{ seq: 1n, env: w.wire!, outcome: applied(SELF.hex, 1n) }]);
+      expect(h.outboxCounters()).toEqual([]);
+      expect(h.state.logRereadDone).toBe(false);
+    });
+  });
 });

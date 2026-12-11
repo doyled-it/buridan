@@ -166,6 +166,8 @@ export type OutboxEntry = {
   readonly status: OutboxStatus;
   /** When it became `inflight` (put sent) or `sent` (acked), in ms. */
   readonly at: bigint;
+  /** When a put of it was first sent in this run (ms), or 0 if none was. Cleared by a log re-read. */
+  readonly firstSentAt: bigint;
   /** Times it was sent again for a missing ack or echo. */
   readonly resends: number;
 };
@@ -322,6 +324,11 @@ export type SyncClientState = {
   readonly outboxTimerAt: bigint | null;
   /** A rollback was found and the cursor reset is waiting for its commit. */
   readonly resetPending: boolean;
+  /**
+   * The log was re-read from 0 because a renumbered log hid our echo (see `onNack`). Set once, so a
+   * lying relay cannot make the client loop; cleared when an echo removes an outbox entry.
+   */
+  readonly logRereadDone: boolean;
   readonly wiresReq: WiresRequest | null;
   /** `load_own_wires` was already asked on this connection (once per connection). */
   readonly wiresRequested: boolean;
@@ -512,6 +519,7 @@ export function initialSyncState(): SyncClientState {
     putFailures: 0,
     outboxTimerAt: null,
     resetPending: false,
+    logRereadDone: false,
     wiresReq: null,
     wiresRequested: false,
     nextReqId: 1,
@@ -785,7 +793,14 @@ function flush(state: SyncClientState, now: bigint, fx: Fx): SyncClientState {
   const next = s.outbox.find((o) => o.status === 'pending');
   if (next === undefined) return s;
   fx.push({ type: 'send_put', conn: s.conn, id: String(next.counter), wire: next.wire.slice() });
-  return { ...s, outbox: patchEntry(s.outbox, next.counter, { status: 'inflight', at: now }) };
+  return {
+    ...s,
+    outbox: patchEntry(s.outbox, next.counter, {
+      status: 'inflight',
+      at: now,
+      firstSentAt: next.firstSentAt === 0n ? now : next.firstSentAt,
+    }),
+  };
 }
 
 /** The first thing a free worker does: save a cursor reset, seal a write, process a batch. */
@@ -935,6 +950,7 @@ function onStart(
       persisted: true,
       status: 'pending',
       at: 0n,
+      firstSentAt: 0n,
       resends: 0,
     });
   }
@@ -1375,6 +1391,8 @@ function onCommitDone(
     appliedCounters: { ...n.applied },
     outbox:
       n.gone.length === 0 ? state.outbox : state.outbox.filter((o) => !n.gone.includes(o.counter)),
+    // An echo is progress: a later renumbered log is handled again.
+    logRereadDone: n.gone.length > 0 ? false : state.logRereadDone,
     work: null,
   };
   fx.push({ type: 'cancel_timer', id: COMMIT_RETRY_TIMER });
@@ -1657,6 +1675,7 @@ function onWriteCommitted(
       persisted: true,
       status: 'pending',
       at: 0n,
+      firstSentAt: 0n,
       resends: 0,
     }),
   };
@@ -1729,6 +1748,7 @@ function onNack(
       if (expected > target.counter) {
         // The relay already holds this counter: an ack for sending purposes. The op stays in the
         // outbox until its echo returns.
+        if (renumbered(state, target, now)) return rereadLog(state, now, fx);
         return flush(accepted(markSent(state, target, now), fx), now, fx);
       }
       // The relay is behind: send again from `expected`, in order, exactly as sealed. A wire that
@@ -1776,6 +1796,50 @@ function onNack(
   }
 }
 
+/**
+ * The relay holds our op (`counter_gap` with `expected` above it) yet its echo is overdue, and this
+ * connection read the log from a cursor above 0. After a relay reset and refill the log is
+ * renumbered, so the echo can sit below our cursor and a catch-up from there never delivers it.
+ * Once per run, until an echo lands (a lying relay cannot loop us).
+ */
+function renumbered(state: SyncClientState, target: OutboxEntry, now: bigint): boolean {
+  return (
+    !state.logRereadDone &&
+    state.connSince > 0n &&
+    target.firstSentAt !== 0n &&
+    now >= target.firstSentAt + BigInt(ECHO_TIMEOUT_MS)
+  );
+}
+
+/**
+ * Forget the cursor and read the log again from 0 on a fresh connection, like a rollback (one
+ * commit, nothing re-sealed, the retained wires and the receiver state untouched). The overdue
+ * clocks restart, so the next try waits a full echo timeout.
+ */
+function rereadLog(state: SyncClientState, now: bigint, fx: Fx): SyncClientState {
+  fx.push({ type: 'close_connection', conn: state.conn });
+  cancelGapTimers(state, fx);
+  return pump(
+    move(
+      {
+        ...state,
+        logRereadDone: true,
+        outbox: state.outbox.map((o) => ({ ...o, status: 'pending', firstSentAt: 0n })),
+      },
+      {
+        phase: 'offline',
+        queue: [],
+        caughtUpPending: false,
+        ready: null,
+        resetPending: true,
+      },
+      fx,
+    ),
+    now,
+    fx,
+  );
+}
+
 function onOwnWires(
   state: SyncClientState,
   e: Extract<SyncEvent, { type: 'own_wires_loaded' }>,
@@ -1804,6 +1868,7 @@ function onOwnWires(
       persisted: false,
       status: 'pending',
       at: 0n,
+      firstSentAt: 0n,
       resends: 0,
     });
   }

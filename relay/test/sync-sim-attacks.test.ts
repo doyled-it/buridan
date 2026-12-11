@@ -180,6 +180,52 @@ describe('a relay that loses or forgets what it stored', () => {
     expectNoAlarm(c.a, c.b);
   });
 
+  it("a relay reset where the partner's new op renumbers the log does not leave our op stuck in the outbox", async () => {
+    const { c, before } = await settledCouple('renumber');
+    expect(before.size).toBe(5);
+
+    // The relay loses its whole log and every counter. Neither phone is told. Then B (not A)
+    // writes: the relay expects B's counter 1, so B re-sends 1 and 2, and A's re-upload of its
+    // four ops lands after them, so the log is renumbered below both cursors (5).
+    await rollbackRelay(c, 0);
+    expect(saved(await c.b.write(idea('Burrito')))).toBe(2n);
+    await healBy(
+      async () => (await (await c.a.relay()).opCount()) === 6,
+      'the relay to hold 6 ops',
+    );
+
+    // Give the echo timer time to resend and the client time to re-read the log. Whatever order
+    // the echoes took, B's counter 2 must leave its outbox without anyone writing again.
+    // Mutation: sync-client `onNack` calling `rereadLog` for a counter_gap with `expected` above
+    // the counter once the echo is overdue; without it B's outbox keeps counter 2 forever.
+    for (let i = 0; i < 5 && (await c.b.disk())?.outbox.length !== 0; i++) {
+      await advance(ECHO_TIMEOUT_MS);
+      await converged(c.a, c.b);
+    }
+    await converged(c.a, c.b);
+    await quiesce();
+
+    expect((await c.b.disk())?.outbox).toEqual([]);
+    expect((await c.a.disk())?.outbox).toEqual([]);
+    expect(shown(c.b)).not.toContain('delivery_stalled');
+    expectNoAlarm(c.a, c.b);
+
+    // The relay still holds every old wire byte for byte plus B's new one, and nobody re-sealed.
+    const after = await wiresByOp(c);
+    for (const [key, hex] of before) expect(after.get(key), key).toBe(hex);
+    expect(after.size).toBe(6);
+    const f = await relayFacts(c);
+    expect([f.head, f.count]).toEqual([6, 6]);
+    expect(f.last).toEqual({ [f.aHex]: 4, [f.bHex]: 2 });
+    expect(expectOneWirePerCounter(c.b).get('2')).toBe(after.get(`${f.bHex}:2`));
+    expectOneWirePerCounter(c.a);
+
+    // Both models hold the same six ideas.
+    expect(c.a.canonical()).toBe(c.b.canonical());
+    expect(c.a.ideaIds()).toHaveLength(5);
+    expect(c.b.ideaIds()).toHaveLength(5);
+  });
+
   it('a relay that acks and drops is caught by the missing echo', async () => {
     const c = await pairedCouple('ackdrop', ['Ramen']);
     await startBoth(c);
