@@ -70,6 +70,24 @@
       "note": "Who does which chore, from each partner's preferences."
     }
   ],
+  "releases": [
+    {
+      "id": "v0.1",
+      "note": "Stages 0 and 1a: groundwork and the core loop for the two of you, then two weeks of real use"
+    },
+    {
+      "id": "v0.2",
+      "note": "Stage 1b: the rest of the first version, learning from cuts and the watch catalog"
+    },
+    {
+      "id": "v1.0",
+      "note": "Stage 2: public launch on both stores"
+    },
+    {
+      "id": "v1.1",
+      "note": "Chore splitting"
+    }
+  ],
   "issues": [
     {
       "id": "repo-setup",
@@ -102,7 +120,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "smoke-build",
@@ -122,7 +141,8 @@
           "state": "open",
           "draft": true
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "protocol-spec",
@@ -157,7 +177,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "visual-design",
@@ -191,7 +212,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "data-model",
@@ -232,7 +254,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "deciding",
@@ -273,7 +296,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "envelope",
@@ -315,7 +339,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "relay",
@@ -357,7 +382,8 @@
           "state": "merged",
           "draft": false
         }
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "qr-pairing",
@@ -380,7 +406,8 @@
         "R",
         "G",
         "M"
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "ideas-screens",
@@ -398,7 +425,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "pairing-screens",
@@ -416,7 +444,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "decide-screens",
@@ -435,7 +464,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "first-use",
@@ -448,7 +478,8 @@
       ],
       "gates": [
         "U"
-      ]
+      ],
+      "release": "v0.1"
     },
     {
       "id": "share-in",
@@ -464,7 +495,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "widget",
@@ -480,7 +512,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "private-lists",
@@ -496,7 +529,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "recovery",
@@ -512,7 +546,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "snapshots",
@@ -528,7 +563,8 @@
         "R",
         "G",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "more-methods",
@@ -544,7 +580,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "link-pairing",
@@ -561,7 +598,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v1.0"
     },
     {
       "id": "sealed-answers",
@@ -577,7 +615,8 @@
         "R",
         "G",
         "M"
-      ]
+      ],
+      "release": "v1.0"
     },
     {
       "id": "relay-hardening",
@@ -594,7 +633,8 @@
         "R",
         "G",
         "M"
-      ]
+      ],
+      "release": "v1.0"
     },
     {
       "id": "audit",
@@ -613,7 +653,8 @@
       "gates": [
         "R",
         "U"
-      ]
+      ],
+      "release": "v1.0"
     },
     {
       "id": "launch-site",
@@ -632,7 +673,8 @@
         "S",
         "M",
         "U"
-      ]
+      ],
+      "release": "v1.0"
     },
     {
       "id": "streaming",
@@ -648,7 +690,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     },
     {
       "id": "chore-split",
@@ -664,7 +707,8 @@
         "R",
         "S",
         "M"
-      ]
+      ],
+      "release": "v1.1"
     },
     {
       "id": "cut-learning",
@@ -680,7 +724,8 @@
         "R",
         "G",
         "M"
-      ]
+      ],
+      "release": "v0.2"
     }
   ],
   "timeline": [
@@ -849,6 +894,12 @@
       "title": "Pairing designs approved",
       "author": "claude",
       "text": "The owner approved the qr-pairing design and its sync-client addendum, both stress-tested. The sync client joins the qr-pairing issue and lands as a second pull request after the pairing code; the pairing screens become their own app issue, before decide-screens. A phone that joins with ideas of its own keeps them as a read-only copy. The owner also approved a hand-run workflow (being built) that puts the test APK on a draft release. Google Play's memory and code-size requirements from February 2027, sent to the owner by email, are now part of the store launch."
+    },
+    {
+      "date": "Dec 11",
+      "title": "Release versions added",
+      "author": "claude",
+      "text": "At the owner's request (roadmap plugin 1.4.0), the roadmap now groups issues into release versions taken from the design's stages, since the app has no tags yet and stands at 0.0.0: v0.1 is the stage 0 groundwork, stage 1a and its two weeks of real use (13 issues), v0.2 is stage 1b plus learning from cuts and the watch catalog (8), v1.0 is the public launch (5), and v1.1 is chore splitting (1). None has shipped. The orchestrator chose the grouping, as the owner asked."
     }
   ],
   "agreed_by": "the owner",
