@@ -85,6 +85,19 @@ between two equally good haystacks.
   `relay/src` importing it, so the relay stays an independent reading of the spec. A change
   to a core pairing reducer or driver, or to the relay's pairing routes, re-runs the
   simulation (`pnpm --filter @buridan/relay test`) before it is committed.
+- Sync client (`core/src/sync/`): the pure reducer `sync-client.ts` (connection, cursor, outbox,
+  notices; no clock, randomness or I/O), the driver `sync-driver.ts` (all I/O through the ports,
+  one serial queue), the receive path `receive-path.ts` with `model-bridge.ts` and
+  `receiver-codec.ts` (the only place wire items reach the data model), the write helpers
+  `solo-writer.ts` and `prepairing-outbox.ts`, and `initial-sync.ts` (the joiner's first state).
+  Ports are in `ports.ts`: `SyncTransport` for the relay socket and `Store.loadSync`,
+  `Store.loadSolo` and `Store.commit` for the disk. The signing key never enters the client; it
+  only calls `Keys.sign`.
+- The two-client sync simulation is `relay/test/sim/sync-phone.ts` (a phone per boot, with
+  kill and reboot) with `relay/test/sync-sim*.test.ts` (`sync-sim.test.ts` for convergence and
+  restarts, `sync-sim-attacks.test.ts` for a lying relay, a tampering network and hostile ops).
+  A change to the receive path, the write path, the sync driver or the relay's ops routes re-runs
+  `pnpm --filter @buridan/relay test` (the sync-sim tests) before it is committed.
 - Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with
   `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`. The independent Python
   check is `pip install --require-hashes -r core/vectors-check/requirements.txt`
