@@ -900,6 +900,12 @@
       "title": "Release versions added",
       "author": "claude",
       "text": "At the owner's request (roadmap plugin 1.4.0), the roadmap now groups issues into release versions taken from the design's stages, since the app has no tags yet and stands at 0.0.0: v0.1 is the stage 0 groundwork, stage 1a and its two weeks of real use (13 issues), v0.2 is stage 1b plus learning from cuts and the watch catalog (8), v1.0 is the public launch (5), and v1.1 is chore splitting (1). None has shipped. The orchestrator chose the grouping, as the owner asked."
+    },
+    {
+      "date": "Dec 11",
+      "title": "Reviewer effort lowered",
+      "author": "claude",
+      "text": "The owner lowered task reviews (Opus 4.8) from high to medium effort; security, credential and privacy reviews and the final whole-feature review stay at high. Opus 4.8 reviews run as claude -p --model claude-opus-4-8 or as Orca workers, since a hook now blocks the Agent tool's opus alias, which is Opus 5.5. Leads keep their state in report files because Sonnet sessions now compact at 250k tokens."
     }
   ],
   "agreed_by": "the owner",
@@ -925,16 +931,23 @@
         },
         "reviewer": {
           "model": "claude-opus-4-8",
-          "effort": "high"
+          "effort": "medium",
+          "note": "task reviews; run as claude -p --model claude-opus-4-8 or an Orca worker, never the Agent tool opus alias (Opus 5.5, blocked by a hook)"
         },
         "final_reviewer": {
           "model": "claude-opus-4-8",
-          "effort": "high"
+          "effort": "high",
+          "note": "once per feature, on the packaged diffs"
+        },
+        "security_reviewer": {
+          "model": "claude-opus-4-8",
+          "effort": "high",
+          "note": "security, credential and privacy reviews"
         }
       },
       "parallel_epics": 2,
       "answered_by": "the owner",
-      "answered_on": "2026-12-09"
+      "answered_on": "2026-12-11"
     }
   }
 }
