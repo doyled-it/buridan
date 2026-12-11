@@ -64,3 +64,5 @@ export type {
   SyncStatus,
   SyncStepResult,
 } from './sync-client';
+export * from './model-bridge';
+export * from './receive-path';
