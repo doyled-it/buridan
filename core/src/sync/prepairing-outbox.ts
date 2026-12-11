@@ -143,10 +143,9 @@ export function createPrePairingOutbox(
       }),
     });
 
-    const first =
-      existing?.receiver != null
-        ? null
-        : firstSyncBatch({ coupleId, selfDeviceId: selfId, roster: [ownEntry()] });
+    // `existing` has no ops of ours (checked above) and a receiver is only ever committed together
+    // with the counter, so this couple has no receiver yet: always build the first one.
+    const first = firstSyncBatch({ coupleId, selfDeviceId: selfId, roster: [ownEntry()] });
     const batch: StoreBatch = {
       solo: {
         deviceId: selfId.slice(),
@@ -157,7 +156,7 @@ export function createPrePairingOutbox(
       },
       sync: {
         coupleId: coupleId.slice(),
-        ...(first ? { receiver: first.batch.receiver as string } : {}),
+        receiver: first.batch.receiver,
         outbox: { add },
         localCounter: addCounter,
         hlc: addHlc,
@@ -165,6 +164,9 @@ export function createPrePairingOutbox(
     };
     await store.commit(batch);
     // The clock the app stamps drafts with moves on to what was issued, only after it is saved.
+    // `HlcClock` has no direct advance, so this goes through `receive`. It adopts `addHlc` because
+    // `addHlc` was just built from that clock's own value at the same `nowMs`: it is ahead of
+    // `nowMs` only by what the clock already was, which the app has accepted.
     config.hlc.receive(addHlc, nowMs);
   }
 

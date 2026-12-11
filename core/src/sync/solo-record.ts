@@ -9,7 +9,6 @@
 // before `enqueuePrePairing` takes its turn is in the record the outbox reads, so it is sealed. One
 // that takes its turn afterwards finds `sealedInto` and is refused (`closed`).
 
-import { bytesToHex } from '@noble/hashes/utils.js';
 import { equalBytes } from './bytes';
 import type { PersistedSolo, Store } from './ports';
 
@@ -46,5 +45,3 @@ export function checkSolo(rec: PersistedSolo, deviceId: Uint8Array): void {
     if (op.counter !== BigInt(i + 1)) throw new Error('solo record counters are not 1..n');
   });
 }
-
-export const soloKey = (deviceId: Uint8Array): string => bytesToHex(deviceId);

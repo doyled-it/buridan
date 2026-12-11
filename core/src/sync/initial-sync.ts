@@ -22,7 +22,7 @@ export function firstSyncBatch(p: {
   coupleId: Uint8Array;
   selfDeviceId: Uint8Array;
   roster: RosterEntry[];
-}): { receiver: ReceiverState; batch: SyncBatch } {
+}): { receiver: ReceiverState; batch: SyncBatch & { receiver: string } } {
   const receiver = createReceiverState({
     coupleId: p.coupleId.slice(),
     selfDeviceId: p.selfDeviceId.slice(),
