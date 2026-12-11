@@ -52,3 +52,23 @@ export const MAX_QUEUED_BATCHES = 64;
 export const SYNC_PROTO = 1;
 /** The key epoch this client speaks in `hello`; always 1 in stage 1a. */
 export const SYNC_EPOCH = 1;
+
+// Sync client write path (sync-client design, "Writing" and "Rollback"; sync protocol 3.2, 3.4, 5.1).
+
+/** Most `vv` entries an op carries (sync protocol 3.2: `vv_count` 0 to 2). */
+export const MAX_VV = 2;
+/** How long a `put` may go without an `ack` or `nack` before it is sent again on the same connection, in ms. */
+export const PUT_TIMEOUT_MS = 20000;
+/**
+ * How long an acked op may go without its echo in an `ops` frame before the retained wire is sent
+ * again, in ms. A relay that acks and drops is caught here (or at the next `ready`).
+ */
+export const ECHO_TIMEOUT_MS = 30000;
+/**
+ * How long the client waits after a relay `quota_full` before it tries the head of the outbox
+ * again, in ms (30 min). The cap is daily, so there is nothing to gain by asking sooner; later ops
+ * queue behind the refused one.
+ */
+export const QUOTA_BACKOFF_MS = 1800000;
+/** How many times one op is sent again for a missing ack or echo before the app shows `delivery_stalled`. */
+export const DELIVERY_STALL_RESENDS = 3;

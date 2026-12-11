@@ -3,7 +3,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { DecodeError, Reader, concat, equalBytes, len32, u16, u32, u64, u8 } from './bytes';
 import { HDR_LEN, aadOp, decodeHdr, encodeHdr, sigOpInput } from './layouts';
 import type { Hdr } from './layouts';
-import { ENV_MAX, MAX_PAYLOAD, PAD_BLOCK } from './limits';
+import { ENV_MAX, MAX_PAYLOAD, MAX_VV, PAD_BLOCK } from './limits';
 
 // Sealing and opening of a kind 0x01 operation (sections 3.1 and 3.2 of the
 // sync protocol). Pure: the nonce comes in as an argument.
@@ -18,7 +18,6 @@ const WIRE_V = 1;
 const KIND_OP = 1;
 const KEY_CLASS_COUPLE = 0;
 const EPOCH_1A = 1;
-const MAX_VV = 2;
 
 export type VvEntry = { deviceId: Uint8Array; counter: bigint };
 
