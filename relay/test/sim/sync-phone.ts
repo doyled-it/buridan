@@ -63,7 +63,8 @@ export function useSyncSim(): void {
   afterEach(async () => {
     const all = syncPhones;
     syncPhones = [];
-    for (const p of all) await p.stop();
+    // A test may end with a commit held on purpose, so a clean `stop()` could wait forever.
+    for (const p of all) p.kill();
   });
 }
 
@@ -165,6 +166,7 @@ export class SyncPhone {
 
   /** The app process dies: no `stop()`, nothing it holds reaches the disk or the relay again. */
   kill(): void {
+    if (!this.alive) return;
     this.timer.kill();
     this.store.kill();
     this.transport.kill();
@@ -265,7 +267,16 @@ export async function startBoth(c: SyncCouple): Promise<void> {
 
 /** Waits until both phones hold the same canonical model, then returns it. */
 export async function converged(a: SyncPhone, b: SyncPhone, ms = 4000): Promise<string> {
-  await eventually(() => a.canonical() === b.canonical(), 'the two models to converge', ms);
+  const view = (p: SyncPhone) =>
+    `${p.name}: ${p.ideaIds().length} ideas, ${p.client.status()}, notices [${p.client
+      .notices()
+      .map((n) => n.code)
+      .join(',')}]`;
+  await eventually(
+    () => a.canonical() === b.canonical(),
+    (): string => `the two models to converge (${view(a)}; ${view(b)})`,
+    ms,
+  );
   await quiesce();
   return a.canonical();
 }

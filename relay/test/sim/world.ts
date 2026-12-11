@@ -76,12 +76,14 @@ export async function quiesce(): Promise<void> {
 /** Polls `done` until it holds. A bound of real time, so a stuck scenario fails instead of hanging. */
 export async function eventually(
   done: () => boolean | Promise<boolean>,
-  what: string,
+  what: string | (() => string),
   ms = 3000,
 ): Promise<void> {
   const deadline = Date.now() + ms;
   while (!(await done())) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${typeof what === 'function' ? what() : what}`);
+    }
     await delay(5);
   }
 }
