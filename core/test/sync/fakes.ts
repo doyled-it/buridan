@@ -309,10 +309,18 @@ export class FakeKeys implements Keys {
 
 /** Records each `enqueuePrePairing` call. */
 export class FakeOutbox implements Outbox {
-  readonly calls: Array<{ coupleKey: Uint8Array; deviceAddFor: DeviceRecord }> = [];
+  readonly calls: Array<{
+    coupleId: Uint8Array;
+    coupleKey: Uint8Array;
+    deviceAddFor: DeviceRecord;
+  }> = [];
 
-  enqueuePrePairing(p: { coupleKey: Uint8Array; deviceAddFor: DeviceRecord }): Promise<void> {
-    this.calls.push({ coupleKey: p.coupleKey.slice(), deviceAddFor: copy(p.deviceAddFor) });
+  enqueuePrePairing(p: Parameters<Outbox['enqueuePrePairing']>[0]): Promise<void> {
+    this.calls.push({
+      coupleId: p.coupleId.slice(),
+      coupleKey: p.coupleKey.slice(),
+      deviceAddFor: copy(p.deviceAddFor),
+    });
     return Promise.resolve();
   }
 }

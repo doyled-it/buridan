@@ -155,8 +155,10 @@ describe('pairing ports and their fakes', () => {
       kemPk: new Uint8Array(1216).fill(2),
     });
     const coupleKey = new Uint8Array(32).fill(9);
-    await outbox.enqueuePrePairing({ coupleKey, deviceAddFor: dr });
+    const coupleId = new Uint8Array(16).fill(4);
+    await outbox.enqueuePrePairing({ coupleId, coupleKey, deviceAddFor: dr });
     expect(outbox.calls).toHaveLength(1);
+    expect(outbox.calls[0]?.coupleId).toEqual(coupleId);
     expect(outbox.calls[0]?.deviceAddFor).toEqual(dr);
     expect(outbox.calls[0]?.coupleKey).toEqual(coupleKey);
   });

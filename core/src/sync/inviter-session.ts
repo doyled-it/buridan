@@ -220,7 +220,7 @@ export type InviterEffect =
    */
   | { type: 'finalize'; coupleId: Uint8Array; joinId: Uint8Array }
   /**
-   * `Outbox.enqueuePrePairing({ coupleKey, deviceAddFor })`, then re-enter with
+   * `Outbox.enqueuePrePairing({ coupleId, coupleKey, deviceAddFor })`, then re-enter with
    * `prepairing_enqueued`. `coupleKey` is a copy of CK_1: zero it once the call settled.
    */
   | { type: 'enqueue_prepairing'; coupleKey: Uint8Array; deviceAddFor: DeviceRecord }

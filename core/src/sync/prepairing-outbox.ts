@@ -45,8 +45,6 @@ const OP_DEVICE_ADD = 0x0001;
 export type PrePairingOutboxPorts = { keys: Keys; clock: Clock; random: Random; store: Store };
 
 export type PrePairingOutboxConfig = {
-  /** 16 bytes: the space this pairing creates. */
-  coupleId: Uint8Array;
   /** This phone's own device record (slot 0), the roster of the new set. */
   selfRecord: DeviceRecord;
   /** The app's clock (the one its `DraftWriter` stamps drafts with); it stamps the `device_add`. */
@@ -62,15 +60,14 @@ export function createPrePairingOutbox(
   config: PrePairingOutboxConfig,
 ): Outbox {
   const { keys, clock, random, store } = ports;
-  if (config.coupleId.length !== 16) throw new Error('coupleId must be 16 bytes');
   checkDR(config.selfRecord);
   if (config.selfRecord.slot !== 0) throw new Error('the creator is slot 0');
-  const coupleId = config.coupleId.slice();
   const self = config.selfRecord;
   const selfId = self.deviceId.slice();
 
   /** Seals one op: the first pass learns SIG_OP, `Keys.sign` signs it, the second pass seals. */
   async function seal(
+    coupleId: Uint8Array,
     coupleKey: Uint8Array,
     f: { counter: bigint; hlc: bigint; opType: number; payload: Uint8Array },
   ): Promise<Uint8Array> {
@@ -107,7 +104,11 @@ export function createPrePairingOutbox(
     }
   }
 
-  async function turn(coupleKey: Uint8Array, deviceAddFor: DeviceRecord): Promise<void> {
+  async function turn(
+    coupleId: Uint8Array,
+    coupleKey: Uint8Array,
+    deviceAddFor: DeviceRecord,
+  ): Promise<void> {
     const solo = (await store.loadSolo(selfId)) ?? emptySolo(selfId);
     checkSolo(solo, selfId);
     if (solo.sealedInto !== undefined && equalBytes(solo.sealedInto, coupleId)) return;
@@ -123,7 +124,7 @@ export function createPrePairingOutbox(
 
     const add: Array<{ counter: bigint; wire: Uint8Array }> = [];
     for (const op of solo.ops) {
-      const wire = await seal(coupleKey, {
+      const wire = await seal(coupleId, coupleKey, {
         counter: op.counter,
         hlc: op.hlc,
         opType: op.opType,
@@ -134,7 +135,7 @@ export function createPrePairingOutbox(
     const addCounter = n + 1n;
     add.push({
       counter: addCounter,
-      wire: await seal(coupleKey, {
+      wire: await seal(coupleId, coupleKey, {
         counter: addCounter,
         hlc: addHlc,
         opType: OP_DEVICE_ADD,
@@ -173,11 +174,13 @@ export function createPrePairingOutbox(
 
   return {
     async enqueuePrePairing(p) {
+      if (p.coupleId.length !== 16) throw new Error('coupleId must be 16 bytes');
       if (p.coupleKey.length !== 32) throw new Error('coupleKey must be 32 bytes');
       checkDR(p.deviceAddFor);
       if (p.deviceAddFor.slot !== 1 || equalBytes(p.deviceAddFor.deviceId, selfId)) {
         throw new Error('the device_add is for the other slot');
       }
+      const coupleId = p.coupleId.slice();
       const coupleKey = p.coupleKey.slice();
       const deviceAddFor: DeviceRecord = {
         slot: p.deviceAddFor.slot,
@@ -186,7 +189,7 @@ export function createPrePairingOutbox(
         kemPk: p.deviceAddFor.kemPk.slice(),
       };
       try {
-        await inSoloLane(store, () => turn(coupleKey, deviceAddFor));
+        await inSoloLane(store, () => turn(coupleId, coupleKey, deviceAddFor));
       } finally {
         zero(coupleKey);
       }

@@ -5,8 +5,8 @@
 // `Store` and `Random` are core's in-memory fakes, which hold real Ed25519 and X-Wing keys. The
 // `Outbox` is the real `createPrePairingOutbox` (sync-client Task 8b): it seals the ops the phone
 // wrote before pairing and a `device_add` for the joiner, in one commit to the store's outbox.
-// `SimOutbox` only builds it lazily (the couple id is drawn by the inviter driver, after the
-// ports are wired) and keeps the wires it queued for a test to read.
+// `SimOutbox` is a thin adapter: it builds the real one once the phone has its device record and
+// keeps the wires it queued for a test to read.
 //
 // After pairing, a phone can open a raw sync socket (`openSync`), upload what its outbox holds,
 // seal and send an op of its own, and open what the other phone sent with `receive.ts`. The sync
@@ -394,34 +394,32 @@ export type Phone = {
 };
 
 /**
- * The pairing `Outbox` of a simulated inviter: the real `createPrePairingOutbox`, built when it
- * is first asked (the couple id is the inviter driver's draw, read back from the stored record).
- * It keeps count of the calls and the wires the real outbox put in the store, for tests.
+ * The pairing `Outbox` of a simulated inviter: a thin adapter over the real
+ * `createPrePairingOutbox`, which needs the phone's device record and so is built at the first call.
+ * It counts the calls and keeps the wires the real outbox put in the store, for tests.
  */
 export class SimOutbox implements Outbox {
   /** The wires the real outbox queued for the couple, in counter order (as of the last call). */
   queued: Uint8Array[] = [];
   /** How many times the driver asked. */
   calls = 0;
+  private real: Outbox | null = null;
 
   constructor(private readonly phone: SimPhone) {}
 
-  async enqueuePrePairing(p: { coupleKey: Uint8Array; deviceAddFor: DeviceRecord }): Promise<void> {
+  async enqueuePrePairing(p: Parameters<Outbox['enqueuePrePairing']>[0]): Promise<void> {
     this.calls++;
-    const rec = await this.phone.store.load();
-    if (rec?.role !== 'inviter') throw new Error('the outbox is only for the inviter');
-    const coupleId = coupleIdOf(rec.coupleNonce);
-    const real = createPrePairingOutbox(
+    this.real ??= createPrePairingOutbox(
       {
         keys: this.phone.keys,
         clock: this.phone.clock,
         random: this.phone.opRandom,
         store: this.phone.store,
       },
-      { coupleId, selfRecord: this.phone.inviterDr(), hlc: this.phone.hlc },
+      { selfRecord: this.phone.inviterDr(), hlc: this.phone.hlc },
     );
-    await real.enqueuePrePairing(p);
-    this.queued = ((await this.phone.store.loadSync(coupleId))?.outbox ?? []).map((e) =>
+    await this.real.enqueuePrePairing(p);
+    this.queued = ((await this.phone.store.loadSync(p.coupleId))?.outbox ?? []).map((e) =>
       e.wire.slice(),
     );
   }

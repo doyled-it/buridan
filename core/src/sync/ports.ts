@@ -542,13 +542,18 @@ export interface Store {
 /** The hook the sync client implements for the inviter after Yes. */
 export interface Outbox {
   /**
-   * Seals and queues A's pre-pairing ops under `coupleKey` and a `device_add` for B. Resolves
-   * after one durable commit; the ordinary drain uploads.
+   * Seals and queues A's pre-pairing ops under `coupleKey` and a `device_add` for B, in the space
+   * `coupleId` (the 16 byte id of the space this pairing created). Resolves after one durable
+   * commit; the ordinary drain uploads.
    *
    * Must be idempotent: the driver calls it again after a crash between the call and the
    * pairing record noting it, and a second call for the same pairing must not duplicate ops.
    */
-  enqueuePrePairing(p: { coupleKey: Uint8Array; deviceAddFor: DeviceRecord }): Promise<void>;
+  enqueuePrePairing(p: {
+    coupleId: Uint8Array;
+    coupleKey: Uint8Array;
+    deviceAddFor: DeviceRecord;
+  }): Promise<void>;
 }
 
 // ---- Sync transport (sync protocol 5.1) ----

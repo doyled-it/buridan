@@ -105,7 +105,6 @@ const draft = (n: number, hlc = hlcAt(NOW - 1000n * BigInt(10 - n))): OpDraft =>
 async function setup(
   over: {
     store?: FakeStore;
-    coupleId?: Uint8Array;
     hlc?: HlcClock;
     clockMs?: bigint;
     random?: SpyRandom;
@@ -118,8 +117,8 @@ async function setup(
   const random = over.random ?? new SpyRandom(5);
   const clock = new FakeClock(over.clockMs ?? NOW);
   const hlc = over.hlc ?? new HlcClock(0n);
-  const make = (coupleId: Uint8Array = over.coupleId ?? COUPLE1) =>
-    createPrePairingOutbox({ keys, clock, random, store }, { coupleId, selfRecord: a.dr, hlc });
+  const make = () =>
+    createPrePairingOutbox({ keys, clock, random, store }, { selfRecord: a.dr, hlc });
   const writer = createSoloWriter({ store }, { deviceId: a.id });
   return { a, b, store, keys, random, clock, hlc, make, writer, outbox: make() };
 }
@@ -153,7 +152,7 @@ describe('pre-pairing outbox', () => {
     const s = await setup();
     for (let i = 1; i <= 3; i++) await s.writer.write(draft(i));
     const before = s.store.commits;
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     expect(s.store.commits).toBe(before + 1);
 
     const set = await s.store.loadSync(COUPLE1);
@@ -204,7 +203,7 @@ describe('pre-pairing outbox', () => {
   it('the device_add hlc stays above the solo ops even when the phone clock is behind them', async () => {
     const s = await setup({ clockMs: NOW - 3_600_000n });
     await s.writer.write(draft(1, hlcAt(NOW + 5_000n)));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const wires = await outboxOf(s.store, COUPLE1);
     const op = open((wires[0] as { wire: Uint8Array }).wire, CK1, s.a.dr.signPk).inner;
     const add = open((wires[1] as { wire: Uint8Array }).wire, CK1, s.a.dr.signPk).inner;
@@ -214,7 +213,7 @@ describe('pre-pairing outbox', () => {
 
   it('with no solo ops the device_add is counter 1', async () => {
     const s = await setup();
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const set = await s.store.loadSync(COUPLE1);
     expect(set?.outbox.map((e) => e.counter)).toEqual([1n]);
     expect(set?.localCounter).toBe(1n);
@@ -226,15 +225,15 @@ describe('pre-pairing outbox', () => {
   it('enqueuePrePairing twice does not duplicate', async () => {
     const s = await setup();
     await s.writer.write(draft(1));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const first = await s.store.loadSync(COUPLE1);
     const commits = s.store.commits;
     const signs = s.keys.signs;
     const draws = s.random.drawn.length;
     // The same call again, and from a new Outbox (a restart after a crash before the pairing
     // record noted it).
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
-    await s.make().enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.make().enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     expect(await s.store.loadSync(COUPLE1)).toEqual(first);
     expect(s.store.commits).toBe(commits);
     expect(s.keys.signs).toBe(signs);
@@ -245,7 +244,8 @@ describe('pre-pairing outbox', () => {
   it('two calls at once seal once', async () => {
     const s = await setup();
     await s.writer.write(draft(1));
-    const call = () => s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    const call = () =>
+      s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     await Promise.all([call(), call()]);
     expect(await outboxOf(s.store, COUPLE1)).toHaveLength(2);
   });
@@ -259,7 +259,11 @@ describe('pre-pairing outbox', () => {
     // Outbox reads.
     const w3 = s.writer.write(draft(3));
     const w4 = s.writer.write(draft(4));
-    const yes = s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    const yes = s.outbox.enqueuePrePairing({
+      coupleId: COUPLE1,
+      coupleKey: CK1,
+      deviceAddFor: s.b.dr,
+    });
     // A write that starts after Yes is behind the enqueue in the lane: refused, not lost.
     const late = s.writer.write(draft(5));
     expect(await w3).toEqual({ ok: true, counter: 3n });
@@ -285,7 +289,11 @@ describe('pre-pairing outbox', () => {
     }
     const s = await setup({ store: new SlowStore() });
     await s.writer.write(draft(1));
-    const yes = s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    const yes = s.outbox.enqueuePrePairing({
+      coupleId: COUPLE1,
+      coupleKey: CK1,
+      deviceAddFor: s.b.dr,
+    });
     const late = s.writer.write(draft(2));
     await yes;
     expect(await late).toEqual({ ok: false, reason: 'closed' });
@@ -302,8 +310,7 @@ describe('pre-pairing outbox', () => {
     // First pairing aborts before Yes: no Outbox call. Nothing durable under that couple.
     expect(await s.store.loadSync(COUPLE1)).toBeNull();
     // A second pairing, new space, new key: the same counters.
-    const second = s.make(COUPLE2);
-    await second.enqueuePrePairing({ coupleKey: CK2, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE2, coupleKey: CK2, deviceAddFor: s.b.dr });
     const set = await s.store.loadSync(COUPLE2);
     expect(set?.outbox.map((e) => e.counter)).toEqual([1n, 2n, 3n]);
     const ids = (set?.outbox ?? []).map((e) => {
@@ -319,10 +326,10 @@ describe('pre-pairing outbox', () => {
     const s = await setup();
     await s.writer.write(draft(1));
     await s.writer.write(draft(2));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const old = await s.store.loadSync(COUPLE1);
 
-    await s.make(COUPLE2).enqueuePrePairing({ coupleKey: CK2, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE2, coupleKey: CK2, deviceAddFor: s.b.dr });
     expect(await s.store.loadSync(COUPLE1)).toEqual(old);
     const fresh = await s.store.loadSync(COUPLE2);
     expect(fresh?.outbox.map((e) => e.counter)).toEqual([1n, 2n, 3n]);
@@ -337,7 +344,7 @@ describe('pre-pairing outbox', () => {
     expect((await s.store.loadSolo(s.a.id))?.sealedInto).toEqual(COUPLE2);
     // And a repeat for the new couple is still a no-op.
     const commits = s.store.commits;
-    await s.make(COUPLE2).enqueuePrePairing({ coupleKey: CK2, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE2, coupleKey: CK2, deviceAddFor: s.b.dr });
     expect(s.store.commits).toBe(commits);
   });
 
@@ -346,7 +353,7 @@ describe('pre-pairing outbox', () => {
     await s.writer.write(draft(1));
     s.store.failNextCommit(new Error('disk full'));
     await expect(
-      s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr }),
+      s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr }),
     ).rejects.toThrow('disk full');
     expect(await s.store.loadSync(COUPLE1)).toBeNull();
     const solo = await s.store.loadSolo(s.a.id);
@@ -354,7 +361,7 @@ describe('pre-pairing outbox', () => {
     expect(solo?.ops).toHaveLength(1);
     // The writer is still open and the retry works, with the late op in it.
     expect(await s.writer.write(draft(2))).toEqual({ ok: true, counter: 2n });
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     expect((await outboxOf(s.store, COUPLE1)).map((e) => e.counter)).toEqual([1n, 2n, 3n]);
   });
 
@@ -362,10 +369,21 @@ describe('pre-pairing outbox', () => {
     const s = await setup();
     await s.writer.write(draft(1));
     await expect(
-      s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.a.dr }),
+      s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.a.dr }),
     ).rejects.toThrow();
     await expect(
-      s.outbox.enqueuePrePairing({ coupleKey: CK1.slice(0, 31), deviceAddFor: s.b.dr }),
+      s.outbox.enqueuePrePairing({
+        coupleId: COUPLE1,
+        coupleKey: CK1.slice(0, 31),
+        deviceAddFor: s.b.dr,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      s.outbox.enqueuePrePairing({
+        coupleId: COUPLE1.slice(0, 15),
+        coupleKey: CK1,
+        deviceAddFor: s.b.dr,
+      }),
     ).rejects.toThrow();
     expect(await s.store.loadSync(COUPLE1)).toBeNull();
     expect(s.keys.signs).toBe(0);
@@ -376,7 +394,7 @@ describe('pre-pairing outbox', () => {
     await s.writer.write(draft(1));
     await s.store.commit({ sync: { coupleId: COUPLE2, localCounter: 7n } });
     await expect(
-      s.make(COUPLE2).enqueuePrePairing({ coupleKey: CK2, deviceAddFor: s.b.dr }),
+      s.outbox.enqueuePrePairing({ coupleId: COUPLE2, coupleKey: CK2, deviceAddFor: s.b.dr }),
     ).rejects.toThrow();
     expect((await s.store.loadSolo(s.a.id))?.sealedInto).toBeUndefined();
   });
@@ -388,10 +406,10 @@ describe('pre-pairing outbox', () => {
     liar.sign = () => Promise.resolve(new Uint8Array(64));
     const outbox = createPrePairingOutbox(
       { keys: liar, clock: s.clock, random: s.random, store: s.store },
-      { coupleId: COUPLE1, selfRecord: s.a.dr, hlc: s.hlc },
+      { selfRecord: s.a.dr, hlc: s.hlc },
     );
     await expect(
-      outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr }),
+      outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr }),
     ).rejects.toThrow();
     expect(await s.store.loadSync(COUPLE1)).toBeNull();
     expect((await s.store.loadSolo(s.a.id))?.sealedInto).toBeUndefined();
@@ -400,7 +418,7 @@ describe('pre-pairing outbox', () => {
   it('the sealed wires verify and open under the couple key on the partner receiver', async () => {
     const s = await setup();
     for (let i = 1; i <= 3; i++) await s.writer.write(draft(i));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const wires = (await outboxOf(s.store, COUPLE1)).map((e) => e.wire);
 
     // B's side: the welcome roster holds A only. B's record is the joiner's final record.
@@ -454,7 +472,7 @@ describe('pre-pairing outbox', () => {
   it('A starts its sync driver from the enqueued state and uploads in counter order', async () => {
     const s = await setup();
     for (let i = 1; i <= 2; i++) await s.writer.write(draft(i));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const stored = (await outboxOf(s.store, COUPLE1)).map((e) => e.wire);
 
     const transport = new FakeSyncTransport();
@@ -508,7 +526,7 @@ describe('pre-pairing outbox', () => {
     const s = await setup();
     await s.writer.write(draft(1));
     const key = CK1.slice();
-    await s.outbox.enqueuePrePairing({ coupleKey: key, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: key, deviceAddFor: s.b.dr });
     // The caller's key is the caller's: untouched. Our copy and every nonce and payload we
     // handled are zero.
     expect(equalBytes(key, CK1)).toBe(true);
@@ -528,7 +546,11 @@ describe('pre-pairing outbox', () => {
     await s.writer.write(draft(1));
     s.store.failNextCommit(new Error('disk full'));
     await expect(
-      s.outbox.enqueuePrePairing({ coupleKey: CK1.slice(), deviceAddFor: s.b.dr }),
+      s.outbox.enqueuePrePairing({
+        coupleId: COUPLE1,
+        coupleKey: CK1.slice(),
+        deviceAddFor: s.b.dr,
+      }),
     ).rejects.toThrow();
     expect(sealed.calls.length).toBeGreaterThan(0);
     for (const c of sealed.calls) {
@@ -540,7 +562,7 @@ describe('pre-pairing outbox', () => {
   it('works over a Store that keeps references and over the copy contract', async () => {
     const s = await setup({ store: new ReferenceStore() });
     await s.writer.write(draft(1));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const set = await s.store.loadSync(COUPLE1);
     // Wires are not zeroed by anything the Outbox holds.
     for (const e of set?.outbox ?? []) expect(e.wire.some((x) => x !== 0)).toBe(true);
@@ -616,7 +638,7 @@ describe('initialSyncForJoiner', () => {
   it("B's sync driver starts from it, catches up on A's ops and learns B from the device_add", async () => {
     const s = await setup();
     for (let i = 1; i <= 2; i++) await s.writer.write(draft(i));
-    await s.outbox.enqueuePrePairing({ coupleKey: CK1, deviceAddFor: s.b.dr });
+    await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
     const wires = (await outboxOf(s.store, COUPLE1)).map((e) => e.wire);
 
     const joiner: Extract<PersistedJoiner, { phase: 'final' }> = {
