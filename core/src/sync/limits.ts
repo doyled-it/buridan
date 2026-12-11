@@ -72,3 +72,15 @@ export const ECHO_TIMEOUT_MS = 30000;
 export const QUOTA_BACKOFF_MS = 1800000;
 /** How many times one op is sent again for a missing ack or echo before the app shows `delivery_stalled`. */
 export const DELIVERY_STALL_RESENDS = 3;
+
+// Sync client driver (sync-client design, "Selectors"; sync protocol 3.4 and 5.2).
+
+/**
+ * How old an op of ours must be, and still missing from the partner's newest `vv`, before the app
+ * shows "your partner has not received your latest changes" (D9, `ACK_STALL`), in ms (24 h).
+ */
+export const STALL_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** How long refused `not_found` handshakes must go on before the space may be called ended, in ms (24 h; sync protocol 5.2). */
+export const END_OF_SPACE_MS = 24 * 60 * 60 * 1000;
+/** In how many distinct app launches the refused handshakes must have happened (sync protocol 5.2). */
+export const END_OF_SPACE_LAUNCHES = 3;

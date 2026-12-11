@@ -70,4 +70,21 @@ export type {
   WriteRejectReason,
 } from './sync-client';
 export * from './model-bridge';
-export * from './receive-path';
+export { openGapsOf, processOps, reapplyUnknown, resumeAndApply, stoppedOf } from './receive-path';
+export type {
+  ProcessOpsInput,
+  ProcessOpsResult,
+  ReapplyInput,
+  ReapplyResult,
+  ReapplyStatus,
+  ReceiveBatch,
+  ReceiveEnv,
+  ReceiveNotice,
+  ReceiveNoticeCode,
+  ReceiveNoticeReason,
+  ReceivePathParts,
+  ResumeInput,
+  ResumeResult,
+  StoredWire,
+} from './receive-path';
+export * from './sync-driver';
