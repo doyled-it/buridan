@@ -3,18 +3,25 @@
 // The ports are the ones core defines. `Transport` talks to the Worker through `fetch` and a real
 // WebSocket (transport.ts). `Clock` and `Timer` share the relay's test clock (world.ts). `Keys`,
 // `Store` and `Random` are core's in-memory fakes, which hold real Ed25519 and X-Wing keys. The
-// `Outbox` is a stub, because the real one arrives with the sync client: it seals a `device_add`
-// for the joiner and one data op with `seal.ts` and holds them until the test uploads them.
+// `Outbox` is the real `createPrePairingOutbox` (sync-client Task 8b): it seals the ops the phone
+// wrote before pairing and a `device_add` for the joiner, in one commit to the store's outbox.
+// `SimOutbox` only builds it lazily (the couple id is drawn by the inviter driver, after the
+// ports are wired) and keeps the wires it queued for a test to read.
 //
-// After pairing, a phone can open a sync socket (`openSync`), upload what its outbox holds, seal
-// and send an op of its own, and open what the other phone sent with `receive.ts`.
+// After pairing, a phone can open a raw sync socket (`openSync`), upload what its outbox holds,
+// seal and send an op of its own, and open what the other phone sent with `receive.ts`. The sync
+// client simulation (sync-phone.ts) starts the real `SyncClient` over the same keys and store.
 
 import {
+  DraftWriter,
+  HlcClock,
   addDevice,
   coupleIdOf,
   createInviterDriver,
   createJoinerDriver,
+  createPrePairingOutbox,
   createReceiverState,
+  createSoloWriter,
   decodeDR,
   deviceIdOf,
   encodeDeviceAdd,
@@ -25,6 +32,9 @@ import {
 } from '@buridan/core';
 import type {
   DeviceRecord,
+  OpDraft,
+  SoloWriteResult,
+  SoloWriter,
   InviterDriver,
   InviterUi,
   JoinerDriver,
@@ -39,7 +49,7 @@ import type {
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { Space } from '../../src/space';
 import { type Frame, decodeB64u } from '../client';
-import { b64u } from '../fixtures';
+import { b64u, toHex } from '../fixtures';
 import { FakeKeys, FakeRandom, FakeStore } from '../../../core/test/sync/fakes';
 import { PhoneSocket, RelayTransport, Refused, authenticate } from './transport';
 import { SimClock, SimTimer, simNowMs, tracked } from './world';
@@ -146,6 +156,16 @@ export type RelayProbe = {
     wrongTokens: number;
     burned: boolean;
   } | null>;
+  /** The seq of the newest op in the relay's log (0 when empty). */
+  headSeq(): Promise<number>;
+  /** How many ops the relay's log holds. */
+  opCount(): Promise<number>;
+  /** The log as the relay holds it: seq, author device id (hex) and author counter, by seq. */
+  opLog(): Promise<Array<{ seq: number; device: string; counter: number }>>;
+  /** The envelopes the relay holds, by seq. */
+  envs(): Promise<Uint8Array[]>;
+  /** Per registered device (hex id): the highest counter the relay accepted from it. */
+  lastCounters(): Promise<Record<string, number>>;
   /** True once the space is gone (deleted, so only a tombstone is left, or never there). */
   ended(): Promise<boolean>;
   /** The Durable Object's alarm time, or null when none is set. */
@@ -203,6 +223,32 @@ export function probeOf(env: SimEnv, coupleId: Uint8Array): RelayProbe {
         wrongTokens: Number(r.wrong_tokens),
         burned: Number(r.burned) === 1,
       };
+    },
+    async headSeq() {
+      const r = (await rows('SELECT seq FROM ops ORDER BY seq DESC LIMIT 1'))[0];
+      return Number(r?.seq ?? 0);
+    },
+    async opCount() {
+      return Number((await rows('SELECT COUNT(*) AS n FROM ops'))[0]?.n ?? 0);
+    },
+    async opLog() {
+      return (await rows('SELECT seq, device_id, counter FROM ops ORDER BY seq')).map((r) => ({
+        seq: Number(r.seq),
+        device: toHex(new Uint8Array(r.device_id as ArrayBuffer)),
+        counter: Number(r.counter),
+      }));
+    },
+    async envs() {
+      return (await rows('SELECT env FROM ops ORDER BY seq')).map(
+        (r) => new Uint8Array(r.env as ArrayBuffer),
+      );
+    },
+    async lastCounters() {
+      const out: Record<string, number> = {};
+      for (const r of await rows('SELECT device_id, last_counter FROM devices')) {
+        out[toHex(new Uint8Array(r.device_id as ArrayBuffer))] = Number(r.last_counter);
+      }
+      return out;
     },
     async ended() {
       return (await rows("SELECT 1 FROM sqlite_master WHERE name = 'devices'")).length === 0;
@@ -303,6 +349,11 @@ export type Phone = {
   readonly outbox: SimOutbox;
   readonly inviterLog: InviterLog;
   readonly joinerLog: JoinerLog;
+  /** The app's clock and draft builder for this phone (the Outbox stamps with the same clock). */
+  readonly hlc: HlcClock;
+  readonly writer: DraftWriter;
+  /** A write before pairing: the real `SoloWriter` over this phone's store. Needs device keys. */
+  soloWrite(draft: OpDraft): Promise<SoloWriteResult>;
   /** This phone's device id, once it holds device keys. */
   deviceId(): Promise<Uint8Array>;
   /** The inviter's own device record (slot 0), once `startInviter` generated the keys. */
@@ -342,10 +393,14 @@ export type Phone = {
   stop(): Promise<void>;
 };
 
-/** The stub outbox: seals a `device_add` and one data op with `seal.ts` and holds them. */
+/**
+ * The pairing `Outbox` of a simulated inviter: the real `createPrePairingOutbox`, built when it
+ * is first asked (the couple id is the inviter driver's draw, read back from the stored record).
+ * It keeps count of the calls and the wires the real outbox put in the store, for tests.
+ */
 export class SimOutbox implements Outbox {
-  /** Sealed envelopes in counter order. */
-  readonly queued: Uint8Array[] = [];
+  /** The wires the real outbox queued for the couple, in counter order (as of the last call). */
+  queued: Uint8Array[] = [];
   /** How many times the driver asked. */
   calls = 0;
 
@@ -353,26 +408,22 @@ export class SimOutbox implements Outbox {
 
   async enqueuePrePairing(p: { coupleKey: Uint8Array; deviceAddFor: DeviceRecord }): Promise<void> {
     this.calls++;
-    if (this.queued.length > 0) return; // idempotent: a second call adds nothing
     const rec = await this.phone.store.load();
     if (rec?.role !== 'inviter') throw new Error('the outbox is only for the inviter');
     const coupleId = coupleIdOf(rec.coupleNonce);
-    const deviceId = await this.phone.deviceId();
-    const key = p.coupleKey.slice();
-    try {
-      this.queued.push(
-        this.phone.sealWith(key, coupleId, deviceId, 0x0001, encodeDeviceAdd(p.deviceAddFor)),
-        this.phone.sealWith(
-          key,
-          coupleId,
-          deviceId,
-          SIM_DATA_OP,
-          text.encode(`hello from ${this.phone.name}`),
-        ),
-      );
-    } finally {
-      key.fill(0);
-    }
+    const real = createPrePairingOutbox(
+      {
+        keys: this.phone.keys,
+        clock: this.phone.clock,
+        random: this.phone.opRandom,
+        store: this.phone.store,
+      },
+      { coupleId, selfRecord: this.phone.inviterDr(), hlc: this.phone.hlc },
+    );
+    await real.enqueuePrePairing(p);
+    this.queued = ((await this.phone.store.loadSync(coupleId))?.outbox ?? []).map((e) =>
+      e.wire.slice(),
+    );
   }
 }
 
@@ -385,10 +436,13 @@ class SimPhone implements Phone {
   readonly outbox: SimOutbox;
   readonly inviterLog: InviterLog = { qrs: [], allow: [], yesno: [], notices: [], paired: [] };
   readonly joinerLog: JoinerLog = { paired: [], startOver: [], notices: [] };
+  readonly hlc = new HlcClock(0n);
+  readonly writer = new DraftWriter(this.hlc);
+  private solo: SoloWriter | null = null;
 
   private readonly driverRandom: FakeRandom;
   private readonly keyRandom: FakeRandom;
-  private readonly opRandom: FakeRandom;
+  readonly opRandom: FakeRandom;
   private inviter: InviterDriver | null = null;
   private joiner: JoinerDriver | null = null;
   private dr: DeviceRecord | null = null;
@@ -416,6 +470,11 @@ class SimPhone implements Phone {
 
   async deviceId(): Promise<Uint8Array> {
     return deviceIdOf(await this.keys.signPk());
+  }
+
+  async soloWrite(draft: OpDraft): Promise<SoloWriteResult> {
+    this.solo ??= createSoloWriter({ store: this.store }, { deviceId: await this.deviceId() });
+    return this.solo.write(draft);
   }
 
   inviterDr(): DeviceRecord {

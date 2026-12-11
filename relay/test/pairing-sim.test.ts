@@ -3,12 +3,13 @@
 // op the other sealed. The phones' ports are built in sim/phone.ts; time is the relay's test clock.
 // Every step also asserts what the relay itself holds, so a bug both phones share cannot hide.
 
+import { KNOWN_OP_TYPES, OP } from '@buridan/core';
 import { describe, expect, it } from 'vitest';
 import { NOW, toHex } from './fixtures';
-import { SIM_DATA_OP, SIM_KNOWN_OPS, textOf } from './sim/phone';
+import { SIM_KNOWN_OPS, textOf } from './sim/phone';
 import { JOIN_POLL_MS, newCouple, useSim } from './sim/scenario';
 import type { Couple } from './sim/scenario';
-import { advance, eventually, quiesce } from './sim/world';
+import { advance, eventually, quiesce, simNowMs } from './sim/world';
 
 useSim();
 
@@ -28,10 +29,17 @@ async function pairThrough(c: Couple): Promise<void> {
   await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
 }
 
+/** A writes one idea before pairing, through the real solo writer: counter 1 of its device. */
+async function soloIdea(c: Couple, name: string): Promise<void> {
+  const r = await c.a.soloWrite(c.a.writer.ideaCreate(simNowMs(), 'eat', { name }));
+  expect(r).toEqual({ ok: true, counter: 1n });
+}
+
 describe('two phones against the real relay', () => {
   it('two phones pair and each opens the other sealed data op', async () => {
     const c = await newCouple('happy');
     const { a, b, inviter, joiner } = c;
+    await soloIdea(c, 'Ramen');
 
     await inviter.start();
     await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
@@ -122,14 +130,18 @@ describe('two phones against the real relay', () => {
     await eventually(() => linkB.ops.length === 2 && linkB.caughtUp, 'B catch-up');
     expect(linkB.ops.map((o) => o.seq)).toEqual([1n, 2n]);
 
-    // B opens the device_add (its roster gains itself) and A's data op.
-    const addedOutcome = await b.receive(linkB.ops[0]!.env, SIM_KNOWN_OPS);
-    expect(addedOutcome.type).toBe('applied');
-    const dataOutcome = await b.receive(linkB.ops[1]!.env, SIM_KNOWN_OPS);
+    // B opens A's pre-pairing idea (counter 1) and then the device_add for itself (counter 2): its
+    // roster gains itself. The real outbox sealed them in that order, under CK_1.
+    const dataOutcome = await b.receive(linkB.ops[0]!.env, KNOWN_OP_TYPES);
     expect(dataOutcome.type).toBe('applied');
     if (dataOutcome.type !== 'applied') throw new Error('unreachable');
-    expect(dataOutcome.opType).toBe(SIM_DATA_OP);
-    expect(textOf(dataOutcome.payload)).toBe('hello from ' + a.name);
+    expect(dataOutcome.opType).toBe(OP.IDEA_CREATE);
+    expect(JSON.parse(textOf(dataOutcome.payload))).toEqual({
+      kind: 'eat',
+      fields: { name: 'Ramen' },
+    });
+    const addedOutcome = await b.receive(linkB.ops[1]!.env, KNOWN_OP_TYPES);
+    expect(addedOutcome.type).toBe('applied');
     const rosterB = (await b.receiver()).roster;
     expect(rosterB.map((e) => e.dr.slot)).toEqual([0, 1]);
     expect(toHex(rosterB[0]!.dr.deviceId)).toBe(toHex(await a.deviceId()));
@@ -153,6 +165,7 @@ describe('two phones against the real relay', () => {
   it('a data op is skipped without knownOpTypes', async () => {
     const c = await newCouple('skip');
     const { a, b } = c;
+    await soloIdea(c, 'Ramen');
     await pairThrough(c);
 
     const linkA = await a.openSync();
@@ -160,13 +173,13 @@ describe('two phones against the real relay', () => {
     const linkB = await b.openSync();
     await eventually(() => linkB.ops.length === 2 && linkB.caughtUp, 'B catch-up');
 
-    // The device_add is a system type and always known.
-    expect((await b.receive(linkB.ops[0]!.env)).type).toBe('applied');
     // Without knownOpTypes the data op is consumed and skipped, not an error and not a stop.
-    const skipped = await b.receive(linkB.ops[1]!.env);
+    const skipped = await b.receive(linkB.ops[0]!.env);
     expect(skipped.type).toBe('skipped_unknown_type');
     if (skipped.type !== 'skipped_unknown_type') throw new Error('unreachable');
-    expect(skipped.opType).toBe(SIM_DATA_OP);
+    expect(skipped.opType).toBe(OP.IDEA_CREATE);
+    // The device_add is a system type and always known.
+    expect((await b.receive(linkB.ops[1]!.env)).type).toBe('applied');
     const state = await b.receiver();
     expect(state.roster.map((e) => e.dr.slot)).toEqual([0, 1]);
     expect(state.stopped).toEqual({});
@@ -174,7 +187,7 @@ describe('two phones against the real relay', () => {
 
     // The same phone, once its build knows the type, is not given the op again: it was consumed.
     await quiesce();
-    expect((await b.receive(linkB.ops[1]!.env, SIM_KNOWN_OPS)).type).toBe('duplicate');
+    expect((await b.receive(linkB.ops[0]!.env, KNOWN_OP_TYPES)).type).toBe('duplicate');
   });
 
   it('a restarted inviter in locked re-prompts Allow against the real relay', async () => {

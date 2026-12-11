@@ -28,6 +28,10 @@ import type {
   RelayErrorCode,
   RelayFailure,
   RelayMessage,
+  SyncCloseReason,
+  SyncConnection,
+  SyncFrame,
+  SyncTransport,
   Transport,
 } from '@buridan/core';
 import { exports } from 'cloudflare:workers';
@@ -83,6 +87,9 @@ export class PhoneSocket {
   private readonly frames: Frame[] = [];
   private waiters: Array<() => void> = [];
   closed = false;
+  /** The close code and reason the relay (or the network) ended the socket with, once closed. */
+  closeCode: number | null = null;
+  closeReason = '';
 
   private constructor(private readonly ws: WebSocket) {
     ws.accept();
@@ -96,8 +103,10 @@ export class PhoneSocket {
       }
       this.wake();
     });
-    ws.addEventListener('close', () => {
+    ws.addEventListener('close', (event) => {
       touch();
+      this.closeCode ??= event.code;
+      if (this.closeReason === '') this.closeReason = event.reason;
       this.closed = true;
       this.wake();
     });
@@ -629,4 +638,366 @@ export class RelayTransport implements Transport {
   injectFrame(m: RelayMessage): void {
     this.stream?.inject(m);
   }
+}
+
+// ---- the sync WebSocket ----
+
+/** What `RelaySyncTransport.intercept` does with a frame the relay sent to the phone. */
+export type FrameFate = 'pass' | 'drop' | 'hold';
+
+/** One `put` the phone sent, as a test reads it. */
+export type SentPut = { conn: number; id: string; wire: Uint8Array };
+
+function closeReasonOf(code: string, f: Frame): SyncCloseReason {
+  switch (code) {
+    case 'clock_skew':
+      return typeof f.server_time === 'string'
+        ? { kind: 'clock_skew', serverTimeMs: BigInt(f.server_time) }
+        : { kind: 'clock_skew' };
+    case 'rate_limited':
+      return { kind: 'rate_limited', retryAfterMs: Number(f.retry_after_ms ?? 0) };
+    case 'not_found':
+    case 'gone':
+    case 'unauthenticated':
+    case 'unsupported_version':
+    case 'bad_request':
+      return { kind: code };
+    default:
+      return { kind: 'network' };
+  }
+}
+
+/** A relay frame as the core `SyncFrame`, or null for a frame the sync stream does not carry. */
+function toSyncFrame(f: Frame): SyncFrame | null {
+  switch (f.t) {
+    case 'ready':
+      return {
+        t: 'ready',
+        headSeq: BigInt(String(f.head_seq)),
+        yourLastCounter: BigInt(String(f.your_last_counter)),
+        expiresAtMs: BigInt(String(f.expires_at)),
+        partnerOnline: f.partner_online === true,
+      };
+    case 'ops':
+      return {
+        t: 'ops',
+        items: (f.items as Array<{ seq: string; env: string }>).map((i) => ({
+          seq: BigInt(i.seq),
+          env: bytesOf(i.env),
+        })),
+      };
+    case 'caught_up':
+      return { t: 'caught_up', headSeq: BigInt(String(f.head_seq)) };
+    case 'ack':
+      return { t: 'ack', id: String(f.id), seq: BigInt(String(f.seq)) };
+    case 'nack': {
+      const code = f.code;
+      if (typeof code !== 'string' || !ERROR_CODES.has(code)) throw new Error('unknown nack code');
+      return {
+        t: 'nack',
+        ...(f.id !== undefined ? { id: String(f.id) } : {}),
+        code: code as RelayErrorCode,
+        ...(typeof f.retry_after_ms === 'number' ? { retryAfterMs: f.retry_after_ms } : {}),
+        ...(typeof f.expected === 'string' ? { expected: BigInt(f.expected) } : {}),
+      };
+    }
+    case 'hint':
+      return { t: 'hint', tsMs: BigInt(String(f.ts)) };
+    case 'space_deleted':
+      return { t: 'space_deleted', deletedAtMs: BigInt(String(f.deleted_at)) };
+    default:
+      return null;
+  }
+}
+
+/**
+ * One authenticated-or-not sync socket as a `SyncConnection`. The relay's frames pass through the
+ * transport's hooks (`intercept`, `splitOps`) before the driver sees them, so a scenario can
+ * delay, drop or cut up what the relay sent without touching the relay.
+ */
+class RelaySyncConnection implements SyncConnection {
+  private readonly queue: SyncFrame[] = [];
+  private waiter: ((r: IteratorResult<SyncFrame>) => void) | null = null;
+  private ended = false;
+  /** Frames the hook is holding, in the order they came. */
+  readonly held: SyncFrame[] = [];
+
+  constructor(
+    private readonly sock: PhoneSocket,
+    readonly challenge: SyncConnection['challenge'],
+    readonly index: number,
+    private readonly owner: RelaySyncTransport,
+    private readonly open: { coupleId: Uint8Array; deviceId: Uint8Array; since: bigint },
+  ) {
+    void this.pump();
+  }
+
+  private async pump(): Promise<void> {
+    for (;;) {
+      const raw = await this.sock.next();
+      if (raw === null) break;
+      if (this.ended) continue;
+      // An error body (a refused hello, a closed space) ends the connection with its reason.
+      if (raw.t === undefined && typeof raw.error === 'string') {
+        this.finish(closeReasonOf(raw.error, raw));
+        return;
+      }
+      const frame = toSyncFrame(raw);
+      if (frame === null) continue;
+      this.owner.arrived(this, frame);
+    }
+    if (this.ended) return;
+    // The socket ended without an error frame: the relay closed it ('space ended') or the network
+    // dropped it.
+    this.finish(this.sock.closeReason === 'space ended' ? { kind: 'ended' } : { kind: 'network' });
+  }
+
+  /** The frame the driver will see (or not), after the hooks. Called by the transport. */
+  deliver(frame: SyncFrame): void {
+    if (this.ended) return;
+    touch();
+    const waiter = this.waiter;
+    if (waiter) {
+      this.waiter = null;
+      waiter({ done: false, value: frame });
+    } else {
+      this.queue.push(frame);
+    }
+  }
+
+  /** The relay or the network ends the connection: a `closed` frame, then the stream ends. */
+  finish(reason: SyncCloseReason): void {
+    if (this.ended) return;
+    this.deliver({ t: 'closed', reason });
+    this.ended = true;
+    this.sock.close();
+    this.settle();
+  }
+
+  /** The phone's side ends it (`close()`, a kill): no `closed` frame. */
+  end(): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.queue.length = 0;
+    this.sock.close();
+    this.settle();
+  }
+
+  get isOpen(): boolean {
+    return !this.ended;
+  }
+
+  private settle(): void {
+    const waiter = this.waiter;
+    if (waiter && this.queue.length === 0) {
+      this.waiter = null;
+      waiter({ done: true, value: undefined });
+    }
+  }
+
+  get frames(): AsyncIterable<SyncFrame> {
+    return {
+      [Symbol.asyncIterator]: () => ({
+        next: (): Promise<IteratorResult<SyncFrame>> => {
+          const frame = this.queue.shift();
+          if (frame) return Promise.resolve({ done: false, value: frame });
+          if (this.ended) return Promise.resolve({ done: true, value: undefined });
+          return new Promise((resolve) => {
+            this.waiter = resolve;
+          });
+        },
+        return: () => {
+          this.end();
+          return Promise.resolve({ done: true as const, value: undefined });
+        },
+      }),
+    };
+  }
+
+  hello(p: { proto: number; epoch: number; sig: Uint8Array }): void {
+    this.sock.send({
+      t: 'hello',
+      device_id: b64u(this.open.deviceId),
+      proto: p.proto,
+      epoch: p.epoch,
+      since: this.open.since.toString(),
+      sig: b64u(p.sig),
+    });
+  }
+
+  put(id: string, wire: Uint8Array): void {
+    if (this.ended) return;
+    const sent = wire.slice();
+    this.owner.puts.push({ conn: this.index, id, wire: sent });
+    this.sock.send({ t: 'put', id, env: b64u(sent) });
+  }
+
+  hint(): void {
+    if (this.ended) return;
+    this.owner.hints++;
+    this.sock.send({ t: 'hint' });
+  }
+
+  close(): void {
+    this.end();
+  }
+}
+
+/**
+ * The sync client's `SyncTransport` over a real WebSocket to the Space Durable Object. It speaks
+ * the relay's frames faithfully (relay/src/space.ts) and adds the hooks a scenario needs to be a
+ * bad network or a bad relay between two honest ends:
+ *
+ *   - `setOffline(true)` cuts the live socket (the driver sees `closed network`) and refuses new
+ *     ones until `setOffline(false)`;
+ *   - `intercept` decides per relay frame whether the phone sees it now (`pass`), never (`drop`)
+ *     or later (`hold`, then `releaseHeld`);
+ *   - `splitOps` cuts every `ops` frame into frames of at most that many items, so a catch-up
+ *     arrives in several steps without the test having to write hundreds of ops;
+ *   - `inject` hands the phone a frame the relay never sent (a lying relay);
+ *   - `kill` is the phone's process dying: the socket is dropped silently and nothing new opens.
+ */
+export class RelaySyncTransport implements SyncTransport {
+  /** Every `open`, in order. */
+  readonly opens: Array<{ since: bigint; ok: boolean }> = [];
+  /** Every `put` the phone sent, across connections. */
+  readonly puts: SentPut[] = [];
+  /** Every frame the phone was shown, with the connection it came on, in order. */
+  readonly seen: Array<{ conn: number; frame: SyncFrame }> = [];
+  hints = 0;
+  /** Decides what happens to each frame the relay sends. Default: everything passes. */
+  intercept: ((frame: SyncFrame, conn: number) => FrameFate) | null = null;
+  /** Cut every `ops` frame into frames of at most this many items. */
+  splitOps: number | null = null;
+  private offline = false;
+  private dead = false;
+  private current: RelaySyncConnection | null = null;
+  private connections = 0;
+
+  async open(p: { coupleId: Uint8Array; deviceId: Uint8Array; since: bigint }) {
+    if (this.dead) return new Promise<never>(() => undefined);
+    if (this.offline) {
+      this.opens.push({ since: p.since, ok: false });
+      return { ok: false as const, reason: { kind: 'network' } as SyncCloseReason };
+    }
+    const coupleId = p.coupleId.slice();
+    const deviceId = p.deviceId.slice();
+    return tracked(
+      (async () => {
+        let sock: PhoneSocket;
+        try {
+          sock = await PhoneSocket.open(b64u(coupleId));
+        } catch (e) {
+          this.opens.push({ since: p.since, ok: false });
+          if (e instanceof Refused) {
+            return { ok: false as const, reason: closeReasonOf(e.code, {}) };
+          }
+          return { ok: false as const, reason: { kind: 'network' } as SyncCloseReason };
+        }
+        const challenge = await sock.next();
+        if (this.dead) {
+          sock.close();
+          return new Promise<never>(() => undefined);
+        }
+        if (!challenge || challenge.t !== 'challenge') {
+          sock.close();
+          this.opens.push({ since: p.since, ok: false });
+          return { ok: false as const, reason: { kind: 'network' } as SyncCloseReason };
+        }
+        this.opens.push({ since: p.since, ok: true });
+        const conn = new RelaySyncConnection(
+          sock,
+          {
+            nonce: bytesOf(challenge.nonce),
+            origin: originOf(HOST),
+            timeMs: BigInt(String(challenge.time)),
+            protoMin: Number(challenge.proto_min),
+            protoMax: Number(challenge.proto_max),
+          },
+          this.connections++,
+          this,
+          { coupleId, deviceId, since: p.since },
+        );
+        this.current = conn;
+        return { ok: true as const, connection: conn as SyncConnection };
+      })(),
+    );
+  }
+
+  /** A frame came off the socket of `conn`: split it, ask the hook, and hand it on. */
+  arrived(conn: RelaySyncConnection, frame: SyncFrame): void {
+    if (this.dead) return;
+    const parts: SyncFrame[] =
+      frame.t === 'ops' && this.splitOps !== null && frame.items.length > this.splitOps
+        ? chunks(frame.items, this.splitOps).map((items) => ({ t: 'ops' as const, items }))
+        : [frame];
+    for (const part of parts) {
+      const fate = this.intercept?.(part, conn.index) ?? 'pass';
+      if (fate === 'drop') continue;
+      if (fate === 'hold') {
+        conn.held.push(part);
+        continue;
+      }
+      this.seen.push({ conn: conn.index, frame: part });
+      conn.deliver(part);
+    }
+  }
+
+  /** Delivers every held frame to the connection it was held on, in order, if it is still open. */
+  releaseHeld(): number {
+    const conn = this.current;
+    if (!conn) return 0;
+    const held = conn.held.splice(0);
+    for (const f of held) {
+      this.seen.push({ conn: conn.index, frame: f });
+      conn.deliver(f);
+    }
+    return held.length;
+  }
+
+  /** How many frames the hook is holding on the current connection. */
+  heldCount(): number {
+    return this.current?.held.length ?? 0;
+  }
+
+  /** The phone loses the network (or gets it back). The driver sees a normal drop. */
+  setOffline(offline: boolean): void {
+    this.offline = offline;
+    if (offline) this.current?.finish({ kind: 'network' });
+  }
+
+  /** The relay's side ends the socket (a restart of the Worker, say); the driver sees `network`. */
+  dropConnection(): void {
+    this.current?.finish({ kind: 'network' });
+  }
+
+  /** Hands the phone `frame` on its live connection, as if the relay had sent it. */
+  inject(frame: SyncFrame): void {
+    const conn = this.current;
+    if (!conn?.isOpen) throw new Error('no live connection to inject into');
+    this.seen.push({ conn: conn.index, frame });
+    conn.deliver(frame);
+  }
+
+  /** How many connections were opened (the socket was up). */
+  get opened(): number {
+    return this.connections;
+  }
+
+  /** True while the current connection is up. */
+  get connected(): boolean {
+    return this.current?.isOpen === true;
+  }
+
+  /** The process dies: the socket goes without a word, and nothing opens again. */
+  kill(): void {
+    this.dead = true;
+    this.current?.end();
+  }
+}
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
