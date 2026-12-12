@@ -390,7 +390,7 @@
       "title": "Pair in person by QR and stay in sync",
       "detail": "Symmetric pairing secret, couple key hand-over, and the sync client (catch-up, outbox, applying received changes, uploading pre-pairing ideas), with two-phone simulation tests against a local relay. Two pull requests: pairing first, then the sync client; done when both merge. A joining phone keeps its own earlier ideas as a read-only copy",
       "epic": "sync",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "envelope",
         "relay",
@@ -403,11 +403,37 @@
           "approved_by": "the owner",
           "approved_on": "2026-12-09"
         },
-        "R",
-        "G",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/23"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/actions/runs/48851467691"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "evidence": "https://github.com/doyled-it/buridan/pull/23"
+        }
       ],
-      "release": "v0.1"
+      "release": "v0.1",
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#20",
+          "url": "https://github.com/doyled-it/buridan/pull/20",
+          "state": "merged",
+          "draft": false
+        },
+        {
+          "ref": "doyled-it/buridan#23",
+          "url": "https://github.com/doyled-it/buridan/pull/23",
+          "state": "merged",
+          "draft": false
+        }
+      ]
     },
     {
       "id": "ideas-screens",
@@ -431,7 +457,7 @@
     {
       "id": "pairing-screens",
       "title": "Pair two phones on screen",
-      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first",
+      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. Its app transport fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone (the sync client treats space_deleted and gone as unverified hints)",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -906,6 +932,12 @@
       "title": "Reviewer effort lowered",
       "author": "claude",
       "text": "The owner lowered task reviews (Opus 4.8) from high to medium effort; security, credential and privacy reviews and the final whole-feature review stay at high. Opus 4.8 reviews run as claude -p --model claude-opus-4-8 or as Orca workers, since a hook now blocks the Agent tool's opus alias, which is Opus 5.5. Leads keep their state in report files because Sonnet sessions now compact at 250k tokens."
+    },
+    {
+      "date": "Dec 11",
+      "title": "Pairing and sync client merged",
+      "author": "claude",
+      "text": "qr-pairing is done: QR pairing (#20) and the sync client (#23) are on main, proven by two-phone simulations against the real relay, including a lying relay, a tampering network and hostile changes. The sync epic is finished. The app still has to verify a space's signed tombstone before treating it as deleted; that is now part of pairing-screens. Every app issue waits on the smoke build on both real phones, which waits on the owner's setup steps."
     }
   ],
   "agreed_by": "the owner",
