@@ -22,7 +22,9 @@ env -i HOME="$out/home" PATH="$NODE_BIN:/usr/bin:/bin" GOOGLE_SERVICES_JSON="${G
 echo "sdk.dir=$SDK" > "$out/prebuild/android/local.properties"
 
 echo "== gradle assembleRelease (arm64-v8a, HOME=$out/home)"
+# EAS_PROJECT_ID is needed here too: Gradle re-reads app.config.ts when it embeds the app config (expo-constants).
 env -i HOME="$out/home" GRADLE_USER_HOME="$out/home/.gradle" JAVA_HOME="$JAVA17" ANDROID_HOME="$SDK" NODE_ENV=production \
+  EAS_PROJECT_ID="${EAS_PROJECT_ID:-}" \
   PATH="$NODE_BIN:$JAVA17/bin:/usr/bin:/bin" \
   sh -c "cd '$out/prebuild/android' && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -Pandroid.builder.sdkDownload=false --no-daemon" \
   > "$out/gradle.log" 2>&1 || { tail -30 "$out/gradle.log"; exit 1; }
