@@ -92,6 +92,11 @@ Source: docs.expo.dev/push-notifications/fcm-credentials (read 2026-12-09).
 3. Project settings, Service accounts, Generate new private key. Keep the JSON file.
 4. Upload that key to Expo yourself: expo.dev, the project, Credentials, Android, application identifier
    `com.doyledit.buridan.smoke`, FCM V1 service account key, upload. Then delete the key file from the Mac.
+   The Expo web wizard asks for an upload keystore before it accepts a new Android identifier, and this spike
+   has none. Claude creates the Android app credentials record for the identifier first, through the Expo
+   GraphQL API (`createAndroidAppCredentials` with an empty input, using the access token from step 2). After
+   that the page lists the identifier and the FCM V1 key upload works without a keystore. Ask the lead to do
+   this before you open the page. Done 2026-12-12.
 
 ## Step 4. Build the Android APK (Claude)
 
