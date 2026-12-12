@@ -219,5 +219,15 @@ Names of the events and effects, the backoff constants (in `limits.ts`), the
   answers a resent put with `counter_gap` (it already holds the counter) and the echo is
   overdue, the client resets its cursor to 0 and reads the log again, once, until an echo
   lands. The retained wires are kept and nothing is sealed again.
+- **A permanently bad row at the cursor can pin catch-up.** An item with no author attribution
+  (`dropped_bad_sig`, `pending_full`) is tracked only in the per-connection `holeMin`, so the
+  cursor stays at `holeMin - 1` and every reconnect reads again from there. `pending_full` heals
+  once the real author's gap timer drains the buffer. A bad-signature row that stays at the cursor
+  for good would hold catch-up in place. An honest relay checks signatures before it stores, so
+  this needs a hostile or buggy relay; no data is lost and nothing wrongly applies.
+- **Partner detection reads only the 8 newest partner ops.** `loadMem` in `sync-driver.ts` tries
+  the 8 highest-counter partner ops to learn `partner` and `vvMe`. If all 8 fail to decrypt, the
+  `partnerStalled` evidence is dropped until the next partner op arrives. Log ops open under the
+  stored key, so this is effectively unreachable. The 8 is a heuristic, not a spec value.
 - **`gone` and `space_deleted` are not verified against the tombstone here.** Checking the
   tombstone and `leave_sig` before a space counts as ended belongs to the app epic.
