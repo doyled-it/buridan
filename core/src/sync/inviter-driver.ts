@@ -533,6 +533,7 @@ export function createInviterDriver(
       case 'enqueue_prepairing': {
         try {
           await outbox.enqueuePrePairing({
+            coupleId: coupleIdOf(current.coupleNonce),
             coupleKey: effect.coupleKey.slice(),
             deviceAddFor: effect.deviceAddFor,
           });

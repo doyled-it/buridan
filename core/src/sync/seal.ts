@@ -3,7 +3,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { DecodeError, Reader, concat, equalBytes, len32, u16, u32, u64, u8 } from './bytes';
 import { HDR_LEN, aadOp, decodeHdr, encodeHdr, sigOpInput } from './layouts';
 import type { Hdr } from './layouts';
-import { ENV_MAX, MAX_PAYLOAD, PAD_BLOCK } from './limits';
+import { ENV_MAX, MAX_PAYLOAD, MAX_VV, PAD_BLOCK } from './limits';
 
 // Sealing and opening of a kind 0x01 operation (sections 3.1 and 3.2 of the
 // sync protocol). Pure: the nonce comes in as an argument.
@@ -18,7 +18,6 @@ const WIRE_V = 1;
 const KIND_OP = 1;
 const KEY_CLASS_COUPLE = 0;
 const EPOCH_1A = 1;
-const MAX_VV = 2;
 
 export type VvEntry = { deviceId: Uint8Array; counter: bigint };
 
@@ -82,8 +81,21 @@ function sameId(a: Uint8Array, b: Uint8Array): boolean {
 
 /** Returns HDR || nonce b24 || LEN32(ct) || sig b64. */
 export function sealOp(p: SealParams): Uint8Array {
-  sized(p.coupleKey, KEY_LEN, 'coupleKey');
   sized(p.signSk, KEY_LEN, 'signSk');
+  const { signSk, ...rest } = p;
+  return sealOpWith(rest, (message) => ed25519.sign(message, signSk));
+}
+
+/**
+ * Like sealOp, but the caller signs. `sign` receives SIG_OP (the exact bytes
+ * sealOp signs) and returns the 64-byte Ed25519 signature, so a driver can keep
+ * the signing key behind a port. The bytes equal sealOp's for the same key.
+ */
+export function sealOpWith(
+  p: Omit<SealParams, 'signSk'>,
+  sign: (message: Uint8Array) => Uint8Array,
+): Uint8Array {
+  sized(p.coupleKey, KEY_LEN, 'coupleKey');
   sized(p.nonce, NONCE_LEN, 'nonce');
   sized(p.coupleId, ID_LEN, 'coupleId');
   sized(p.deviceId, ID_LEN, 'deviceId');
@@ -126,7 +138,8 @@ export function sealOp(p: SealParams): Uint8Array {
   padded.set(body);
 
   const ct = xchacha20poly1305(p.coupleKey, p.nonce, aadOp(hdrBytes)).encrypt(padded);
-  const sig = ed25519.sign(sigOpInput(hdrBytes, p.nonce, ct), p.signSk);
+  const sig = sign(sigOpInput(hdrBytes, p.nonce, ct));
+  sized(sig, SIG_LEN, 'signature');
   const wire = concat(hdrBytes, p.nonce, len32(ct), sig);
   if (wire.length > ENV_MAX) throw new Error('envelope exceeds ENV_MAX');
   return wire;

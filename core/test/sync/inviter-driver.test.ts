@@ -409,6 +409,7 @@ describe('the inviter driver', () => {
     expect(r.transport.named('finalize')).toHaveLength(1);
     expect(r.outbox.calls).toHaveLength(1);
     expect(r.outbox.calls[0]!.deviceAddFor).toEqual(B.dr);
+    expect(r.outbox.calls[0]!.coupleId).toEqual(join.coupleId);
     expect(r.log.paired).toEqual([['Sam', 'Pixel 9']]);
     expect(r.driver.phase()).toBe('final');
 

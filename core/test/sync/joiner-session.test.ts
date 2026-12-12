@@ -1,5 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { equalBytes } from '../../src/sync/bytes';
 import { hybridSeal, xwingKeypair } from '../../src/sync/hybrid';
 import { step } from '../../src/sync/joiner-session';
@@ -34,6 +34,12 @@ import {
 } from '../../src/sync/pairing';
 import type { JoinFields } from '../../src/sync/pairing';
 import type { JoinStatus, PersistedJoiner, RelayErrorCode } from '../../src/sync/ports';
+
+// Wrap decodeQr so a test can see the buffers it hands the reducer.
+vi.mock('../../src/sync/pairing', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/sync/pairing')>();
+  return { ...real, decodeQr: vi.fn(real.decodeQr) };
+});
 
 const ramp = (n: number, start = 0): Uint8Array =>
   Uint8Array.from({ length: n }, (_, i) => (i + start) & 255);
@@ -341,6 +347,25 @@ describe('JoinerSession: scan, keys and the join', () => {
     expect(() => scan({ ...entropy(), nameNonce: ramp(23) })).toThrow(/nameNonce/);
     expect(() => scan(entropy(), { name: 'a\u0000b', model: 'x' })).toThrow(/name/);
     expect(() => scan(entropy(), { name: 'x', model: 'y'.repeat(65) })).toThrow(/model/);
+  });
+
+  it('onScanned zeroes the decoded pairing secret s or hands it to memory.s', () => {
+    const decode = vi.mocked(decodeQr);
+    decode.mockClear();
+    const r1 = run(IDLE, { type: 'scanned', qr: QR.slice(), self: SELF, entropy: entropy() });
+    expect(decode).toHaveBeenCalledTimes(1);
+    const decoded = decode.mock.results[0]!.value as ReturnType<typeof decodeQr>;
+    const mem = r1.state.memory as { s: Uint8Array };
+    // Either memory.s is the one decoded buffer, or the decoded buffer is zeroed: never a
+    // second live copy of s.
+    expect(mem.s).toEqual(s);
+    if (decoded.s !== mem.s) expect(decoded.s.every((b) => b === 0)).toBe(true);
+    // wipe still zeroes every secret buffer, memory.s included.
+    const before = memorySecrets(r1.state);
+    const r2 = run(r1.state, { type: 'keys_ready', signPk: B.signPk, kemPk: B.kemPk });
+    const wipe = find(r2.effects, 'wipe');
+    expect(wipe.buffers).toContain(mem.s);
+    for (const b of before) if (b === mem.s) expect(wipe.buffers).toContain(b);
   });
 
   it('keys_ready builds a join the inviter accepts, and wipes s, kn and mk at once', () => {

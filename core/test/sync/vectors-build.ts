@@ -429,7 +429,10 @@ function listOf(e: Negative, key: string): string[] {
   return v as string[];
 }
 
-function receiverFrom(s: Setup): { state: ReceiverState; ctx: Parameters<typeof receiveOp>[2] } {
+export function receiverFrom(s: Setup): {
+  state: ReceiverState;
+  ctx: Parameters<typeof receiveOp>[2];
+} {
   const roster: RosterEntry[] = s.roster.map((r) => {
     const dr = x(r.dr);
     return {

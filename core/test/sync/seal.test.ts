@@ -12,6 +12,7 @@ import {
   openInner,
   parseWire,
   sealOp,
+  sealOpWith,
   verifyWireSig,
 } from '../../src/sync/seal';
 
@@ -408,5 +409,35 @@ describe('verifyWireSig', () => {
     // S + L still fits in 256 bits for almost every S; a lax verifier accepts it.
     expect(sPlus < 1n << 256n).toBe(true);
     expect(verifyWireSig({ ...w, sig }, signPk)).toBe(false);
+  });
+});
+
+describe('sealOpWith', () => {
+  it('sealOpWith with a signer equals sealOp bytes', () => {
+    const p = params();
+    const { signSk: sk, ...rest } = p;
+    const viaSigner = sealOpWith(rest, (m) => ed25519.sign(m, sk));
+    expect(viaSigner).toEqual(sealOp(p));
+    expect(verifyWireSig(parseWire(viaSigner), signPk)).toBe(true);
+  });
+
+  it('sealOpWith hands the signer exactly the signed input and checks the signature size', () => {
+    const { signSk: sk, ...rest } = params();
+    let seen: Uint8Array | undefined;
+    const wire = sealOpWith(rest, (m) => {
+      seen = m.slice();
+      return ed25519.sign(m, sk);
+    });
+    const w = parseWire(wire);
+    expect(seen).toEqual(sigOpInput(w.hdrBytes, w.nonce, w.ct));
+    expect(() => sealOpWith(rest, () => new Uint8Array(63))).toThrow();
+    expect(() => sealOpWith(rest, () => new Uint8Array(65))).toThrow();
+  });
+
+  it('sealOpWith validates its inputs like sealOp', () => {
+    const rest: Omit<SealParams, 'signSk'> = params();
+    const sign = (m: Uint8Array) => ed25519.sign(m, signSk);
+    expect(() => sealOpWith({ ...rest, nonce: ramp(23) }, sign)).toThrow();
+    expect(() => sealOpWith({ ...rest, coupleKey: ramp(31) }, sign)).toThrow();
   });
 });

@@ -189,3 +189,35 @@ Names of the events and effects, the backoff constants (in `limits.ts`), the
 - **Two pull requests, one issue.** Pairing ships first on `feat/qr-pairing`,
   reviewed and merged on its own. The sync client follows as `feat/sync-client`
   from main after that merge. `qr-pairing` is Done only when both have merged.
+
+## Known limits
+
+- **A `space_deleted` frame proves nothing.** The WebSocket frame carries only `deleted_at`,
+  not the `leave_sig` that sync protocol 5.2 and 5.3 require before a space counts as ended, and
+  the `SyncTransport` port has no way to fetch the tombstone. So the client treats the frame as a
+  hint: it closes the connection, reconnects through the normal backoff and counts the frame
+  toward the end-of-space record like a `not_found` handshake, showing `cannot_reach`, never a
+  "space deleted" notice. It never stops on the frame alone. A space ends only on repeated
+  `not_found` handshakes (24 hours of attempts across at least 3 launches, which
+  `endOfSpaceSuspected` reports) and the app decides after it has fetched the tombstone and
+  verified `leave_sig` against its roster. That fetch needs a port (or a verifying transport)
+  and is deferred to the app epic. A `gone` handshake (the tombstone case) still stops the
+  client in the reducer, with the same unauthenticated caveat; the app epic's transport must
+  verify before it reports `gone`. The simulation (Task 9) must cover a `space_deleted` frame
+  from a lying relay: the client keeps syncing after a reconnect and no data is removed.
+- **A write dropped by a fault, `restart()` or `stop()`** resolves `not_started` when no commit
+  holding it was issued, and `maybe_saved` with its counter when one was. After a restart a
+  `maybe_saved` op may be unsaved if the commit failed, so the app checks the outbox and the log
+  for that counter before writing it again: if it is there it is saved once, if not it may be
+  written again.
+- **A late frame leaves a hole that heals through the gap timer.** When an op arrives after
+  later ones from the same author, the stream waits with a gap. The 60 second gap timer drops
+  the connection and the client reconnects after a doubled backoff, which delivers the missing
+  op. Nothing wedges and nothing is lost; the retained op stays persisted meanwhile.
+- **A relay reset that renumbers the log.** After a reset and refill the new seqs can fall below
+  a phone's cursor, so its own echo never arrives in a catch-up from that cursor. When the relay
+  answers a resent put with `counter_gap` (it already holds the counter) and the echo is
+  overdue, the client resets its cursor to 0 and reads the log again, once, until an echo
+  lands. The retained wires are kept and nothing is sealed again.
+- **`gone` and `space_deleted` are not verified against the tombstone here.** Checking the
+  tombstone and `leave_sig` before a space counts as ended belongs to the app epic.

@@ -542,7 +542,8 @@ describe('replayed and reordered pairing frames', () => {
     const finalCommits = a.store.commits;
     const finalCalls = [...a.transport.calls];
     expect(a.outbox.calls).toBe(1);
-    expect(a.outbox.queued).toHaveLength(2);
+    // The device_add alone: A wrote nothing before pairing.
+    expect(a.outbox.queued).toHaveLength(1);
 
     // After final, the same frames again change nothing: no prompt, no second finalize, no second
     // enqueue, no write.
@@ -558,7 +559,8 @@ describe('replayed and reordered pairing frames', () => {
     expect(a.transport.calls).toEqual(finalCalls);
     expect(a.transport.calls.filter((x) => x === 'finalize')).toHaveLength(1);
     expect(a.outbox.calls).toBe(1);
-    expect(a.outbox.queued).toHaveLength(2);
+    // The device_add alone: A wrote nothing before pairing.
+    expect(a.outbox.queued).toHaveLength(1);
     expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0, 1]);
     expect(await aRelay.joinStatuses()).toEqual(['final']);
     expect(b.joinerLog.paired).toEqual(['Alex']);
@@ -762,7 +764,8 @@ describe('B killed between finalize and its own write', () => {
     expect(await a.store.load()).toMatchObject({ phase: 'final', prePairingEnqueued: true });
     expect(a.inviterLog.paired).toEqual([['Sam', 'Pixel 9']]);
     expect(a.outbox.calls).toBe(1);
-    expect(a.outbox.queued).toHaveLength(2);
+    // The device_add alone: A wrote nothing before pairing.
+    expect(a.outbox.queued).toHaveLength(1);
     // The relay registered B: slot 1, B's own device id, paired, the join final.
     const devices = await aRelay.devices();
     expect(devices.map((d) => d.slot)).toEqual([0, 1]);

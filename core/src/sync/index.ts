@@ -40,3 +40,54 @@ export type {
   OpenWelcomeInputs,
   StartOverReason,
 } from './joiner-session';
+export * from './receiver-codec';
+export {
+  COMMIT_RETRY_TIMER,
+  GAP_TIMER_PREFIX,
+  OUTBOX_TIMER,
+  RECONNECT_TIMER,
+  backoffMs,
+  highestSentCounter,
+  initialSyncState,
+  statusOf,
+  step as syncStep,
+} from './sync-client';
+export type {
+  FrameItem,
+  OutboxEntry,
+  OutboxStatus,
+  ProcessedItem,
+  ProcessedParts,
+  SyncClientState,
+  SyncEffect,
+  SyncEvent,
+  SyncNotice,
+  SyncNoticeCode,
+  SyncPhase,
+  SyncReady,
+  SyncStatus,
+  SyncStepResult,
+  WriteRejectReason,
+} from './sync-client';
+export * from './model-bridge';
+export { openGapsOf, processOps, reapplyUnknown, resumeAndApply, stoppedOf } from './receive-path';
+export type {
+  ProcessOpsInput,
+  ProcessOpsResult,
+  ReapplyInput,
+  ReapplyResult,
+  ReapplyStatus,
+  ReceiveBatch,
+  ReceiveEnv,
+  ReceiveNotice,
+  ReceiveNoticeCode,
+  ReceiveNoticeReason,
+  ReceivePathParts,
+  ResumeInput,
+  ResumeResult,
+  StoredWire,
+} from './receive-path';
+export * from './sync-driver';
+export * from './solo-writer';
+export * from './prepairing-outbox';
+export * from './initial-sync';
