@@ -174,9 +174,14 @@ iPhone push through the Expo push service needs an APNs key in your Expo account
 
 1. developer.apple.com/account, Certificates, Identifiers & Profiles, Keys, +, name `buridan-smoke-apns`, tick
    Apple Push Notifications service (APNs), Continue, Register, Download (once). Note the Key ID.
-2. On the Mac Mini in `spikes/smoke-build`: `npx eas-cli login`, then `npx eas-cli credentials`, choose iOS,
-   then Push Notifications, then upload your own key (the `.p8`, the Key ID and Team ID `BT49H68QB4`). The lead
-   will give the exact prompts when you reach this step.
+2. Upload the key on expo.dev: the project, Credentials, iOS, application identifier
+   `com.doyledit.buridan.smoke`, Push Notifications, upload the `.p8` with its Key ID and Team ID
+   `BT49H68QB4`. Then delete the `.p8` from the Mac. The web page demands signing certificates before it
+   accepts a new iOS identifier, which this spike does not have yet. Claude therefore creates the Apple team
+   record, the app identifier and the iOS app credentials record first, through the Expo GraphQL API (no
+   secrets, using the access token from step 2). Ask the lead to do this before you open the page. Done
+   2026-12-12, and Expo confirms the push key is attached to `com.doyledit.buridan.smoke` in
+   `@buridan/buridan-smoke`. Signing certificates and the provisioning profile come later from Xcode in step 6.
 
 Expo first (owner decision). A development-signed build gets a sandbox APNs token, and whether Expo's service
 routes it to the sandbox gateway is not documented. Only if the Expo push never arrives on the iPhone while
