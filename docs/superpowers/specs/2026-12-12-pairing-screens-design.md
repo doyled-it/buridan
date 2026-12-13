@@ -1,6 +1,6 @@
 # Pairing screens design
 
-Status: draft for gate D (design approval). Issue: `pairing-screens`, "Pair two phones on screen".
+Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Was: draft for gate D (design approval). Issue: `pairing-screens`, "Pair two phones on screen".
 Written 2026-12-12 on branch `docs/pairing-screens-design`. No app code exists for this issue and
 none will until the smoke build has passed on both phones and the owner has approved this design.
 
@@ -414,7 +414,7 @@ fetched the tombstone and verified it.
      it counts the handshake as `not_found`, and the banner adds "The relay says the space was
      ended, but it could not prove that."
 
-Open question for the owner (decision 3). Sync protocol 5.3 says an unverifiable tombstone shows
+Settled by the owner on 2026-12-13 as recommended (see Owner decisions, 2026-12-13); the reasoning is kept below. Sync protocol 5.3 says an unverifiable tombstone shows
 "the relay says the space was ended" and the copy stays read-only. Read literally that lets a
 hostile relay freeze both phones with one bad response. The recommendation is to show the
 sentence and keep both phones read-write (changes stay queued locally and send when the relay
@@ -581,6 +581,26 @@ On both phones, release build, after the smoke build has passed:
 7. Leave this list on one phone; read the other phone's `p-readonly`. Turn on airplane mode on one
    phone for a day and read the "cannot reach" wording without any ended-space claim.
 8. Large text and dark mode on each screen. VoiceOver or TalkBack through the pairing once.
+
+## Owner decisions, 2026-12-13
+
+Gate D passed. The owner approved every recommendation in section 14:
+
+1. Dependencies: `expo-camera` 58.0.15 with `recordAudioAndroid: false`, `qr` 0.7.2 drawn with
+   `react-native-svg`, and the optional `expo-screen-capture`. Nothing is installed before the
+   build starts.
+2. An unverifiable tombstone keeps the copy read-write and shows "the relay says the space was
+   ended but could not prove it". Only a verified `leave_sig` makes it read-only. Sync protocol
+   5.3 is updated to say so in this PR (decision 3 below is therefore settled, not a deviation).
+3. No typed fallback for the QR in v0.1; the accessibility gap is a recorded known limit.
+4. This issue owns the Us sheet, leaving, the ended-space state and both read-only copies.
+5. "Add all" for the joiner's old ideas ships in v0.1.
+6. The `app-runtime` issue is approved as a v0.1 issue that this one depends on. It owns the SQLite
+   `Store`, secure-storage `Keys`, the relay `Transport` and `SyncTransport`, the
+   tombstone-verifying transport, `AppSession`, and the core fix `JoinerUi.showConfirming` with a
+   re-run of the pairing simulation (decision 9 below). So the tombstone check in section 7.2 and
+   the joiner callback in 6.3 are built there; this issue builds the screens on them. Its design is
+   `2026-12-13-app-runtime-design.md`.
 
 ## 14. Owner decisions and open questions
 

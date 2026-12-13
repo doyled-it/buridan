@@ -389,8 +389,11 @@ with different content raises an equivocation alarm on the partner's phone
 
 The leaver sends `DELETE`. The partner's phone, on `space_deleted` or the
 tombstone, verifies `leave_sig`, turns its copy read-only and removes the
-leaver's reactions and private answers (design 7.9). An unverifiable tombstone
-shows "the relay says the space was ended"; the copy stays read-only. This is
+leaver's reactions and private answers (design 7.9). Only a tombstone whose
+`leave_sig` verifies against the stored roster makes the copy read-only. An
+unverifiable tombstone shows "the relay says the space was ended but could not
+prove it" and the copy stays read-write, so a lying relay cannot freeze a
+couple (owner, 2026-12-13). This is
 also the 1a path for a reinstalled, lost or untrusted phone (D11): the partner
 leaves, both keep copies, and one starts a new space. Data on the old relay copy
 is deleted by the leave.
