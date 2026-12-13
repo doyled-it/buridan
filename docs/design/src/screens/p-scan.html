@@ -1,0 +1,18 @@
+<style>
+.cam{position:absolute;inset:0;background:radial-gradient(ellipse at 40% 35%,#4b5057 0,#2a2e33 55%,#16181b 100%);color:#fff;font-family:Inter,system-ui,sans-serif}
+.cam .vf{position:absolute;left:50%;top:44%;width:260px;height:260px;margin:-130px 0 0 -130px}
+.cam .vf i{position:absolute;width:44px;height:44px;border:5px solid #fff;border-radius:6px}
+.cam .vf i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}.cam .vf i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+.cam .vf i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}.cam .vf i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+.cam .tip{position:absolute;left:24px;right:24px;top:calc(44% + 160px);text-align:center;font-size:var(--t-md);font-weight:600;line-height:1.3}
+.cam .bar{position:absolute;left:16px;right:16px;bottom:44px;display:flex;justify-content:center}
+.cam .pill{min-height:48px;padding:0 20px;border-radius:999px;background:rgba(255,255,255,.18);display:inline-flex;align-items:center;gap:8px;font-weight:600;backdrop-filter:blur(14px)}
+.cam .top{position:absolute;left:16px;right:16px;top:64px;display:flex;justify-content:space-between;align-items:center}
+.cam .ib{width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}
+</style>
+<div class="cam">
+  <div class="top"><span class="ib" role="button" aria-label="Cancel">{{icon:x}}</span><span class="display h3" style="margin:0">Scan the code</span><span style="width:48px"></span></div>
+  <div class="vf" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <p class="tip">Point the camera at the code on your partner's phone.</p>
+  <div class="bar"><span class="pill" role="button">{{icon:camera}}Camera on. No photos are taken.</span></div>
+</div>

@@ -1,0 +1,124 @@
+[
+  {
+    "id": "p-invite",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ],
+      [
+        "expired",
+        [
+          "ios"
+        ],
+        [
+          "light"
+        ]
+      ]
+    ],
+    "xl": [
+      [
+        "ios",
+        "light",
+        ""
+      ]
+    ]
+  },
+  {
+    "id": "p-prescan",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ],
+    "xl": [
+      [
+        "ios",
+        "light",
+        ""
+      ]
+    ]
+  },
+  {
+    "id": "p-scan",
+    "variants": [
+      [
+        "",
+        null,
+        [
+          "light"
+        ]
+      ]
+    ]
+  },
+  {
+    "id": "p-allow",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ],
+    "xl": [
+      [
+        "ios",
+        "light",
+        ""
+      ]
+    ]
+  },
+  {
+    "id": "p-confirm",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "p-check",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "p-paired",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "p-startover",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "p-readonly",
+    "variants": [
+      [
+        "",
+        null,
+        null
+      ]
+    ]
+  }
+]
