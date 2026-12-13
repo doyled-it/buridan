@@ -6,7 +6,7 @@ Date: 2026-12-12. Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12
 Depends on: `data-model` (done), `visual-design` (done), `smoke-build` (simulator and emulator
 proof passed, real phones pending). Nothing below is implemented; per the owner's 2026-12-12
 decision this was design only, ahead of the smoke build's iPhone result. The owner approved the
-design on 2026-12-13 (one item, 14.7, is still open). No plan and no app code until root confirms
+design on 2026-12-13, including 14.7. No plan and no app code until root confirms
 gate S.
 
 Read with: the product design (`2026-12-09-buridan-design.md`, sections 7.1, 7.2, 7.8, 8.8), the
@@ -553,17 +553,15 @@ Gate D passed. The owner decided these items of section 14, each as recommended:
    `lucide-react-native`. The approval covers adding them when the build starts; nothing is
    installed before then.
 
-Still open: 14.7 (Tonight and History as visible placeholders on the real tab bar, which carries the
-"both love" trade). Root asks the owner with a recommendation; until answered, the design keeps the
-placeholders as written.
+14.7: Tonight and History ship as visible placeholders on the real tab bar (owner, 2026-12-13).
 
 The rest of the design text is approved as part of the design. The build waits for gate S and a
 plan.
 
 ## 14. Owner decisions and open questions
 
-Each item has the recommendation it was decided on. Items 14.1 to 14.6 and 14.8 are decided (see
-Owner decisions, 2026-12-13); 14.7 is open.
+Each item has the recommendation it was decided on. Items 14.1 to 14.8 are all decided (see
+Owner decisions, 2026-12-13); 14.7 was decided the same day.
 
 1. Show time of day and day type in the add form? Recommend no for v0.1 (drawing ignores them).
 2. Starter pack: the 40 in Appendix A, and the stack over a checklist. Decided: the stack, with the
@@ -573,7 +571,8 @@ Owner decisions, 2026-12-13); 14.7 is open.
    action (6.4)? Recommend yes. The cost is that the partner's reaction resets on a kind change.
 5. Order newest first with no other sort. Recommend yes (anti-scoreboard).
 6. Reaction popover as a custom component rather than native menus. Recommend yes for now.
-7. OPEN. Tonight and History ship as visible placeholders on the real tab bar. Recommend yes.
+7. Tonight and History ship as visible placeholders on the real tab bar. Decided: yes (owner,
+   2026-12-13).
    Known property carried from the product design, for awareness: "You both love this" lets a
    person who loves every idea learn which ideas their partner loves. The design keeps the product
    rule (mutual love is the one public signal) and adds no counts or history of it.
