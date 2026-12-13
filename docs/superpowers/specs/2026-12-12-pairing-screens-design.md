@@ -2,7 +2,7 @@
 
 Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Was: draft for gate D (design approval). Issue: `pairing-screens`, "Pair two phones on screen".
 Written 2026-12-12 on branch `docs/pairing-screens-design`. No app code exists for this issue and
-none will until the smoke build has passed on both phones and the owner has approved this design.
+none will until the smoke build has passed on both phones (the owner approved this design on 2026-12-13).
 
 Related: the sibling design `2026-12-12-ideas-screens-design.md` (separate branch and PR), the
 product design `2026-12-09-buridan-design.md`, `2026-12-09-qr-pairing-design.md`,
@@ -632,8 +632,8 @@ Each has a recommendation.
    "Not now" is equal in weight to "Scan the code" in everything but colour.
 6. No typed fallback to the QR in v0.1, with the accessibility gap recorded as a known limit.
    Recommend accept; revisit after the owner's phone checks.
-7. "Add to our list" and "Add all" for the joiner's read-only copy in v0.1 (recommended), or only
-   per idea, or deferred.
+7. "Add to our list" and "Add all" for the joiner's read-only copy in v0.1. Decided: both, in v0.1
+   (owner, 2026-12-13).
 8. Alarm wording for `equivocation` and `second_party_alarm` (section 7.1), since it reaches a
    couple in the middle of an evening. The wording leads with the benign cause (a restored backup
    or a new phone reuses counters, sync protocol 5.2) and escalates only if the partner denies it.
