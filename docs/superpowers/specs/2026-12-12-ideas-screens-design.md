@@ -35,7 +35,8 @@ Goals
   name.
 - Labels: attach, create, rename, remove, filter by.
 - Reactions: love, fine, not for me, private, with the one public exception (both love).
-- Starter ideas: an optional accept-or-skip stack of 40 ideas.
+- Starter ideas: an optional accept-or-skip stack of 40 ideas, offered quietly: on the empty list
+  "Add an idea" is the one primary action and "Browse starter ideas" is the quiet one.
 - First launch: name, then straight into a usable list. Empty states that point at the next step.
 - Works solo (no partner) and, with no change to the screens, paired.
 - Accessible at 200 percent text, with VoiceOver and TalkBack, in light and dark.
@@ -272,9 +273,12 @@ touched. Untouched pre-filled fields are not sent; they read back through the ki
 keeps ops small and lets a partner's later edit be the only write to that field. Labels chosen in
 the form follow as `labelAdd` ops after the create op. Starter-label ids are `std:*`; custom labels
 come from `labelCreate`. Edit sends `ideaEdit` with only the fields whose values changed (the form
-diffs against `ideaView`), then `labelAdd` and `labelRemove` for label changes. The kind is shown
-but cannot be changed on an existing idea ("Kind can't be changed after saving. Delete and add
-again to change it.").
+diffs against `ideaView`), then `labelAdd` and `labelRemove` for label changes. The kind cannot be
+changed on an existing idea (core ruling). To make a wrong guess cheap to fix, the edit form has a
+"Change kind" action. It creates a new idea of the chosen kind with the name, link, notes, labels,
+the fields that exist in both kinds and the person's own reaction, then deletes the old one, and
+says first: "Your partner's reaction does not carry over. They can react again." (Undo restores
+the old idea and removes the new one.) It is two ops, not a core change.
 
 Time of day and day type. The agreed mockup puts these in a collapsed "Time of day, day type" row
 (default Any). The core ruling is that drawing does not use them. Recommendation: do not show the
@@ -289,9 +293,12 @@ Never lose input. The form keeps its draft in memory when the sheet is dragged d
 backgrounded; on iOS the sheet uses `isModalInPresentation` when the draft is dirty and shows
 "Discard this idea?" with "Discard idea" and "Keep editing". Save is guarded against double taps
 (disabled the moment it is pressed, until the write result arrives). On `not_started` the form
-stays open with "Could not save. Nothing was lost. Try again."; on `maybe_saved` the form closes and
-the list shows the idea only if the next model load has it (the session reconciles by counter);
-`payload_too_large` names the field to shorten (notes). After Save the form closes and a short
+stays open with "Could not save. Nothing was lost. Try again."; on `maybe_saved` the form closes, the new card shows at once with the caption "Checking that
+this saved" and the session reconciles by counter on the next load. If the idea is there, the
+caption goes. If it is not, the card is removed and a message reads "Could not confirm that Thai
+takeout saved. If it is missing, add it again." with an Add again action that reopens the form
+with the same text (the person never silently loses a first idea); `payload_too_large` names the
+field to shorten (notes). After Save the form closes and a short
 toast "Added Thai takeout" with Undo shows for about 6 seconds. Undo sends `ideaDelete`.
 
 Delete. A destructive action at the bottom of the edit form ("Delete idea"), and a swipe-left
@@ -385,7 +392,8 @@ Plain, sentence case, no em dashes, actions named by outcome. Names are examples
 | Add title / Save | New idea / Save |
 | Name error | Give it a name |
 | Kind hint | Guessed from the name. Tap to change. |
-| Kind fixed (edit) | Kind can't be changed after saving. Delete and add again to change it. |
+| Change kind (edit) | Change kind / Your partner's reaction does not carry over. They can react again. |
+| Unconfirmed save | Checking that this saved / Could not confirm that {name} saved. If it is missing, add it again. |
 | Added | Added {name}. Undo |
 | Deleted | Deleted {name}. Undo |
 | Save failed | Could not save. Nothing was lost. Try again. |
@@ -475,7 +483,10 @@ The owner's checks of the Stackyard look, on their iPhone and Android phone, onc
    button stays reachable.
 5. The add form on the keyboard: name visible, Save reachable, one-handed.
 6. The starter stack: 40 cards is acceptable, or the checklist fallback is wanted.
-7. Anything that reads wrong in the words.
+7. Timed task: from a fresh install, add a first idea in under a minute (name, Start, add,
+   Save). Time it on both phones. There is no analytics by design, so this and the owner's own use
+   over the first weeks (does the list keep growing without nagging) are the measures of the goal.
+8. Anything that reads wrong in the words.
 
 ## 12. Dependencies for the owner to approve first
 
@@ -532,16 +543,54 @@ Each has a recommendation; the first two are the ones the owner must decide.
    over a checklist. Recommend the stack, with the checklist as the fallback after phone checks.
 3. Add an `app-runtime` issue before both screens issues (or fold it into `ideas-screens`)? This
    is a roadmap change, escalated to root with the pairing design. Recommend a separate issue.
-4. Idea kind is immutable (core ruling). Accept for v0.1? Recommend yes; the kind chips are visible
-   before saving and the guess is conservative.
+4. Idea kind is immutable (core ruling). Accept for v0.1 with the "Change kind" copy-and-delete
+   action (6.4)? Recommend yes. The cost is that the partner's reaction resets on a kind change.
 5. Order newest first with no other sort. Recommend yes (anti-scoreboard).
 6. Reaction popover as a custom component rather than native menus. Recommend yes for now.
 7. Tonight and History ship as visible placeholders on the real tab bar. Recommend yes.
+   Known property carried from the product design, for awareness: "You both love this" lets a
+   person who loves every idea learn which ideas their partner loves. The design keeps the product
+   rule (mutual love is the one public signal) and adds no counts or history of it.
 8. Dependencies in section 12, in particular the vendored icon subset over `lucide-react-native`.
 
-## 15. Review (stress test and independent review)
+## 15. Stress test
 
-Added after the stress test and the independent review; see the end of this file.
+**Review: Independent review by a fresh `claude -p --model claude-opus-4-8 --effort medium` session
+that saw only this document (pre-mortem and assumptions lenses).** It was not an Agent tool launch
+(the owner's model rules block that route for Opus), so there is no agent identifier; the
+challenges below are its output, checked by the proposer.
+
+**Proposal in its strongest form.** A native three-tab shell where only Ideas works, so a
+first-time solo person names themselves and lands on a usable list, then captures an idea in one
+name-first form with every other field pre-filled and the kind guessed. Reads go through the core
+model, writes through one seam, and a partner's reactions stay invisible except mutual love.
+
+**Strongest challenges and what changed**
+
+1. `maybe_saved` on the first idea could close the form and leave an empty list, breaking trust in
+   the first minute. Fixed in 6.4: the card shows at once with "Checking that this saved", and an
+   unconfirmed save gives an "Add again" action with the text kept. Check: force `maybe_saved` in
+   the fake session test.
+2. Kind is immutable and the guess is conservative, so a wrong or missing guess on the first idea
+   costs delete and re-add, which is the homework the anti-goals forbid. Fixed in 6.4 with a
+   "Change kind" action (copy and delete, two ops); the partner's reaction resetting is the stated
+   cost and is an owner decision (item 4). Check: time the wrong-kind correction on the phone.
+3. "You both love this" lets someone who loves everything probe their partner's loves. This is the
+   product design's own rule, so the screens keep it; the design adds no counts or history, and
+   the owner is told in item 7 so the trade is a conscious one.
+4. With no analytics and no scoreboard, nothing says whether "first idea in a minute" and "the
+   list stays alive" were met. Added a timed task to the phone checks (11.7) and named the
+   owner's own use as the measure. Check: do the timed task on both phones.
+5. Offering starter cards next to "Add an idea" could swap real ideas for stock ones. Kept, with
+   "Add an idea" as the single primary action and starter ideas quiet (the mockup already shows
+   this). Check: owner reaction at the phone check; the checklist fallback stays open.
+
+**What holds up.** Solo-first, no-account onboarding; the one pre-filled form; the core model as
+single source with `reactionView`-only reads (ESLint-enforced); starter keeps written at once so a
+kill loses nothing; vendored icons over a 35 MB package; empty states that name the next step.
+
+**Revised recommendation.** Approve with the fixes above. The `app-runtime` prerequisite stays the
+blocker for building either screens issue.
 
 ## Appendix A. Starter pack proposal (40)
 
