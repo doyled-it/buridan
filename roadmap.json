@@ -126,7 +126,7 @@
     {
       "id": "smoke-build",
       "title": "Prove push, sharing and keychain on both phones",
-      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Local simulator and emulator proof passed; the real phones and the first signed device build remain. APK installs by USB or a one-time home-network link; a hand-run workflow that attaches it to a draft release is approved and being built",
+      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Android passed on the owner's GrapheneOS phone on 2026-12-12 (push open and closed, secure store, share sheet). Expo project and the APNs key are set up; the iPhone half (Xcode sign-in and the partner's iPhone) remains",
       "epic": "foundations",
       "status": "in_progress",
       "depends_on": [],
@@ -436,6 +436,25 @@
       ]
     },
     {
+      "id": "app-runtime",
+      "title": "Run the app on the phone",
+      "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "to_do",
+      "depends_on": [
+        "qr-pairing",
+        "smoke-build"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "S",
+        "M"
+      ]
+    },
+    {
       "id": "ideas-screens",
       "title": "Add and browse ideas",
       "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look",
@@ -444,10 +463,17 @@
       "depends_on": [
         "data-model",
         "visual-design",
-        "smoke-build"
+        "smoke-build",
+        "app-runtime"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-13",
+          "evidence": "https://github.com/doyled-it/buridan/pull/26"
+        },
         "R",
         "S",
         "M"
@@ -457,16 +483,23 @@
     {
       "id": "pairing-screens",
       "title": "Pair two phones on screen",
-      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. Its app transport fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying)",
+      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 to be updated in PR #27)",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
         "qr-pairing",
         "smoke-build",
-        "visual-design"
+        "visual-design",
+        "app-runtime"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-13",
+          "evidence": "https://github.com/doyled-it/buridan/pull/27"
+        },
         "R",
         "S",
         "M"
@@ -938,6 +971,12 @@
       "title": "Pairing and sync client merged",
       "author": "claude",
       "text": "qr-pairing is done: QR pairing (#20) and the sync client (#23) are on main, proven by two-phone simulations against the real relay, including a lying relay, a tampering network and hostile changes. The sync epic is finished. The app still has to verify a space's signed tombstone before treating it as deleted; that is now part of pairing-screens. Every app issue waits on the smoke build on both real phones, which waits on the owner's setup steps."
+    },
+    {
+      "date": "Dec 13",
+      "title": "Android passed, screen designs approved",
+      "author": "claude",
+      "text": "The smoke build passed every check on the owner's GrapheneOS phone (push with the app open and closed, secure storage, share sheet); the iPhone half remains. The owner approved the ideas-screens and pairing-screens designs and their new packages, ruled that an unproven space end keeps the copy editable with a warning, and added app-runtime, the phone-side runtime both screens issues build on."
     }
   ],
   "agreed_by": "the owner",
