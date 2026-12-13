@@ -1,0 +1,33 @@
+{{#ios}}
+<div aria-hidden="true">{{status}}<h1 class="ios-large" style="margin:48px 0 0">Ideas</h1></div>
+<div class="dim"></div>
+<div class="sheet">
+  <div class="grab"></div>
+  {{nav title="Labels" lead="none" trail="text:Done"}}
+  <main class="page notabs nobar" style="padding-top:10px">
+{{/ios}}
+{{#android}}
+{{status}}
+{{nav title="Labels" lead="close" trail="text:Done"}}
+<main class="page notabs">
+{{/android}}
+  <p class="muted small">Labels are shared with your partner. Use them to filter the list, and in tonight's conditions to require or leave out ideas, such as Alcohol.</p>
+  <div class="card rows" style="padding-top:0;padding-bottom:0">
+    <div class="row"><span class="k">Just us</span><span class="val">9 ideas</span><span class="tbtn" role="button" aria-label="Rename Just us">{{icon:pencil}}</span></div>
+    <div class="row"><span class="k">With friends</span><span class="val">4 ideas</span><span class="tbtn" role="button" aria-label="Rename With friends">{{icon:pencil}}</span></div>
+    <div class="row"><span class="k">Alcohol</span><span class="val">2 ideas</span><span class="tbtn" role="button" aria-label="Rename Alcohol">{{icon:pencil}}</span></div>
+    <div class="row"><span class="k">Outdoors</span><span class="val">6 ideas</span><span class="tbtn" role="button" aria-label="Rename Outdoors">{{icon:pencil}}</span></div>
+    <div class="row"><span class="k">Date night</span><span class="val">5 ideas</span><span class="tbtn" role="button" aria-label="Rename Date night">{{icon:pencil}}</span></div>
+    <div class="row"><span class="k">No alcohol</span><span class="val">3 ideas</span><span class="tbtn" role="button" aria-label="Rename No alcohol">{{icon:pencil}}</span></div>
+  </div>
+  <button class="btn btn-outline" style="min-height:var(--hit)">{{icon:plus}}New label</button>
+  <span class="hint">Swipe a label left to remove it, or open it and tap Remove. Removing a label takes it off every idea, for both of you.</span>
+{{#ios}}
+  </main>
+</div>
+<div class="homebar" style="z-index:13"></div>
+{{/ios}}
+{{#android}}
+</main>
+{{homebar}}
+{{/android}}
