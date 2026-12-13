@@ -1,6 +1,8 @@
 // Renders the Buridan design mockups and direction boards to PNG.
 // Usage: node docs/design/render.mjs [--only <direction>] [--skip-boards] [--skip-large]
-// Needs the preinstalled Playwright. No network: fonts are committed under src/fonts.
+//        node docs/design/render.mjs --screens f-first-launch,g-starter   (just those screens, stackyard only)
+// Extra screens: every src/screens/*.manifest.json is an array of { id, variants, xl? } and is added to SCREENS.
+// Needs Playwright resolvable from here (for example NODE_PATH=/opt/homebrew/lib/node_modules/@playwright/mcp/node_modules). No network: fonts are committed under src/fonts.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -26,6 +28,7 @@ const MODES = ['light', 'dark'];
 // variants: [name, platforms, modes]; the unnamed variant renders everywhere.
 const ALL = [['ios', 'android'], MODES];
 const IOS = [['ios'], MODES];
+const screensFlag = args.includes('--screens') ? args[args.indexOf('--screens') + 1].split(',') : null;
 const SCREENS = [
   { id: 'a-start', variants: [['', ...ALL], ['partner', ...IOS]] },
   { id: 'b-cut', variants: [['', ...ALL], ['after', ...ALL], ['waiting', ...ALL]] },
@@ -34,8 +37,16 @@ const SCREENS = [
   { id: 'd-add', variants: [['', ...ALL], ['form', ...IOS]] },
   { id: 'e-ideas', variants: [['', ...ALL], ['picker', ...IOS]] },
 ];
+const extraXl = [];
+for (const f of fs.readdirSync(path.join(src, 'screens')).filter((n) => n.endsWith('.manifest.json')).sort()) {
+  for (const m of JSON.parse(fs.readFileSync(path.join(src, 'screens', f), 'utf8'))) {
+    SCREENS.push({ id: m.id, variants: m.variants.map(([v, p, md]) => [v, p ?? ALL[0], md ?? MODES]) });
+    for (const x of m.xl || []) extraXl.push([m.id, ...x]);
+  }
+}
 // 200 percent text renders on the screens most likely to break: [screen, platform, mode]
-const XL = [['a-start', 'ios', 'light', ''], ['a-start', 'android', 'dark', ''], ['b-cut', 'ios', 'light', ''], ['b-cut', 'android', 'dark', ''], ['b-cut', 'ios', 'light', 'after'], ['b-cut', 'android', 'dark', 'after'], ['c-result', 'ios', 'light', ''], ['c-result', 'android', 'dark', ''], ['d-add', 'ios', 'light', '']];
+const XL_BASE = [['a-start', 'ios', 'light', ''], ['a-start', 'android', 'dark', ''], ['b-cut', 'ios', 'light', ''], ['b-cut', 'android', 'dark', ''], ['b-cut', 'ios', 'light', 'after'], ['b-cut', 'android', 'dark', 'after'], ['c-result', 'ios', 'light', ''], ['c-result', 'android', 'dark', ''], ['d-add', 'ios', 'light', '']];
+const XL = [...XL_BASE, ...extraXl];
 
 const head = (dir, mode, extra = '', scale = 1) => `<!doctype html><html lang="en" data-dir="${dir}" data-mode="${mode}" class="${scale >= 1.5 ? "xl" : ""}" style="--fs:${scale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -71,6 +82,7 @@ for (const dir of Object.keys(META)) {
   if (only && only !== dir) continue;
   const isRec = dir === RECOMMENDED;
   for (const sc of SCREENS) {
+    if (screensFlag && !screensFlag.includes(sc.id)) continue;
     for (const [variant, platforms, modes] of sc.variants) {
       for (const platform of platforms) for (const mode of modes) {
         if (!isRec && !(sc.id === 'c-result' && platform === 'ios')) continue;
@@ -84,20 +96,21 @@ for (const dir of Object.keys(META)) {
 
 if (!only || only === RECOMMENDED) {
   for (const [sc, platform, mode, variant] of XL) {
+    if (screensFlag && !screensFlag.includes(sc)) continue;
     const suf = variant ? `-${variant}` : '';
     await shot(page, screenHtml({ dir: RECOMMENDED, mode, platform, screen: sc, variant, fs: 2 }),
       `xl-${sc}${suf}-${platform}-${mode}`, path.join(png, RECOMMENDED, `${sc}${suf}-${platform}-${mode}-xl.png`));
   }
 }
 
-if (!args.includes('--skip-large') && (!only || only === RECOMMENDED)) {
+if (!screensFlag && !args.includes('--skip-large') && (!only || only === RECOMMENDED)) {
   for (const s of ['a-start', 'e-ideas']) {
     await shot(page, screenHtml({ dir: RECOMMENDED, mode: 'light', platform: 'ios', screen: s, variant: '', fs: 1.5 }),
       `large-${s}`, path.join(png, RECOMMENDED, `${s}-ios-light-large.png`));
   }
 }
 
-if (!args.includes('--skip-boards')) {
+if (!screensFlag && !args.includes('--skip-boards')) {
   const bpage = await (await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1.5 })).newPage();
   for (const dir of Object.keys(META)) {
     if (only && only !== dir) continue;
@@ -118,7 +131,7 @@ if (!args.includes('--skip-boards')) {
   }
 }
 
-if (!only) {
+if (!only && !screensFlag) {
   // Mascot sheet: the three poses and the mark, light and dark, in the recommended direction.
   const cell = (k, label) => `<figure><div class="m">${mascot(k)}</div><figcaption>${label}</figcaption></figure>`;
   const sheet = MODES.map((mode) => `<section class="ms" data-dir="${RECOMMENDED}" data-mode="${mode}">
