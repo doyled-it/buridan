@@ -5,8 +5,9 @@ Date: 2026-12-12. Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12
 
 Depends on: `data-model` (done), `visual-design` (done), `smoke-build` (simulator and emulator
 proof passed, real phones pending). Nothing below is implemented; per the owner's 2026-12-12
-decision this is design only, ahead of the smoke build's iPhone result. No plan and no app code
-until the owner approves this design and root confirms gate S.
+decision this was design only, ahead of the smoke build's iPhone result. The owner approved the
+design on 2026-12-13 (one item, 14.7, is still open). No plan and no app code until root confirms
+gate S.
 
 Read with: the product design (`2026-12-09-buridan-design.md`, sections 7.1, 7.2, 7.8, 8.8), the
 data model (`2026-12-09-core-data-model.md`), the Stackyard look (`docs/design/README.md`) and the
@@ -90,10 +91,10 @@ on secure storage, `Random`, `Clock`, `Timer`, the relay `Transport` over HTTP a
 the roadmap. It is a real piece of work (and credential-grade: it holds device keys), and both
 screens issues are blocked without it.
 
-Recommendation to root: add an `app-runtime` issue before both screens issues, depending on
-`qr-pairing` and `smoke-build`, with the security-grade review. Until it exists, both designs
-write against one narrow seam, the app session, so screens can be built and tested against an
-in-memory fake while the runtime is built.
+The owner approved an `app-runtime` issue on 2026-12-13, before both screens issues, depending on
+`qr-pairing` and `smoke-build`, with the security-grade review. Both designs write against one
+narrow seam, the app session, so screens can be built and tested against an in-memory fake while the
+runtime is built.
 
 ```
 AppSession (what screens see)
@@ -281,9 +282,9 @@ says first: "Your partner's reaction does not carry over. They can react again."
 the old idea and removes the new one.) It is two ops, not a core change.
 
 Time of day and day type. The agreed mockup puts these in a collapsed "Time of day, day type" row
-(default Any). The core ruling is that drawing does not use them. Recommendation: do not show the
-row in v0.1. A field that changes nothing is homework. The data model keeps both fields, so
-showing the row later is a screens change only. This is an owner decision (section 14).
+(default Any). The core ruling is that drawing does not use them. Do not show the
+row in v0.1, and the owner decided so (14.1). A field that changes nothing is homework. The data
+model keeps both fields, so showing the row later is a screens change only.
 
 Link and notes. Behind one "Add a link or notes" row, collapsed by default. Link is stored as
 typed; it is only made tappable when it parses as an http or https URL, and opens in the system
@@ -349,7 +350,7 @@ skips, and both have buttons; reduced motion replaces the fling with a cross-fad
   $$$, Japanese). They are ordinary ideas afterwards; nothing marks them as starters.
 - Content: 40 ideas (12 eat, 12 do, 8 watch, 8 chore), English, neutral, no brands, authored as
   data in `core/src/starter-ideas.ts` with a unit test that every entry validates against
-  `FIELD_SPECS`. A proposed list is in the appendix; the owner reviews it with this design.
+  `FIELD_SPECS`. The list is in Appendix A; the owner approved it as written (14.2).
 
 ### 6.7 Labels
 
@@ -500,16 +501,16 @@ were read from the npm registry on 2026-12-12 and are rechecked at install time.
 | expo-crypto | 58.0.9 | MIT | `getRandomValues` for `Random` and noble | no permissions |
 | expo-font | 58.0.12 | MIT | Bricolage Grotesque and Figtree | font files are SIL OFL, self-hosted |
 | react-native-svg | 15.16.2 | MIT | Buri and the icons; also the QR renderer in pairing | 3.8 MB unpacked |
-| Lucide icons | n/a | ISC | the agreed icon set | recommendation below |
+| Lucide icons | n/a | ISC | the agreed icon set | vendored subset, approved |
 | expo-haptics | 58.0.8 | MIT | light tick on reaction and Keep (optional) | respect the system setting |
 
 The first four and `react-native-svg` are also needed by `pairing-screens` and the runtime; they
 are listed once and approved once. Icons: `lucide-react-native` 1.91.0 (ISC) ships every Lucide
-icon (35 MB unpacked, about 15,000 files) and relies on bundler tree-shaking; recommended alternative: copy the
+icon (35 MB unpacked, about 15,000 files) and relies on bundler tree-shaking; the approved choice is to copy the
 roughly 40 Lucide icons the app uses into `app/src/icons/` as small `react-native-svg`
 components (the design already vendors them under `docs/design/src/icons`), keeping the ISC notice.
 It avoids a large dependency and the R8 and bundle-size question, at the cost of adding an icon by
-hand. Recommendation: the vendored subset. Haptics: recommended, optional, deferrable.
+hand. The owner approved the vendored subset (14.8). Haptics: approved, optional, deferrable.
 
 No camera, no network packages and no state library are needed by this issue.
 
@@ -536,37 +537,43 @@ No camera, no network packages and no state library are needed by this issue.
 
 ## Owner decisions, 2026-12-13
 
-Gate D passed. The owner approved all five recommendations in section 14 as written:
+Gate D passed. The owner decided these items of section 14, each as recommended:
 
-1. Time of day and day type are hidden from the add and edit screens (stored, not used by drawing).
-2. The 40-idea starter pack and the stack, over a checklist.
-3. Kind is immutable; "Change kind" creates a new idea and deletes the old one.
-4. Newest first only, and the custom reaction popover.
-5. Dependencies: `expo-sqlite`, `expo-secure-store`, `expo-crypto`, `expo-font`,
+1. (14.1) Time of day and day type are hidden from the add and edit screens (stored, not used by
+   drawing).
+2. (14.2) The 40-idea starter pack as written in Appendix A, shown as a stack rather than a
+   checklist.
+3. (14.3) The `app-runtime` issue is approved as a v0.1 issue that this one depends on. It owns the
+   SQLite `Store`, secure-storage `Keys`, the relay `Transport` and `SyncTransport`, the
+   tombstone-verifying transport and `AppSession`. Its design is `2026-12-13-app-runtime-design.md`.
+4. (14.4) Kind is immutable; "Change kind" creates a new idea and deletes the old one.
+5. (14.5, 14.6) Newest first only, and the custom reaction popover.
+6. (14.8) Dependencies: `expo-sqlite`, `expo-secure-store`, `expo-crypto`, `expo-font`,
    `react-native-svg`, optional `expo-haptics`, and a vendored Lucide subset instead of
    `lucide-react-native`. The approval covers adding them when the build starts; nothing is
    installed before then.
 
-The `app-runtime` issue (section 4's recommendation) is approved as a v0.1 issue that this one
-depends on. It owns the SQLite `Store`, secure-storage `Keys`, the relay `Transport` and
-`SyncTransport`, the tombstone-verifying transport and `AppSession`. Its design is
-`2026-12-13-app-runtime-design.md`. Item 3 of section 14 is therefore settled. The build waits for
-gate S and a plan; the dependency approval above is for that point.
+Still open: 14.7 (Tonight and History as visible placeholders on the real tab bar, which carries the
+"both love" trade). Root asks the owner with a recommendation; until answered, the design keeps the
+placeholders as written.
+
+The rest of the design text is approved as part of the design. The build waits for gate S and a
+plan.
 
 ## 14. Owner decisions and open questions
 
-Each has a recommendation; the first two are the ones the owner must decide.
+Each item has the recommendation it was decided on. Items 14.1 to 14.6 and 14.8 are decided (see
+Owner decisions, 2026-12-13); 14.7 is open.
 
 1. Show time of day and day type in the add form? Recommend no for v0.1 (drawing ignores them).
-2. Starter pack: approve the proposed 40 in the appendix (or send edits), and approve the stack
-   over a checklist. Recommend the stack, with the checklist as the fallback after phone checks.
-3. Add an `app-runtime` issue before both screens issues (or fold it into `ideas-screens`)? This
-   is a roadmap change, escalated to root with the pairing design. Recommend a separate issue.
+2. Starter pack: the 40 in Appendix A, and the stack over a checklist. Decided: the stack, with the
+   checklist as the fallback after phone checks.
+3. An `app-runtime` issue before both screens issues. Decided: a separate issue.
 4. Idea kind is immutable (core ruling). Accept for v0.1 with the "Change kind" copy-and-delete
    action (6.4)? Recommend yes. The cost is that the partner's reaction resets on a kind change.
 5. Order newest first with no other sort. Recommend yes (anti-scoreboard).
 6. Reaction popover as a custom component rather than native menus. Recommend yes for now.
-7. Tonight and History ship as visible placeholders on the real tab bar. Recommend yes.
+7. OPEN. Tonight and History ship as visible placeholders on the real tab bar. Recommend yes.
    Known property carried from the product design, for awareness: "You both love this" lets a
    person who loves every idea learn which ideas their partner loves. The design keeps the product
    rule (mutual love is the one public signal) and adds no counts or history of it.
@@ -593,7 +600,7 @@ model, writes through one seam, and a partner's reactions stay invisible except 
 2. Kind is immutable and the guess is conservative, so a wrong or missing guess on the first idea
    costs delete and re-add, which is the homework the anti-goals forbid. Fixed in 6.4 with a
    "Change kind" action (copy and delete, two ops); the partner's reaction resetting is the stated
-   cost and is an owner decision (item 4). Check: time the wrong-kind correction on the phone.
+   cost and was accepted by the owner (14.4). Check: time the wrong-kind correction on the phone.
 3. "You both love this" lets someone who loves everything probe their partner's loves. This is the
    product design's own rule, so the screens keep it; the design adds no counts or history, and
    the owner is told in item 7 so the trade is a conscious one.
@@ -608,10 +615,10 @@ model, writes through one seam, and a partner's reactions stay invisible except 
 single source with `reactionView`-only reads (ESLint-enforced); starter keeps written at once so a
 kill loses nothing; vendored icons over a 35 MB package; empty states that name the next step.
 
-**Revised recommendation.** Approve with the fixes above. The `app-runtime` prerequisite stays the
-blocker for building either screens issue.
+**Revised recommendation.** Approved with the fixes above (2026-12-13). The `app-runtime` prerequisite
+stays the blocker for building either screens issue.
 
-## Appendix A. Starter pack proposal (40)
+## Appendix A. Starter pack (40, approved as written)
 
 Eat (12). Name, how, cost, cuisine (cook time and effort shown only when cooked at home).
 
