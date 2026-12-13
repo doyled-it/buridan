@@ -362,13 +362,17 @@ first QR is shown. A **paired** space with no device activity for `INACTIVITY_TT
 is deleted, with `expires_at` in `ready` driving the in-app warning from month
 11. In 1a a paired space is never recreated. A single `not_found` or
 `unauthenticated` must **not** end it (a transient relay fault looks the same).
-A phone treats a paired space as **ended** only when the WebSocket handshake
-returns `not_found`, with no tombstone, repeatedly over 24 hours of attempts
-spread across at least 3 distinct sessions (app launches). It then keeps its copy
-read-only and offers "start a new space" with ideas copied across, the same as
-leave. Until then it shows "cannot reach your space since <date>" and keeps
-retrying. The tombstone lets a partner who was offline learn of a leave and
-verify `leave_sig` against its roster; it exists for `TOMBSTONE_TTL` (D15).
+A `not_found` handshake with no tombstone, however often it repeats, never makes
+the copy read-only (owner, 2026-12-13). The phone shows "cannot reach your space
+since <date>", keeps retrying, fetches the tombstone, and after 24 hours of
+attempts spread across at least 3 distinct sessions (app launches) also offers
+"start a new space" with ideas copied across. The list stays editable, and
+changes stay queued locally. Only a tombstone whose `leave_sig` verifies against
+the stored roster (5.3), or the person's own Leave, makes the copy read-only. A
+space the relay deleted for inactivity leaves no tombstone, so a phone can wait
+indefinitely; the offer to start a new space is its way out. The tombstone lets
+a partner who was offline learn of a leave and verify `leave_sig` against its
+roster; it exists for `TOMBSTONE_TTL` (D15).
 **Clock skew:** a call whose `ts` is more than 300 s from the relay's clock fails
 with the distinct error `clock_skew` (not `unauthenticated`), carrying
 `{"server_time": ms}`; the phone shows "your phone's clock looks wrong (off by
