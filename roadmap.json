@@ -438,7 +438,7 @@
     {
       "id": "app-runtime",
       "title": "Run the app on the phone",
-      "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13",
+      "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13. The database holding the couple key is excluded from iOS backup and Android backup is off (owner, 2026-12-13); a space the relay cannot find only raises a banner, per protocol 5.2 as amended",
       "epic": "app",
       "release": "v0.1",
       "status": "to_do",
@@ -447,7 +447,13 @@
         "smoke-build"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-13",
+          "evidence": "https://github.com/doyled-it/buridan/pull/29"
+        },
         "R",
         "G",
         "S",
@@ -483,7 +489,7 @@
     {
       "id": "pairing-screens",
       "title": "Pair two phones on screen",
-      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 to be updated in PR #27)",
+      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 updated in #27)",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -977,6 +983,12 @@
       "title": "Android passed, screen designs approved",
       "author": "claude",
       "text": "The smoke build passed every check on the owner's GrapheneOS phone (push with the app open and closed, secure storage, share sheet); the iPhone half remains. The owner approved the ideas-screens and pairing-screens designs and their new packages, ruled that an unproven space end keeps the copy editable with a warning, and added app-runtime, the phone-side runtime both screens issues build on."
+    },
+    {
+      "date": "Dec 13",
+      "title": "Runtime design approved",
+      "author": "claude",
+      "text": "The owner approved the app-runtime design (#29): keys in the Keychain or Keystore, the database kept out of phone backups, and an unreachable space that only shows a banner, never a lock (protocol 5.2 amended to match). The three screen and runtime designs are merged (#26, #27, #29). Plans and code wait for the iPhone half of the smoke build."
     }
   ],
   "agreed_by": "the owner",
