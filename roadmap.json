@@ -483,7 +483,7 @@
     {
       "id": "pairing-screens",
       "title": "Pair two phones on screen",
-      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. Its app transport fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 updated)",
+      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 to be updated in PR #27)",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
