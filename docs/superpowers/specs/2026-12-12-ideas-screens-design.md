@@ -1,6 +1,6 @@
 # Ideas screens: add and browse ideas
 
-Date: 2026-12-12. Status: draft for gate D (design approval). Roadmap issue: `ideas-screens`
+Date: 2026-12-12. Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Roadmap issue: `ideas-screens`
 ("Add and browse ideas"), app epic. Author: the app epic lead.
 
 Depends on: `data-model` (done), `visual-design` (done), `smoke-build` (simulator and emulator
@@ -533,6 +533,25 @@ No camera, no network packages and no state library are needed by this issue.
   is a manual script in the plan.
 - Gates for the issue itself (roadmap): D (this design), R (task reviews and a final review), S
   (smoke build passed, phones), M (the owner's phone checks, section 11).
+
+## Owner decisions, 2026-12-13
+
+Gate D passed. The owner approved all five recommendations in section 14 as written:
+
+1. Time of day and day type are hidden from the add and edit screens (stored, not used by drawing).
+2. The 40-idea starter pack and the stack, over a checklist.
+3. Kind is immutable; "Change kind" creates a new idea and deletes the old one.
+4. Newest first only, and the custom reaction popover.
+5. Dependencies: `expo-sqlite`, `expo-secure-store`, `expo-crypto`, `expo-font`,
+   `react-native-svg`, optional `expo-haptics`, and a vendored Lucide subset instead of
+   `lucide-react-native`. The approval covers adding them when the build starts; nothing is
+   installed before then.
+
+The `app-runtime` issue (section 4's recommendation) is approved as a v0.1 issue that this one
+depends on. It owns the SQLite `Store`, secure-storage `Keys`, the relay `Transport` and
+`SyncTransport`, the tombstone-verifying transport and `AppSession`. Its design is
+`2026-12-13-app-runtime-design.md`. Item 3 of section 14 is therefore settled. The build waits for
+gate S and a plan; the dependency approval above is for that point.
 
 ## 14. Owner decisions and open questions
 
