@@ -161,10 +161,14 @@ client; the client only calls `Keys.sign`.
 
 ```
 SecretVault
-  get(name)  -> Promise<Uint8Array | null>     a copy
+  get(name)  -> Promise<Uint8Array | null>     a copy; null means the entry is absent and nothing else
   put(name, bytes) -> Promise<void>            resolves after the platform confirmed the write
   delete(name) -> Promise<void>
 ```
+
+`get` rejects with `VaultUnavailable` when the platform could not read the entry (a Keystore key
+invalidated by a lock-screen change, a keychain that is not yet readable, a decryption error). It
+never turns a failed read into `null`: the boot table in 6.10 treats the two differently.
 
 The app's vault stores base64url text in `expo-secure-store` (iOS Keychain, Android Keystore-wrapped
 preferences), with `keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` and no `accessGroup`.
@@ -172,15 +176,18 @@ Entries:
 
 | Name | Holds | Notes |
 | --- | --- | --- |
-| `device/sign` | Ed25519 seed, 32 bytes | the phone's identity |
-| `device/kem` | X-Wing seed, 32 bytes | decapsulates the joiner's welcome |
-| `staged/sign`, `staged/kem` | the same, for a pairing in progress | section 6.2.2 |
+| `device` | one 64-byte entry: Ed25519 seed (32) then X-Wing seed (32), with a version byte | the phone's identity; the X-Wing seed decapsulates a welcome |
+| `staged` | the same layout, for a pairing in progress | section 6.2.2 |
 | `last-couple` | 16-byte couple id, not secret | lets a phone with keys and no database still send `leave` (section 6.10) |
+
+Both seeds live in one entry on purpose: a vault write is atomic per entry, so a kill can never leave
+a new signing seed beside an old or missing X-Wing seed (stress-test finding F2). On read the entry's
+length and version byte are checked; a wrong one is `VaultUnavailable`, not a fresh identity.
 
 `createDeviceKeys` keeps derived secrets in memory only while needed: `sign` reads the seed from the
 vault, signs, zero-fills the seed copy and returns. `kemSecret` returns a fresh copy for one
 `openWelcome` and the caller zero-fills it (the port's existing contract). The public keys are
-cached. `discard()` deletes the vault entries of the slot it manages and zero-fills what it holds.
+cached. `discard()` deletes the vault entry of the slot it manages and zero-fills what it holds.
 Reading the seed on every sign costs one Keychain call; the sync client signs per hello and per
 leave, not per op (ops are signed through the envelope with the same call, so a batch of writes is a
 batch of calls). If a measurement on the phones shows this hurts, the keys can be cached in memory
@@ -209,13 +216,14 @@ by (`PersistedSolo` is keyed by device id), and an abandoned join leaves the pho
 
 Resolution, without a core change: the app gives each driver its own `Keys` view.
 
-- The inviter driver and the sync client get the device slot (`device/*`).
-- The joiner driver gets a staged slot (`staged/*`). `generateDevice` writes to `staged/*`;
-  `discard()` deletes `staged/*` only.
-- At status `final` (the paired record stored; `JoinerUi.showPaired`), the session promotes: write
-  `device/*` from `staged/*`, then delete `staged/*`. The promotion is idempotent and repeated at
-  boot when a `final` joiner record is on disk and `staged/*` exists (a kill between the write of the
-  record and the promotion).
+- The inviter driver and the sync client get the device slot (`device`).
+- The joiner driver gets a staged slot (`staged`). `generateDevice` writes `staged`; `discard()`
+  deletes `staged` only.
+- At status `final` (the paired record stored; `JoinerUi.showPaired`), the session promotes: one
+  `put` of `device` from `staged`, then `delete` of `staged`. Both steps are single-entry, so every
+  crash point leaves either the old identity, or the new one with a leftover `staged` that boot
+  deletes. The promotion is idempotent and is repeated at boot when a `final` joiner record is on
+  disk and `staged` exists (a kill between the write of the record and the promotion).
 - The phone's old solo record stays under the old device id. It is the read-only copy of the
   joiner's own earlier ideas (owner decision), read by `modelFromSolo`; it is never sealed.
 
@@ -237,8 +245,12 @@ SqlDb
   transaction(fn)                    BEGIN IMMEDIATE ... COMMIT or ROLLBACK, serialized
 ```
 
-The app adapter uses `withExclusiveTransactionAsync` so no other statement interleaves with a commit.
-Node tests use `node:sqlite` behind the same port.
+The app adapter uses `withExclusiveTransactionAsync`, and every statement of a commit runs on the
+transaction object it passes in, never on the shared connection, so nothing interleaves with a
+commit. Node tests use `node:sqlite` behind the same port. Because the contract suite on
+`node:sqlite` cannot prove the behaviour of `expo-sqlite`'s bridge, an on-device atomicity test is a
+gate of this issue (section 10): a commit that fails after its third statement leaves the old set
+whole, on a real iOS and a real Android build, before any completion claim for the Store.
 
 Schema (version 1; `meta.schema_version` and a forward-only migration list in core):
 
@@ -410,6 +422,14 @@ inside the signed bytes, so a real tombstone of another couple's space cannot ve
 If no roster can be loaded (a joiner killed before its write), nothing verifies and the wrapper
 behaves as in step 3.
 
+Consequences that follow from the owner's rule, so a plan does not undo them: the sync client's
+24-hour, 3-launch end-of-space evidence (`endOfSpaceSuspected`) never changes the mode by itself. It
+raises a banner and triggers the tombstone fetch above. The mode becomes `readonly` only from a
+verified tombstone or the person's own "Leave this list". A tombstone cannot be replayed into a new
+space: `couple_id` is `SHA-256(Z("couple-id") || couple_nonce)[0..16]` with a fresh random nonce per
+space (sync protocol 2.1), so an old tombstone does not verify for a new couple, and a paired space is
+never recreated under its old id.
+
 ### 6.8 `AppSession`
 
 One object per app process, created in the root layout before any screen renders, exposing the shape
@@ -427,7 +447,7 @@ Boot sequence (restart safe; every step is idempotent):
 1. Open the database, run migrations. A failure shows "Buridan cannot open its data" with a retry and
    writes nothing.
 2. Read the identity state (the table in section 6.10) from the vault and the database.
-3. Promote staged keys if a `final` joiner record exists and `staged/*` is present (section 6.2.2).
+3. Promote staged keys if a `final` joiner record exists and `staged` is present (section 6.2.2).
 4. Load the pairing record. Resume per the qr-pairing restart rules: `idle` nothing; inviter `locked`
    with a lock resumes and re-emits the Allow prompt; `allowed` with a lock keeps waiting for CONFIRM
    inside the remaining Yes/No window; no lock aborts or discards; joiner `joining` shows start over;
@@ -484,7 +504,8 @@ At boot the runtime reads the first two:
 | absent | empty | first launch | show first launch; create keys at the end of the name step |
 | present | present, same device id | normal | boot as in section 6.8 |
 | present | empty (no meta) | setup interrupted, or an iOS reinstall (the keychain survives uninstall) | no solo data: finish setup if the database was never used; if `last-couple` is set, offer "Leave the old list, then start a new one" (signs `leave` with the old key) |
-| absent | present | lost keys (restored backup, wiped keychain) | `mode: 'lost'`: the model is a read-only copy, with "Start a new list" |
+| absent (the read succeeded and the entry does not exist) | present | lost keys (restored backup, wiped keychain) | `mode: 'lost'`: the model is a read-only copy, with "Start a new list" |
+| unreadable (`VaultUnavailable`) | any | keys not readable right now | no sync client, no wipe, no "start a new list": the screen says "Buridan cannot read its keys on this phone" with "Try again". After three failed tries it also offers "Start a new list", with a plain warning that it abandons this phone's place in the old one. A passcode or biometric change on Android is the usual cause. |
 | present | present, different device id | mismatch | same as lost keys |
 
 Never resume a space with a possibly rolled-back counter: a `lost` or mismatched phone does not open a
@@ -576,7 +597,8 @@ Not needed, and why: a network library (the platform `fetch` and `WebSocket` are
   release smoke test (section 10) opens the app through boot, first launch, an idea write and a
   restart. Keep rules for `expo-sqlite` and `expo-secure-store` come from their own packages; the plan
   records any additional rule it needed.
-- iOS backups: the SQLite file is in the app's `Documents/SQLite`, which iCloud backs up. See D2.
+- iOS backups: the SQLite file is in the app's `Documents/SQLite`, which iCloud backs up, and it holds
+  `CK`. D2 decides whether it is excluded (recommended) or left in.
 - Both: no analytics SDK, no remote logging, no crash reporter in v0.1 (a later issue decides one,
   with the privacy policy).
 
@@ -585,8 +607,9 @@ Not needed, and why: a network library (the platform `fetch` and `WebSocket` are
 Core (Vitest, fast, no network):
 
 - `device-keys`: sign and verify, `kemSecret` copy semantics, zero-fill of the seed copy after a sign,
-  staged slot isolation (discard of staged leaves device intact), promotion idempotence, a crash
-  between write and delete of promotion.
+  staged slot isolation (discard of staged leaves device intact), promotion idempotence, a crash at
+  every vault call of generation and of promotion (the identity is always whole, old or new),
+  `VaultUnavailable` is never read as an absent identity.
 - `sql-store` against `node:sqlite`: every `Store` contract test the fake passes (the contract suite
   is extracted so `FakeStore` and `SqlStore` run the same cases), atomicity under an injected failure
   in each statement of a commit, buffer copy semantics, strict bigint read, corrupt row handling,
@@ -615,6 +638,11 @@ client, write mapping, the writer switch, lifecycle (`active` retry, timers re-e
 `console.` in `app/src/runtime`, and a source check that no secret-typed value reaches a string
 template.
 
+On-device Store atomicity (a gate, not an option): a debug-only build hook runs a commit with a
+failure injected after the third statement, kills the process mid-commit, and reopens; the old set
+must be whole. It runs on the owner's phones with the other checks in section 11 and on both
+simulators in CI where the platform allows.
+
 Release build: an Android release build with R8 and resource shrinking runs the boot test on the
 emulator; an iOS release build does the same on the simulator.
 
@@ -636,13 +664,22 @@ group, software keys in Keychain and Keystore, no app lock in v0.1. The alternat
 `WHEN_UNLOCKED_THIS_DEVICE_ONLY` is stricter but blocks any future background or push-driven work;
 it can be tightened later because accessibility can be changed on a write.
 
-D2. Backups. The database holds plaintext ideas and the couple key `CK`. Options:
+D2. Backups. The database holds plaintext ideas and the couple key `CK`. `CK` is the asset to weigh,
+not the ideas: it decrypts every op the relay stores for the couple, and v0.1 has no rekey. An
+attacker needs `CK` and the relay's ciphertext together (the device seeds are not in any backup, so
+they cannot fetch ops as the phone), and the plaintext ideas in the same backup show the list as it
+stood at the backup. Options:
 
-- A (recommended for v0.1): Android backup off (`allowBackup=false`); iOS database left in the default
-  backup (the owner and partner are the only users; iCloud backups are encrypted by Apple, and the
-  plaintext list is the same content a notes app would back up). A restored iOS backup lacks the
-  device-only seeds and boots as `lost` with a read-only copy. Record the limit; revisit at `audit`
-  when private lists land.
+- A: Android backup off (`allowBackup=false`); iOS database left in the default iCloud backup
+  (encrypted by Apple, readable by Apple without Advanced Data Protection). A restored iOS backup
+  lacks the device-only seeds and boots as `lost` with a read-only copy. The limit is recorded and
+  revisited at `audit`.
+- D (recommended): exclude the SQLite file from the iOS backup (`isExcludedFromBackup`), which makes
+  iOS match Android and removes `CK` from every backup channel. `expo-sqlite` does not expose it; the
+  plan first checks whether `expo-file-system` on SDK 58 can set it on the database path, and if
+  not, uses a small local config plugin or native module of a few lines. If neither is acceptable to
+  the owner, fall back to A. A phone restored from a backup then boots as `lost` with an empty
+  database, which is first launch plus the keys-absent notice.
 - B: SQLCipher through the `expo-sqlite` config plugin (`useSQLCipher`), key in the vault. Closes the
   gap on both platforms and adds at-rest encryption, at the cost of a custom native build option that
   the smoke build has not exercised, a larger binary and a build-time risk on SDK 58.
@@ -662,11 +699,21 @@ simulation runs the shipped code. Recommendation: accept.
 D6. The relay address is configuration, with no production value in the repository, until the owner
 deploys. A build without one shows "Pairing is not available in this build". Recommendation: accept.
 
+D7. Sync protocol 5.2 still says a phone that sees `not_found` for 24 hours across 3 launches "keeps
+its copy read-only". The ratified 5.3 rule says only a verified `leave_sig` makes the copy read-only.
+They conflict. A space that the relay deleted for inactivity has no tombstone at all, so the
+evidence can never verify. This design follows 5.3: `endOfSpaceSuspected` only escalates the banner
+("Your changes are not reaching Sam. Leave this list, or keep waiting.") and triggers a tombstone
+fetch; it never makes the copy read-only, and a person who chooses "Leave this list" gets the same
+read-only copy by their own action. Recommendation: edit the 5.2 paragraph to say so, in the same
+change as this issue's plan. Not edited now because the owner's ratification named 5.3.
+
 Open questions for the plan, not for the owner:
 
 - Cold-start time with 5000 ops on the owner's phone (budget 1.5 s) and the cost of reading the seed
   on every sign; both are measurements, not design choices.
-- Exact `expo-sqlite` call for exclusive transactions on SDK 58.
+- Exact `expo-sqlite` call for exclusive transactions on SDK 58 (the on-device atomicity test in
+  section 10 is the gate, not the reading of its documentation).
 
 ## 13. Shape of the work (for the plan, not the plan)
 
@@ -676,3 +723,33 @@ vault adapter; `relay-transport` and its conformance suite; `verifyTombstone` an
 and the release-build smoke; `AppSession` boot, lifecycle and the identity table; `PairingSession`.
 Security-grade tasks (keys, transport, tombstone, boot identity) get a fresh implementer and a
 high-effort Opus 4.8 review; the rest follow the standing tiers.
+
+## 14. Stress test
+
+Independent session (a separate `claude -p` process on `claude-opus-4-8` at high effort, no tools, given
+only this design and a brief on the core facts; run 2026-12-13 with the attack, failure-mode and
+assumption lenses). Its output is kept in the lead's scratchpad report. Verdict: approve with the
+fixes. Each finding was checked against the code and specs before acting (receiving-code-review).
+
+Strongest form of the proposal as the reviewer restated it: all crypto, wire and SQL logic in
+`core/` behind small platform ports so the simulation runs the shipped code; keys only in the
+Keychain or Keystore as device-only software seeds, read per signature; one atomic WAL commit; a staged
+joiner key slot; a fully untrusted relay; a restart-safe boot that refuses to resume a sync client
+when keys or database are missing.
+
+| # | Finding | Checked | Disposition |
+| --- | --- | --- | --- |
+| F1 | Store atomicity rests on an `expo-sqlite` API not yet confirmed, and the contract suite runs on `node:sqlite`, a different engine (reviewer: blocker). | True that Node tests cannot prove the bridge's behaviour. SQLite itself is atomic inside one transaction; the risk is a statement running outside the transaction object. | Accepted, as a gate: every statement runs on the transaction object (6.3), and an on-device failure-injection and kill test is required before any completion claim on the Store (section 10). Severity on my reading: important, kept as a gate. |
+| F2 | Vault writes are per entry, so key generation and promotion could leave a new signing seed beside an old X-Wing seed (blocker). | True for the first draft, which used `device/sign` and `device/kem`. | Fixed: one 64-byte entry per identity with a version byte (6.2, 6.2.2), crash-at-every-call tests. |
+| F3 | The couple key `CK` sits in the SQLite file, which iCloud backs up on iOS; D2 reasoned about ideas, not `CK` (important). | True. The device seeds are not in any backup, so `CK` alone does not read the relay, and the plaintext ideas in the same backup are already exposed; but `CK` is the right asset to weigh. | D2 rewritten around `CK`. New option D (exclude the file from the iOS backup) is now the recommendation, with A as the fallback. The owner decides. |
+| F4 | A failed secure-store read looks like "absent", so a Keystore invalidation could tell a healthy couple their keys are lost (important). | True as a risk: the first draft keyed the boot table on present or absent only. | Fixed: `VaultUnavailable` is distinct from null; a new boot-table row shows a retry, never wipes, and offers "Start a new list" only after three failures (6.2, 6.10). |
+| F5 | An old real tombstone could end a re-paired space if the couple id repeated (important, conditional). | `couple_id = SHA-256(Z("couple-id") \|\| couple_nonce)[0..16]` with a fresh random nonce per space; a paired space is never recreated. | Does not apply. Recorded in 6.7 so a plan does not weaken it. |
+| F6 | The `not_found` substitution might let the 24-hour, 3-launch evidence freeze the copy without a verified tombstone, against the owner rule (important, conditional). | The client only counts and raises `cannot_reach`; the app decides. But sync protocol 5.2 prose still says the copy goes read-only on that evidence, which contradicts the ratified 5.3. | Design follows 5.3 (6.7 consequences). The prose conflict is a new owner question, D7. |
+| F7 | Default iOS file protection leaves `CK` readable after first unlock; use `NSFileProtectionComplete` (minor). | True, and v0.1 has no background work. But a push-woken launch or the later share extension would fail to open the file while the phone is locked. | Declined for v0.1; recorded for the `share-in` and push issues to revisit. |
+
+What held up (reviewer): approach B and running the shipped transport in the simulation; tombstone
+verification against the stored roster; staged joiner keys; the untrusted-reader hardening; WAL with
+`synchronous=FULL`; refusing to open a sync client in `lost` or mismatched state.
+
+Revised recommendation: keep approach B and approve with these fixes. Two items remain with the
+owner (D2 and D7), and one dependency (D3).
