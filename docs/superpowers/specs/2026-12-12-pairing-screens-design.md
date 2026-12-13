@@ -411,26 +411,30 @@ fetched the tombstone and verified it.
      as `not_found` (the client's own 24-hour, 3-launch rule continues) and the banner is "Cannot
      reach your space since Dec 3".
    - The relay returned a tombstone that does not verify: the transport does not report `gone`;
-     it counts the handshake as `not_found`, and the banner adds "The relay says the space was
-     ended, but it could not prove that."
+     it counts the handshake as `not_found`, and the banner adds "the relay says the space was
+     ended but could not prove it".
 
-Settled by the owner on 2026-12-13 as recommended (see Owner decisions, 2026-12-13); the reasoning is kept below. Sync protocol 5.3 says an unverifiable tombstone shows
-"the relay says the space was ended" and the copy stays read-only. Read literally that lets a
-hostile relay freeze both phones with one bad response. The recommendation is to show the
-sentence and keep both phones read-write (changes stay queued locally and send when the relay
-recovers), and to offer "Leave this list" as a user choice that produces the same read-only copy.
-The relay can already refuse service, so this loses nothing; it only stops a lie from making
-writes impossible.
+Settled by the owner on 2026-12-13 (see Owner decisions, 2026-12-13), and sync protocol 5.3 is
+edited to match. The earlier reading of 5.3, that an unverifiable tombstone shows "the relay says
+the space was ended" and freezes the copy read-only, was rejected by the owner: read literally it
+lets a hostile relay freeze both phones with one bad response. An unverifiable tombstone shows
+"the relay says the space was ended but could not prove it" and keeps both phones read-write
+(changes stay queued locally and send when the relay recovers). "Leave this list" stays a user
+choice that produces the read-only copy. The relay can already refuse service, so this loses
+nothing; it only stops a lie from making writes impossible.
 
-The risk of the recommendation, stated plainly: a real deletion that fails to verify for a benign
+The risk of this rule, stated plainly: a real deletion that fails to verify for a benign
 reason (a bad clock, a stale roster) looks the same as a lie, and a person could keep adding ideas
 to a list nobody receives. Two things bound it. The three causes are told apart in the banner: a
 failed fetch ("Cannot reach your space since Dec 3"), a tombstone with a bad signature ("could
-not prove that"), and a tombstone dated in the future ("your phone's clock may be wrong", with
+not prove it"), and a tombstone dated in the future ("your phone's clock may be wrong", with
 the clock notice). And the existing stalled-delivery and end-of-space evidence turns the banner
 into an escalation after 24 hours: "Your changes are not reaching Sam. Leave this list, or keep
-waiting." If the owner prefers the literal reading, the plan implements it and this section
-records it as a known limit.
+waiting."
+
+Sync protocol 5.2 is edited to the same rule (owner, 2026-12-13, in the app-runtime pull request):
+repeated `not_found` with no tombstone never makes the copy read-only; after 24 hours across at
+least 3 launches the phone offers to start a new space, and the list stays editable.
 
 The verification key is the roster's stored signing key, never a key the relay sends. A relay that
 returns a real tombstone for an old deleted couple cannot verify for our couple id, because the
@@ -584,23 +588,30 @@ On both phones, release build, after the smoke build has passed:
 
 ## Owner decisions, 2026-12-13
 
-Gate D passed. The owner approved every recommendation in section 14:
+Gate D passed. The owner decided these items of section 14, each as recommended:
 
-1. Dependencies: `expo-camera` 58.0.15 with `recordAudioAndroid: false`, `qr` 0.7.2 drawn with
+1. (14.1) Dependencies: `expo-camera` 58.0.15 with `recordAudioAndroid: false`, `qr` 0.7.2 drawn with
    `react-native-svg`, and the optional `expo-screen-capture`. Nothing is installed before the
    build starts.
-2. An unverifiable tombstone keeps the copy read-write and shows "the relay says the space was
-   ended but could not prove it". Only a verified `leave_sig` makes it read-only. Sync protocol
-   5.3 is updated to say so in this PR (decision 3 below is therefore settled, not a deviation).
-3. No typed fallback for the QR in v0.1; the accessibility gap is a recorded known limit.
-4. This issue owns the Us sheet, leaving, the ended-space state and both read-only copies.
-5. "Add all" for the joiner's old ideas ships in v0.1.
-6. The `app-runtime` issue is approved as a v0.1 issue that this one depends on. It owns the SQLite
-   `Store`, secure-storage `Keys`, the relay `Transport` and `SyncTransport`, the
+2. (14.2) The `app-runtime` issue is approved as a v0.1 issue that this one depends on. It owns the
+   SQLite `Store`, secure-storage `Keys`, the relay `Transport` and `SyncTransport`, the
    tombstone-verifying transport, `AppSession`, and the core fix `JoinerUi.showConfirming` with a
-   re-run of the pairing simulation (decision 9 below). So the tombstone check in section 7.2 and
-   the joiner callback in 6.3 are built there; this issue builds the screens on them. Its design is
+   re-run of the pairing simulation. So the tombstone check in section 7.2 and the joiner callback
+   in 6.3 are built there; this issue builds the screens on them. Its design is
    `2026-12-13-app-runtime-design.md`.
+3. (14.3) An unverifiable tombstone keeps the copy read-write and shows "the relay says the space
+   was ended but could not prove it". Only a verified `leave_sig` makes it read-only. Sync protocol
+   5.3 is updated to say so in this PR. The literal reading of 5.3 was rejected.
+4. (14.4) This issue owns the Us sheet, leaving, the ended-space state and both read-only copies.
+5. (14.6) No typed fallback for the QR in v0.1; the accessibility gap is a recorded known limit.
+6. (14.7) "Add to our list" and "Add all" for the joiner's old ideas ship in v0.1.
+7. (14.9) `JoinerUi.showConfirming` is settled by the app-runtime approval (item 2): it is built
+   there, not here.
+
+The rest of the design text is approved as part of the design, including the pre-scan wording and
+its showing only when the phone holds ideas (14.5), the alarm wording for `equivocation` and
+`second_party_alarm` (14.8), and the copy in section 7.1. Item 14.10 is recorded for the protocol
+owner and is not part of v0.1.
 
 ## 14. Owner decisions and open questions
 
@@ -613,8 +624,8 @@ Each has a recommendation.
    credential-grade review. Recommend yes, as a hard prerequisite: without it neither screens
    issue can finish, and this issue's recovery behaviour rests on persisted driver state.
 3. Unverifiable tombstone: keep both phones read-write and show "the relay says the space was
-   ended, but it could not prove that" (recommended), or freeze read-only as sync protocol 5.3
-   literally reads.
+   ended but could not prove it". Decided by the owner on 2026-12-13; the literal reading of 5.3
+   (freeze read-only) was rejected.
 4. This issue owns the Us sheet, leaving, the ended-space state and both read-only copies
    (the ideas design leaves them out). Recommend yes.
 5. The pre-scan wording and that it appears only when the phone holds ideas. Recommend as written;
@@ -701,5 +712,5 @@ be scanned.
 | Read-only copy | `p-readonly-*` |
 
 Sources are in `docs/design/src/screens/p-*.html` and `pairing-screens.manifest.json`, rendered with
-`NODE_PATH=/opt/homebrew/lib/node_modules/@playwright/mcp/node_modules node docs/design/render.mjs
---screens p-invite,p-prescan,p-scan,p-allow,p-check,p-confirm,p-paired,p-startover,p-readonly`.
+`node docs/design/render.mjs --screens p-invite,p-prescan,p-scan,p-allow,p-check,p-confirm,p-paired,p-startover,p-readonly`
+(it needs a Playwright install).
