@@ -1,0 +1,6 @@
+[
+  { "id": "f-first-launch", "variants": [["", null, null]], "xl": [["ios", "light", ""]] },
+  { "id": "g-starter", "variants": [["", null, null]], "xl": [["ios", "light", ""]] },
+  { "id": "e-empty", "variants": [["", null, null]] },
+  { "id": "h-labels", "variants": [["", null, null]] }
+]

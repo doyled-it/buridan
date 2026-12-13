@@ -1,0 +1,22 @@
+<style>.xl .hide-xl{display:none}.xl .starter-card .chips{gap:6px}</style>
+{{status}}
+{{nav title="Starter ideas" lead="none" trail="text:Done"}}
+<main class="page notabs" style="gap:14px">
+  <p class="muted hide-xl" style="padding:0 2px">Keep what sounds good. Skip the rest. Nothing here is a commitment, and you can change any detail after you keep one.</p>
+  <div style="flex:1;min-height:0;position:relative;display:flex;flex-direction:column;justify-content:center">
+    <div class="card" style="position:absolute;left:18px;right:18px;top:calc(50% - 150px);height:300px;opacity:.55;transform:rotate(2.5deg)" aria-hidden="true"></div>
+    <div class="card" style="position:absolute;left:10px;right:10px;top:calc(50% - 156px);height:300px;opacity:.8;transform:rotate(-1.5deg)" aria-hidden="true"></div>
+    <article class="card idea starter-card" style="position:relative;z-index:2;padding:22px 20px;gap:16px" aria-label="Starter idea 7 of 40">
+      <div class="top"><span class="kindico" style="width:56px;height:56px">{{icon:utensils-crossed}}</span>
+        <div class="main"><div class="display h1" style="line-height:1.1">Sushi night</div>
+          <div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$$</span><span class="chip-ro">Japanese</span></div></div></div>
+      <div class="xs muted" style="font-weight:600">Idea 7 of 40 &middot; 12 kept</div>
+    </article>
+  </div>
+  <div style="display:flex;gap:12px">
+    <button class="btn btn-outline" style="flex:1">{{icon:x}}Skip</button>
+    <button class="btn btn-primary" style="flex:1">{{icon:check}}Keep</button>
+  </div>
+  <button class="btn btn-quiet" style="min-height:var(--hit)">{{icon:undo-2}}Back to the last one</button>
+</main>
+{{homebar}}
