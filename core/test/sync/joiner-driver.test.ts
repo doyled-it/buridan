@@ -186,11 +186,13 @@ class GatedStore extends FakeStore {
 
 function makeUi() {
   const log = {
+    confirming: [] as string[],
     paired: [] as string[],
     startOver: [] as Array<[string, string | undefined]>,
     notices: [] as string[],
   };
   const ui: JoinerUi = {
+    showConfirming: (n) => log.confirming.push(n),
     showPaired: (n) => log.paired.push(n),
     showStartOver: (r, w) => log.startOver.push([r, w]),
     notice: (c) => log.notices.push(c),
@@ -356,6 +358,116 @@ describe('the joiner driver', () => {
     expect(r.timer.pending()).toEqual([]);
     const final = await stored(r.store);
     expect(final.phase).toBe('final');
+  });
+
+  it("joiner driver calls showConfirming before the inviter's Yes and showPaired only at final", async () => {
+    const order: string[] = [];
+    const r = makeRig();
+    const ui: JoinerUi = {
+      showConfirming: (n) => order.push(`confirming:${n}`),
+      showPaired: (n) => order.push(`paired:${n}`),
+      showStartOver: () => order.push('start_over'),
+      notice: () => order.push('notice'),
+    };
+    const driver = createJoinerDriver(
+      {
+        transport: r.transport,
+        keys: r.keys,
+        clock: r.clock,
+        timer: r.timer,
+        random: r.random,
+        store: r.store,
+      },
+      ui,
+      { self: { name: 'Sam', model: 'Pixel 9' } },
+    );
+    await driver.scan(qr());
+    await flush();
+    expect(order).toEqual([]);
+    approve(r);
+    await tick(r);
+    // CONFIRM went out and the relay accepted it; the inviter has not said Yes.
+    expect(r.transport.named('postConfirm')).toHaveLength(1);
+    expect(order).toEqual(['confirming:Alex']);
+    expect(driver.phase()).toBe('joining');
+    // Nothing secret was stored for it: the record is still the joining one.
+    expect((await stored(r.store)).phase).toBe('joining');
+    // Polling while the inviter decides shows nothing more.
+    await tick(r);
+    await tick(r);
+    expect(order).toEqual(['confirming:Alex']);
+
+    r.transport.joinStatus = { status: 'final' };
+    await tick(r);
+    expect(order).toEqual(['confirming:Alex', 'paired:Alex']);
+    expect(driver.phase()).toBe('final');
+  });
+
+  it('showConfirming waits for the relay to accept CONFIRM, and is not repeated by a retry', async () => {
+    const r = makeRig();
+    await toWaiting(r);
+    approve(r);
+    r.transport.script.postConfirm = 'throw';
+    await tick(r);
+    expect(r.transport.named('postConfirm')).toHaveLength(1);
+    expect(r.log.confirming).toEqual([]);
+
+    r.transport.script.postConfirm = 'throw';
+    await tick(r);
+    expect(r.transport.named('postConfirm')).toHaveLength(2);
+    expect(r.log.confirming).toEqual([]);
+
+    r.transport.script.postConfirm = 'ok';
+    await tick(r);
+    expect(r.transport.named('postConfirm')).toHaveLength(3);
+    expect(r.log.confirming).toEqual(['Alex']);
+    await tick(r);
+    expect(r.log.confirming).toEqual(['Alex']);
+    expect(r.log.paired).toEqual([]);
+  });
+
+  it('showConfirming is not called when the relay refuses CONFIRM', async () => {
+    const r = makeRig();
+    await toWaiting(r);
+    approve(r);
+    r.transport.script.postConfirm = { error: 'used' };
+    await tick(r);
+    expect(r.log.confirming).toEqual([]);
+    expect(r.log.startOver).toEqual([['relay_refused', undefined]]);
+  });
+
+  it('a showConfirming that throws does not break the pairing', async () => {
+    const r = makeRig();
+    const paired: string[] = [];
+    const ui: JoinerUi = {
+      showConfirming: () => {
+        throw new Error('render bug');
+      },
+      showPaired: (n) => paired.push(n),
+      showStartOver: () => undefined,
+      notice: (c) => r.log.notices.push(c),
+    };
+    const driver = createJoinerDriver(
+      {
+        transport: r.transport,
+        keys: r.keys,
+        clock: r.clock,
+        timer: r.timer,
+        random: r.random,
+        store: r.store,
+      },
+      ui,
+      { self: { name: 'Sam', model: 'Pixel 9' } },
+    );
+    await driver.scan(qr());
+    await flush();
+    approve(r);
+    await tick(r);
+    expect(driver.phase()).toBe('joining');
+    r.transport.joinStatus = { status: 'final' };
+    await tick(r);
+    expect(paired).toEqual(['Alex']);
+    expect(r.log.notices).toEqual([]);
   });
 
   it('persist_paired is awaited before show_paired and carries ck_1', async () => {
@@ -673,10 +785,12 @@ describe('the joiner driver', () => {
       { type: 'join_posted', joinId: id, sigJoin: ramp(64) },
       { type: 'keys_ready', signPk: ramp(32), kemPk: ramp(1216) },
       { type: 'welcome_opened', opened: {} },
+      { type: 'confirm_posted' },
     ];
     for (const a of answers) await r.driver.dispatch(a as never);
     await flush();
 
+    expect(r.log.confirming).toEqual(['Alex']);
     expect(r.log.paired).toEqual([]);
     expect(r.log.startOver).toEqual([]);
     expect(r.log.notices).toEqual([]);
@@ -1024,6 +1138,9 @@ describe('the joiner driver', () => {
   it('a screen that throws does not break the pairing', async () => {
     const r = makeRig();
     const boom: JoinerUi = {
+      showConfirming: () => {
+        throw new Error('render bug');
+      },
       showPaired: () => {
         throw new Error('render bug');
       },

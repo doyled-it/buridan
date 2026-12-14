@@ -125,6 +125,8 @@ export type InviterLog = {
 };
 
 export type JoinerLog = {
+  /** `showConfirming`: "Paired with <inviter>" before the inviter's Yes (protocol 6.2 step 6). */
+  confirming: string[];
   paired: string[];
   startOver: Array<[string, string | undefined]>;
   notices: string[];
@@ -433,7 +435,7 @@ class SimPhone implements Phone {
   readonly transport: RelayTransport;
   readonly outbox: SimOutbox;
   readonly inviterLog: InviterLog = { qrs: [], allow: [], yesno: [], notices: [], paired: [] };
-  readonly joinerLog: JoinerLog = { paired: [], startOver: [], notices: [] };
+  readonly joinerLog: JoinerLog = { confirming: [], paired: [], startOver: [], notices: [] };
   readonly hlc = new HlcClock(0n);
   readonly writer = new DraftWriter(this.hlc);
   private solo: SoloWriter | null = null;
@@ -525,6 +527,7 @@ class SimPhone implements Phone {
   startJoiner(opts: { name?: string; model?: string } = {}): JoinerDriver {
     const log = this.joinerLog;
     const ui: JoinerUi = {
+      showConfirming: (n) => log.confirming.push(n),
       showPaired: (n) => log.paired.push(n),
       showStartOver: (r, w) => log.startOver.push([r, w]),
       notice: (c) => log.notices.push(c),
