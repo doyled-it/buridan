@@ -92,3 +92,5 @@ export * from './solo-writer';
 export * from './prepairing-outbox';
 export * from './initial-sync';
 export * from './sql-store';
+export * from './vault';
+export * from './device-keys';
