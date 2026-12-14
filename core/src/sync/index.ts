@@ -91,3 +91,4 @@ export * from './sync-driver';
 export * from './solo-writer';
 export * from './prepairing-outbox';
 export * from './initial-sync';
+export * from './sql-store';
