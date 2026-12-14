@@ -94,3 +94,4 @@ export * from './initial-sync';
 export * from './sql-store';
 export * from './vault';
 export * from './device-keys';
+export * from './solo-model';
