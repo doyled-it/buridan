@@ -41,6 +41,7 @@ export type {
   StartOverReason,
 } from './joiner-session';
 export * from './receiver-codec';
+export * from './tombstone';
 export {
   COMMIT_RETRY_TIMER,
   GAP_TIMER_PREFIX,

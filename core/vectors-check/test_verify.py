@@ -235,6 +235,50 @@ class Primitives(unittest.TestCase):
             )
         )
 
+    def test_tombstone_vectors_each_break_one_rule(self):
+        out = v.compute(INPUTS, DRAFT)
+        creator = bytes.fromhex(out.vectors["id.device.creator"]["sign_pk"])
+        t = {k: f for k, f in out.vectors.items() if k.startswith("tombstone.")}
+        self.assertEqual(
+            sorted(f["expect_text"] for f in t.values()),
+            sorted(
+                ["ok", "ok", "malformed", "wrong_couple", "unknown_device",
+                 "bad_signature", "from_the_future"]
+            ),
+        )
+        valid = t["tombstone.valid"]
+        msg = bytes.fromhex(valid["input"])
+        sig = bytes.fromhex(valid["t_leave_sig"])
+        self.assertEqual(msg, v.Z("sig/leave") + bytes.fromhex(valid["couple_id"]) + bytes.fromhex(valid["t_deleted_at"]))
+        self.assertTrue(v.strict_verify(creator, msg, sig)[0])
+        # bad_signature: one bit of an otherwise valid signature
+        bad = t["tombstone.bad_signature"]
+        self.assertFalse(v.strict_verify(creator, msg, bytes.fromhex(bad["t_leave_sig"]))[0])
+        self.assertEqual(
+            bytes.fromhex(bad["t_leave_sig"])[1:], sig[1:]
+        )
+        # wrong_couple: a genuine signature over the other couple's id
+        wc = t["tombstone.wrong_couple"]
+        self.assertNotEqual(wc["t_couple_id"], wc["couple_id"])
+        self.assertTrue(v.strict_verify(creator, bytes.fromhex(wc["input"]), bytes.fromhex(wc["t_leave_sig"]))[0])
+        # unknown_device: genuine under its own key, which is not on the roster
+        ud = t["tombstone.unknown_device"]
+        third = bytes.fromhex(out.vectors["id.device.third"]["sign_pk"])
+        self.assertTrue(v.strict_verify(third, bytes.fromhex(ud["input"]), bytes.fromhex(ud["t_leave_sig"]))[0])
+        self.assertNotIn(
+            ud["t_device_id"],
+            [out.vectors["id.device.creator"]["device_id"], out.vectors["id.device.joiner"]["device_id"]],
+        )
+        # from_the_future: genuine, one millisecond past the bound; the bound itself is ok
+        ff = t["tombstone.from_the_future"]
+        bound = t["tombstone.at_skew_bound"]
+        now = int(ff["now_ms"], 16)
+        self.assertEqual(int(bound["t_deleted_at"], 16), now + v.TOMBSTONE_SKEW_MS)
+        self.assertEqual(int(ff["t_deleted_at"], 16), now + v.TOMBSTONE_SKEW_MS + 1)
+        self.assertTrue(v.strict_verify(creator, bytes.fromhex(ff["input"]), bytes.fromhex(ff["t_leave_sig"]))[0])
+        # malformed: 63 bytes
+        self.assertEqual(len(bytes.fromhex(t["tombstone.malformed"]["t_leave_sig"])), 63)
+
     def test_origin_is_one_rule(self):
         self.assertEqual(
             v.origin_of("Relay.Example:8787"), b"\x00\x12relay.example:8787"
