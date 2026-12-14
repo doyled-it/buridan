@@ -126,7 +126,7 @@
     {
       "id": "smoke-build",
       "title": "Prove push, sharing and keychain on both phones",
-      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Android passed on the owner's GrapheneOS phone on 2026-12-12 (push open and closed, secure store, share sheet). Expo project and the APNs key are set up; the iPhone half (Xcode sign-in and the partner's iPhone) remains",
+      "detail": "A throwaway build: a push arrives on both phones, the iOS share extension writes to shared app storage, a shared keychain item is readable. Android passed on the owner's GrapheneOS phone on 2026-12-12 (push open and closed, secure store, share sheet). Expo project and the APNs key are set up; an Apple account is signed in to Xcode on the Mac Mini (step 6); the iPhone half (the partner's iPhone, steps 8 to 10) remains",
       "epic": "foundations",
       "status": "in_progress",
       "depends_on": [],
@@ -438,7 +438,7 @@
     {
       "id": "app-runtime",
       "title": "Run the app on the phone",
-      "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13. The database holding the couple key is excluded from iOS backup and Android backup is off (owner, 2026-12-13); a space the relay cannot find only raises a banner, per protocol 5.2 as amended Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
+      "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13. The database holding the couple key is excluded from iOS backup and Android backup is off (owner, 2026-12-13); a space the relay cannot find only raises a banner, per protocol 5.2 as amended. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
       "release": "v0.1",
       "status": "to_do",
@@ -462,7 +462,7 @@
     {
       "id": "ideas-screens",
       "title": "Add and browse ideas",
-      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
+      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -487,7 +487,7 @@
     {
       "id": "pairing-screens",
       "title": "Pair two phones on screen",
-      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 updated in #27) Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
+      "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 updated in #27). Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -992,7 +992,7 @@
       "date": "Dec 14",
       "title": "App build starts before the iPhone",
       "author": "claude",
-      "text": "The owner signed in to Xcode (step 6) and chose to start the app build now. app-runtime, ideas-screens and pairing-screens no longer wait for the smoke build: each merges after its reviews, CI, the owner's Android phone and the iOS simulator. The real-iPhone checks for all three run with the smoke build's iPhone half, which decide-screens now depends on."
+      "text": "The owner signed in to Xcode on the Mac Mini (step 6) and chose to start the app build now. app-runtime, ideas-screens and pairing-screens no longer wait for the smoke build: each merges after its reviews, CI, the owner's Android phone and the iOS simulator, a narrower gate S than the legend's both real phones. The real-iPhone checks for all three run with the smoke build's iPhone half, which decide-screens now depends on."
     }
   ],
   "agreed_by": "the owner",
