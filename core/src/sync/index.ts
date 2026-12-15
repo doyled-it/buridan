@@ -96,3 +96,6 @@ export * from './sql-store';
 export * from './vault';
 export * from './device-keys';
 export * from './solo-model';
+export * from './relay-http';
+export * from './relay-socket';
+export * from './relay-transport';
