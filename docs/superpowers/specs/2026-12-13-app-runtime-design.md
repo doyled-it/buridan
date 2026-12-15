@@ -242,7 +242,7 @@ record, `dropSync`, the sync set and the solo record; copies of every buffer in 
 SqlDb
   exec(sql)                          multi-statement script
   run(sql, params) / all(sql, params)
-  transaction(fn)                    BEGIN IMMEDIATE ... COMMIT or ROLLBACK, serialized
+  transaction(fn)                    BEGIN ... COMMIT or ROLLBACK, serialized (as built, expo-sqlite opens a plain BEGIN; safe because every call is serialized and the app is the only writer; on-device check owed)
 ```
 
 The app adapter uses `withExclusiveTransactionAsync`, and every statement of a commit runs on the
@@ -317,7 +317,7 @@ address and is only compiled into development builds.
 Mapping, one HTTP call per `Transport` method (sync protocol 5.2): the transport builds the body with
 the spec's field names and base64url (unpadded, canonical), signs `SIG_CREATE` for `POST /spaces` and
 `SIG_HTTP` for device-authenticated calls through `keys.sign`, and sets
-`Authorization: Buridan device=<hex>, ts=<ms>, sig=<b64>`. The signature covers the exact body bytes,
+`Authorization: Buridan device=<id>, ts=<ms>, sig=<b64>` (`<id>` is the 16-byte device id as unpadded base64url, as the relay reads it). The signature covers the exact body bytes,
 the method, the path as sent and the `Host` (`originOf(host)`). The path is built once and signed
 and sent from the same string; the body is serialized once and the same bytes are hashed and sent.
 Join-token calls (`GET` and `DELETE` of the join, `confirm`) use the `jt` header or body as the
@@ -387,7 +387,7 @@ Rule (owner, 2026-12-13, sync protocol 5.3): only a tombstone whose `leave_sig` 
 stored roster makes the copy read-only. An unverifiable one shows "the relay says the space was ended
 but could not prove it" and the copy stays read-write.
 
-`verifyTombstone({ tombstone, coupleId, roster, nowMs, skewMs })` is pure and lives in
+`verifyTombstone({ tombstone, coupleId, roster, nowMs })` is pure (as built, the 5 minute skew allowance is the constant `TOMBSTONE_SKEW_MS`, not a parameter) and lives in
 `core/src/sync/tombstone.ts`. It returns `{ ok: true, deletedAtMs, byDevice }` or
 `{ ok: false, reason }` with `reason` in a closed set:
 
@@ -601,7 +601,7 @@ Not needed, and why: a network library (the platform `fetch` and `WebSocket` are
   holds `CK` are excluded from iCloud and device backups (`NSURLIsExcludedFromBackupKey`, set on the
   files after creation and again after any re-creation). The plan first checks whether
   `expo-file-system` on SDK 58 can set the flag on the database path. If it cannot, a few lines of
-  local native code (a config plugin or a small Expo module) are approved in principle, and the plan
+  local native code (a config plugin or a small Expo module) are approved in principle (as built: the local module `app/modules/buridan-backup/`; on iOS the flag is stored as the extended attribute `com.apple.metadata:com_apple_backup_excludeItem` with the value `com.apple.MobileBackup` on the SQLite directory, not the legacy `com.apple.MobileBackup` attribute; read back on the simulator), and the plan
   names the exact mechanism and a test that reads the flag back on a device. The seeds are already
   device-only. A restored phone therefore starts without the list and pairs again.
 - Both: no analytics SDK, no remote logging, no crash reporter in v0.1 (a later issue decides one,

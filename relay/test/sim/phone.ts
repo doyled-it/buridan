@@ -51,6 +51,7 @@ import type { Space } from '../../src/space';
 import { type Frame, decodeB64u } from '../client';
 import { b64u, toHex } from '../fixtures';
 import { FakeKeys, FakeRandom, FakeStore } from '../../../core/test/sync/fakes';
+import { makePairingTransport } from './core-adapters';
 import { PhoneSocket, RelayTransport, Refused, authenticate } from './transport';
 import { SimClock, SimTimer, simNowMs, tracked } from './world';
 
@@ -125,6 +126,8 @@ export type InviterLog = {
 };
 
 export type JoinerLog = {
+  /** `showConfirming`: "Paired with <inviter>" before the inviter's Yes (protocol 6.2 step 6). */
+  confirming: string[];
   paired: string[];
   startOver: Array<[string, string | undefined]>;
   notices: string[];
@@ -433,7 +436,7 @@ class SimPhone implements Phone {
   readonly transport: RelayTransport;
   readonly outbox: SimOutbox;
   readonly inviterLog: InviterLog = { qrs: [], allow: [], yesno: [], notices: [], paired: [] };
-  readonly joinerLog: JoinerLog = { paired: [], startOver: [], notices: [] };
+  readonly joinerLog: JoinerLog = { confirming: [], paired: [], startOver: [], notices: [] };
   readonly hlc = new HlcClock(0n);
   readonly writer = new DraftWriter(this.hlc);
   private solo: SoloWriter | null = null;
@@ -454,15 +457,20 @@ class SimPhone implements Phone {
     readonly name: string,
     private readonly env: SimEnv,
     ip: string,
-    existing: { keys?: SimKeys; store?: FakeStore } = {},
+    existing: { keys?: SimKeys; store?: FakeStore; boot?: number } = {},
   ) {
     this.keys = existing.keys ?? new SimKeys();
     this.store = existing.store ?? new FakeStore();
     const seed = seedOf(name);
-    this.driverRandom = new FakeRandom(seed);
+    // A phone that starts again gets entropy of its own (`boot` counts the starts): a real
+    // device's random source never replays what an earlier process drew. The key stream stays
+    // keyed by name alone, because the restarted app derives the same device keys.
+    const bootSeed = Math.imul(existing.boot ?? 0, 0x6c8e9cf5);
+    this.driverRandom = new FakeRandom(seed ^ bootSeed);
     this.keyRandom = new FakeRandom(seed ^ 0x9e3779b9);
-    this.opRandom = new FakeRandom(seed ^ 0x85ebca6b);
-    this.transport = new RelayTransport({ keys: this.keys, clock: this.clock, ip });
+    this.opRandom = new FakeRandom(seed ^ 0x85ebca6b ^ bootSeed);
+    // The independent test transport, or core's shipped one over the same relay (core-adapters.ts).
+    this.transport = makePairingTransport({ keys: this.keys, clock: this.clock, ip });
     this.outbox = new SimOutbox(this);
   }
 
@@ -483,6 +491,7 @@ class SimPhone implements Phone {
   kill(): void {
     this.dead = true;
     this.timer.kill();
+    (this.transport as { kill?: () => void }).kill?.();
     for (const l of this.links) l.close();
     this.inviter = null;
     this.joiner = null;
@@ -525,6 +534,7 @@ class SimPhone implements Phone {
   startJoiner(opts: { name?: string; model?: string } = {}): JoinerDriver {
     const log = this.joinerLog;
     const ui: JoinerUi = {
+      showConfirming: (n) => log.confirming.push(n),
       showPaired: (n) => log.paired.push(n),
       showStartOver: (r, w) => log.startOver.push([r, w]),
       notice: (c) => log.notices.push(c),
@@ -694,7 +704,7 @@ let phones = 0;
 export function makePhone(
   name: string,
   env: SimEnv,
-  existing: { keys?: SimKeys; store?: FakeStore } = {},
+  existing: { keys?: SimKeys; store?: FakeStore; boot?: number } = {},
 ): Phone {
   phones++;
   // One client IP per phone: the relay limits `POST /spaces` per IP.

@@ -710,6 +710,103 @@ describe('the inviter driver', () => {
     expect(second.log.yesno).toEqual([['Sam', 'Pixel 9']]);
   });
 
+  // The welcome was sealed and its hash stored, but the decision may never have gone out (the
+  // process died between the commit and the call, or the call did not get through). The Store
+  // cannot say which, and the welcome is not stored, so it cannot be sent again. The restart rule
+  // keeps waiting for a CONFIRM inside the remaining YESNO_TTL; when none comes the deadline ends
+  // the pairing cleanly. The restarted process has entropy of its own.
+  describe('restart in allowed with a stored welcome hash and a decision that never went out', () => {
+    async function killedBeforeTheDecision() {
+      const first = await makeRig();
+      await toLocked(first);
+      first.transport.script.putDecision = 'throw';
+      await first.driver.allow();
+      await flush();
+      await first.driver.stop();
+      const rec = await stored(first.store);
+      if (rec.phase !== 'allowed' || rec.welcomeSha256 === undefined) throw new Error('state');
+      return { first, rec, coupleId: coupleIdOf(rec.coupleNonce) };
+    }
+    const rigOver = (first: Rig, extra: Partial<Parameters<typeof makeRig>[0]> = {}) =>
+      makeRig({
+        store: first.store,
+        keys: first.keys,
+        clock: first.clock,
+        transport: first.transport,
+        self: first.self,
+        outbox: first.outbox,
+        ...extra,
+      });
+
+    it('waits for a CONFIRM, then at the deadline starts over in a new space', async () => {
+      const { first, rec, coupleId } = await killedBeforeTheDecision();
+      const second = await rigOver(first, { random: new FakeRandom(77) });
+      await second.driver.restart();
+      await flush();
+      expect(second.driver.phase()).toBe('allowed');
+      expect(second.timer.pending()).toEqual([YESNO_TIMER]);
+      expect(second.log.notices).toEqual([]);
+
+      second.timer.advanceTo(rec.yesNoDeadlineMs);
+      await flush();
+      expect(second.log.notices).toEqual(['pairing_did_not_finish']);
+      expect(second.driver.phase()).toBe('invite');
+      expect(second.timer.pending()).toEqual([QR_TIMER]);
+      const dropped = second.transport.named('deleteSpace');
+      expect(dropped).toHaveLength(1);
+      expect(dropped[0]!.coupleId).toEqual(coupleId);
+      expect(second.transport.named('abort')).toHaveLength(1);
+      expect(second.transport.named('createSpace')).toHaveLength(2);
+      const now = await stored(first.store);
+      expect(now.phase).toBe('invite');
+      expect(equalBytes(now.coupleNonce, rec.coupleNonce)).toBe(false);
+      expect(second.outbox.calls).toEqual([]);
+    });
+
+    it('with entropy the reducer refuses, the deadline still ends the pairing in idle', async () => {
+      // A Random that repeats an earlier process's output hands back the stored couple_nonce. A
+      // new space is out of the question then, but the pairing must not stay stuck in allowed
+      // with no timer: it ends in idle and the next start brings a new couple_nonce.
+      const { first, rec, coupleId } = await killedBeforeTheDecision();
+      const second = await rigOver(first);
+      await second.driver.restart();
+      await flush();
+      expect(second.driver.phase()).toBe('allowed');
+
+      second.timer.advanceTo(rec.yesNoDeadlineMs);
+      await flush();
+      expect(second.log.notices).toEqual(['pairing_did_not_finish']);
+      expect(second.driver.phase()).toBe('idle');
+      expect(second.timer.pending()).toEqual([]);
+      const idle = await stored(first.store);
+      expect(idle).toEqual({
+        role: 'inviter',
+        phase: 'idle',
+        coupleNonce: rec.coupleNonce,
+      });
+      const dropped = second.transport.named('deleteSpace');
+      expect(dropped).toHaveLength(1);
+      expect(dropped[0]!.coupleId).toEqual(coupleId);
+      expect(second.transport.named('abort')).toHaveLength(1);
+      expect(second.transport.named('createSpace')).toHaveLength(1);
+      expect(second.outbox.calls).toEqual([]);
+    });
+
+    it('restarted past the deadline it ends in idle at once', async () => {
+      const { first, rec } = await killedBeforeTheDecision();
+      first.clock.advance(YESNO_TTL + 1n);
+      const second = await rigOver(first);
+      await second.driver.restart();
+      await flush();
+      expect(second.driver.phase()).toBe('idle');
+      expect(second.log.notices).toEqual(['pairing_did_not_finish']);
+      expect(second.timer.pending()).toEqual([]);
+      expect((await stored(first.store)).phase).toBe('idle');
+      expect(second.transport.named('deleteSpace')).toHaveLength(1);
+      expect(rec.phase).toBe('allowed');
+    });
+  });
+
   it('restart in final before the enqueue completed calls enqueuePrePairing again', async () => {
     const first = await makeRig();
     first.outbox.failNext = true;

@@ -61,7 +61,8 @@
     "since": "0"
   },
   "leave": {
-    "deleted_at": "1796904000000"
+    "deleted_at": "1796904000000",
+    "now_ms": "1796904060000"
   },
   "h_list_items": [
     "44a8fd832fa7a0",

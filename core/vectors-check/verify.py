@@ -333,6 +333,30 @@ def openssl_verify(pk, msg, sig):
 # ---------------------------------------------------------------------------
 
 
+TOMBSTONE_SKEW_MS = 300000  # app-runtime design 6.7: five minutes, the HTTP window
+
+
+def tombstone_outcome(roster, our_couple, now_ms, t_couple, t_deleted_at, t_device, t_sig):
+    """What a client must answer for a leave tombstone: "ok" or one reason.
+
+    `roster` maps device_id to sign_pk. The key is the roster's, never the
+    tombstone's; a revoked device is still on the roster. Order of checks:
+    malformed, wrong_couple, from_the_future, unknown_device, bad_signature."""
+    if len(t_couple) != 16 or len(t_device) != 16 or len(t_sig) != 64:
+        return "malformed"
+    if not 0 <= t_deleted_at < 2**64:
+        return "malformed"
+    if t_couple != our_couple:
+        return "wrong_couple"
+    if t_deleted_at > now_ms + TOMBSTONE_SKEW_MS:
+        return "from_the_future"
+    pk = roster.get(t_device)
+    if pk is None:
+        return "unknown_device"
+    accepted, _ = strict_verify(pk, Z("sig/leave") + t_couple + u64(t_deleted_at), t_sig)
+    return "ok" if accepted else "bad_signature"
+
+
 class Out:
     """Collects vectors. Values are bytes (stored as lowercase hex) or str for
     fields whose name ends in `_text` (stored as is)."""
@@ -659,6 +683,44 @@ def compute(inputs, draft):
         input=sig_leave_in,
         sig=ed_sign(A["seed"], sig_leave_in),
     )
+
+    # --- leave tombstones (app-runtime design 6.7) -----------------------------
+    # Our couple is `cid`, our roster the creator and the joiner. Each mutation breaks
+    # one rule. Every vector is checked against an independent verifier below, so the
+    # stated outcome is the outcome of the rule, not of the writer.
+    cid_other = couple_id(hx(inputs["couple_nonce_other"]))
+    now_ms = int(inputs["leave"]["now_ms"])
+    assert deleted_at <= now_ms
+    tomb_roster = {A["id"]: A["sign_pk"], B["id"]: B["sign_pk"]}
+    bound_at = now_ms + TOMBSTONE_SKEW_MS
+    valid_sig = ed_sign(A["seed"], sig_leave_in)
+    flipped_sig = bytes([valid_sig[0] ^ 1]) + valid_sig[1:]
+
+    def tomb(vid, expect, signer, t_couple, t_at, t_sig=None, t_device=None):
+        msg = Z("sig/leave") + t_couple + u64(t_at)
+        sig = ed_sign(signer["seed"], msg) if t_sig is None else t_sig
+        device = signer["id"] if t_device is None else t_device
+        got = tombstone_outcome(tomb_roster, cid, now_ms, t_couple, t_at, device, sig)
+        assert got == expect, (vid, expect, got)
+        out.add(
+            vid,
+            couple_id=cid,
+            now_ms=u64(now_ms),
+            t_couple_id=t_couple,
+            t_deleted_at=u64(t_at),
+            t_device_id=device,
+            t_leave_sig=sig,
+            input=msg,
+            expect_text=expect,
+        )
+
+    tomb("tombstone.valid", "ok", A, cid, deleted_at)
+    tomb("tombstone.at_skew_bound", "ok", A, cid, bound_at)
+    tomb("tombstone.malformed", "malformed", A, cid, deleted_at, t_sig=valid_sig[:63])
+    tomb("tombstone.wrong_couple", "wrong_couple", A, cid_other, deleted_at)
+    tomb("tombstone.unknown_device", "unknown_device", parties["third"], cid, deleted_at)
+    tomb("tombstone.bad_signature", "bad_signature", A, cid, deleted_at, t_sig=flipped_sig)
+    tomb("tombstone.from_the_future", "from_the_future", A, cid, bound_at + 1)
 
     # --- pairing (spec 6) ----------------------------------------------------
     verifier = sha256(Z("pair-verifier"), jt)

@@ -45,6 +45,8 @@ const dynamicImportRules = [
     message: 'core must stay free of React, React Native and Expo.',
   },
 ];
+// Identifiers that name a seed, the couple key or a secret. esquery regexes cannot hold a slash.
+const secretNameRegex = '/^(.*[sS]eed.*|ck|CK|.*[cC]oupleKey.*|.*[sS]ecret.*)$/';
 const clockMessage = 'core/src takes the time and random numbers as arguments.';
 const clockRules = [
   { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: clockMessage },
@@ -121,6 +123,12 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: ['*.{js,mjs,cjs}', '**/*.config.{js,mjs,cjs}'],
+    languageOptions: { globals: globals.node },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // Expo config plugins (CommonJS, loaded by Node at prebuild) and build scripts run in Node.
+    files: ['app/plugins/**/*.{js,cjs}', 'app/scripts/**/*.{js,mjs,cjs}'],
     languageOptions: { globals: globals.node },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
@@ -230,5 +238,22 @@ export default tseslint.config(
   {
     files: ['app/**/*.{ts,tsx,js,jsx}'],
     rules: { 'no-restricted-syntax': ['error', ...reactionRules, ...rawReactionRule] },
+  },
+  {
+    // The runtime holds the seeds and the couple key: it logs through `log()` only, and no secret
+    // typed identifier goes into a template string (app-runtime design 7).
+    files: ['app/src/runtime/**/*.{ts,tsx}'],
+    rules: {
+      'no-console': 'error',
+      'no-restricted-syntax': [
+        'error',
+        ...reactionRules,
+        ...rawReactionRule,
+        {
+          selector: `TemplateLiteral Identifier[name=${secretNameRegex}]`,
+          message: 'A secret-typed value must not be placed in a template string.',
+        },
+      ],
+    },
   },
 );

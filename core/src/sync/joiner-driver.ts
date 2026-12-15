@@ -66,6 +66,12 @@ export type JoinerNoticeCode = InviterDriverNoticeCode;
  * driver's queue, after the state it reports is stored.
  */
 export type JoinerUi = {
+  /**
+   * "Paired with <inviterName>", before the inviter's Yes (6.2 step 6): the relay accepted CONFIRM
+   * and the inviter's human is now asked to look for this screen. Nothing is stored yet, and the
+   * pairing can still end in start over. Called once per join, with the name from the welcome.
+   */
+  showConfirming(inviterName: string): void;
   /** "Paired with <inviterName>". Called only after the paired record is stored. */
   showPaired(inviterName: string): void;
   /**
@@ -102,7 +108,8 @@ type RefusedEventType =
   | 'status'
   | 'welcome_opened'
   | 'welcome_failed'
-  | 'confirm_failed';
+  | 'confirm_failed'
+  | 'confirm_posted';
 
 /** What `dispatch` accepts: every event except the answers to effects and `scanned`. */
 export type JoinerDriverEvent = Exclude<JoinerEvent, { type: RefusedEventType }>;
@@ -116,6 +123,7 @@ const REFUSED_EVENTS: ReadonlySet<string> = new Set<RefusedEventType>([
   'welcome_opened',
   'welcome_failed',
   'confirm_failed',
+  'confirm_posted',
 ]);
 
 export interface JoinerDriver {
@@ -556,7 +564,9 @@ export function createJoinerDriver(
         );
         if (r === null) return;
         retry = null;
-        if (!r.ok) answers.push({ type: 'confirm_failed', error: r.error });
+        answers.push(
+          r.ok ? { type: 'confirm_posted' } : { type: 'confirm_failed', error: r.error },
+        );
         return;
       }
 
@@ -586,6 +596,10 @@ export function createJoinerDriver(
         }
         return;
       }
+
+      case 'show_confirming':
+        callUi(() => ui.showConfirming(effect.inviterName));
+        return;
 
       case 'show_paired':
         retry = null;

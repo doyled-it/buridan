@@ -88,12 +88,27 @@ export async function toAllowed(c: Couple): Promise<void> {
   await quiesce();
 }
 
+/**
+ * Protocol 6.2 step 6: B shows "Paired with <inviter>" once its CONFIRM is accepted, which is what
+ * A's human is asked to look for. Waits for it, so a caller that taps Yes next taps it only after
+ * B showed it (without it the pairing cannot finish), and checks B has not shown the final screen.
+ */
+export async function expectConfirmingBeforeYes(c: Couple, inviterName = 'Alex'): Promise<void> {
+  await eventually(() => c.b.joinerLog.confirming.length === 1, 'B shows Paired with the inviter');
+  if (c.b.joinerLog.confirming[0] !== inviterName) {
+    throw new Error(`B showed Paired with ${String(c.b.joinerLog.confirming[0])}`);
+  }
+  if (c.b.joinerLog.paired.length !== 0)
+    throw new Error('B showed the final screen before the Yes');
+}
+
 /** As `toAllowed`, then B polls, opens the welcome and confirms, and A asks the yes/no question. */
 export async function toYesNo(c: Couple): Promise<void> {
   await toAllowed(c);
   // B's first poll falls due one poll interval after it posted its join.
   await advance(c.scanAt + JOIN_POLL_MS - simNowMs());
   await eventually(() => c.a.inviterLog.yesno.length === 1, 'the Yes or No question');
+  await expectConfirmingBeforeYes(c);
 }
 
 /** Yes, then both phones show that they are paired. */

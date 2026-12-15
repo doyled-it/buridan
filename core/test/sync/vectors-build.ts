@@ -65,6 +65,8 @@ import {
 } from '../../src/sync/pairing';
 import type { JoinFields } from '../../src/sync/pairing';
 import { PAD_BLOCK } from '../../src/sync/limits';
+import { TOMBSTONE_SKEW_MS, verifyTombstone } from '../../src/sync/tombstone';
+import type { Tombstone } from '../../src/sync/tombstone';
 import draft from '../vectors/xwing-draft.json';
 import rawInputs from '../vectors/inputs.json';
 
@@ -175,7 +177,7 @@ type Inputs = {
   create: { ts: string };
   http: { method: string; path: string; ts: string; body: string };
   ws: { nonce: string; proto: number; epoch: number; since: string };
-  leave: { deleted_at: string };
+  leave: { deleted_at: string; now_ms: string };
   h_list_items: string[];
   ed25519: { message: string; r_scalar: string };
   ops: OpIn[];
@@ -891,6 +893,77 @@ export function build(): Doc {
     input: leaveIn,
     sig: ed25519.sign(leaveIn, A.signSk),
   });
+
+  // The leave tombstone (design 6.7). Our couple is `cid` and our roster is the creator
+  // and the joiner. Each mutation breaks one rule; `expect_text` is what verifyTombstone
+  // must answer. Python recomputes every field and checks the signature itself.
+  const leaveAt = BigInt(I.leave.deleted_at);
+  const leaveNow = BigInt(I.leave.now_ms);
+  must(leaveAt <= leaveNow, 'leave.now_ms is not before leave.deleted_at');
+  const tombRoster = [entryOf(A, 0), entryOf(B, 1)];
+  const addTomb = (
+    id: string,
+    t: Tombstone,
+    signedInput: Uint8Array,
+    expect: string,
+    nowMs: bigint = leaveNow,
+  ): void => {
+    const got = verifyTombstone({ tombstone: t, coupleId: cid, roster: tombRoster, nowMs });
+    const outcome = got.ok ? 'ok' : got.reason;
+    must(outcome === expect, `${id}: expected ${expect}, the code did ${outcome}`);
+    add(id, {
+      couple_id: cid,
+      now_ms: u64(nowMs),
+      t_couple_id: t.coupleId,
+      t_deleted_at: u64(t.deletedAtMs),
+      t_device_id: t.deviceId,
+      t_leave_sig: t.leaveSig,
+      input: signedInput,
+      expect_text: expect,
+    });
+  };
+  const tombIn = (c: Uint8Array, at: bigint): Uint8Array => sigLeaveInput(c, at);
+  const tombOf = (signer: Party, c: Uint8Array, at: bigint): Tombstone => ({
+    coupleId: c,
+    deletedAtMs: at,
+    deviceId: signer.id,
+    leaveSig: ed25519.sign(tombIn(c, at), signer.signSk),
+  });
+  const validTomb = tombOf(A, cid, leaveAt);
+  addTomb('tombstone.valid', validTomb, tombIn(cid, leaveAt), 'ok');
+  const boundAt = leaveNow + TOMBSTONE_SKEW_MS;
+  addTomb('tombstone.at_skew_bound', tombOf(A, cid, boundAt), tombIn(cid, boundAt), 'ok');
+  addTomb(
+    'tombstone.malformed',
+    { ...validTomb, leaveSig: validTomb.leaveSig.slice(0, 63) },
+    tombIn(cid, leaveAt),
+    'malformed',
+  );
+  addTomb(
+    'tombstone.wrong_couple',
+    tombOf(A, cidOther, leaveAt),
+    tombIn(cidOther, leaveAt),
+    'wrong_couple',
+  );
+  addTomb(
+    'tombstone.unknown_device',
+    tombOf(C, cid, leaveAt),
+    tombIn(cid, leaveAt),
+    'unknown_device',
+  );
+  addTomb(
+    'tombstone.bad_signature',
+    { ...validTomb, leaveSig: flipBit(validTomb.leaveSig, 0) },
+    tombIn(cid, leaveAt),
+    'bad_signature',
+  );
+  const futureAt = boundAt + 1n;
+  addTomb(
+    'tombstone.from_the_future',
+    tombOf(A, cid, futureAt),
+    tombIn(cid, futureAt),
+    'from_the_future',
+  );
 
   // ---- pairing ----
 

@@ -67,11 +67,13 @@ async function makePair() {
   const bTimer = new FakeTimer(clock);
   const bStore = new FakeStore();
   const bLog = {
+    confirming: [] as string[],
     paired: [] as string[],
     startOver: [] as Array<[string, string | undefined]>,
     notices: [] as string[],
   };
   const bUi: JoinerUi = {
+    showConfirming: (n) => bLog.confirming.push(n),
     showPaired: (n) => bLog.paired.push(n),
     showStartOver: (r, w) => bLog.startOver.push([r, w]),
     notice: (c) => bLog.notices.push(c),
@@ -161,6 +163,8 @@ describe('two drivers against one relay', () => {
     await p.advance(2500);
     expect(p.relay.joinStatuses).toContain('approved');
     expect(p.relay.joinStatuses[p.relay.joinStatuses.length - 1]).toBe('approved_gone');
+    // The joiner already shows "Paired with Alex" (6.2 step 6), before the Yes it is waiting for.
+    expect(p.bLog.confirming).toEqual(['Alex']);
     // Nothing is paired and nothing is queued before the human says Yes.
     expect(p.bLog.paired).toEqual([]);
     expect(p.aLog.paired).toEqual([]);
@@ -175,6 +179,7 @@ describe('two drivers against one relay', () => {
     expect(p.aLog.paired).toEqual([['Sam', 'Pixel 9']]);
     await p.advance(2500);
     expect(p.bLog.paired).toEqual(['Alex']);
+    expect(p.bLog.confirming).toEqual(['Alex']);
 
     // The joiner persisted CK_1, and it is the inviter's CK_1.
     const bRec = await loaded(p.bStore);
@@ -295,6 +300,7 @@ describe('two drivers against one relay', () => {
         store: p.bStore,
       },
       {
+        showConfirming: (n) => p.bLog.confirming.push(n),
         showPaired: (n) => p.bLog.paired.push(n),
         showStartOver: (r, w) => p.bLog.startOver.push([r, w]),
         notice: (c) => p.bLog.notices.push(c),
