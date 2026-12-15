@@ -57,6 +57,14 @@ describe('expoRandom', () => {
     expect(Crypto.getRandomBytes).not.toHaveBeenCalled();
   });
 
+  it('refuses above 1024 bytes, the most expo-crypto getRandomBytes takes, and serves 1024', () => {
+    const r = expoRandom();
+    expect(() => r.bytes(1025)).toThrow(RangeError);
+    expect(Crypto.getRandomBytes).not.toHaveBeenCalled();
+    expect(r.bytes(1024)).toHaveLength(1024);
+    expect(Crypto.getRandomBytes).toHaveBeenCalledWith(1024);
+  });
+
   it('an empty draw is an empty array', () => {
     expect(expoRandom().bytes(0)).toHaveLength(0);
   });

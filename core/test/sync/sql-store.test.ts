@@ -773,3 +773,78 @@ describe('SqlStore device id', () => {
     await expect(deviceId()).rejects.toBeInstanceOf(StoreSchemaError);
   });
 });
+
+// ---- the name and the wipe (app session identity actions) ----
+
+describe('SqlStore name', () => {
+  it('is null at first, survives a reopen, and is replaced by a later name', async () => {
+    const { path, name, setName } = await open();
+    expect(await name()).toBeNull();
+    await setName('Alex');
+    expect(await name()).toBe('Alex');
+    expect(await (await open(path)).name()).toBe('Alex');
+    await setName('Sam é');
+    expect(await name()).toBe('Sam é');
+  });
+
+  it('rejects a name that is not text, and a stored one that is not', async () => {
+    const { db, name, setName } = await open();
+    await expect(setName(5 as unknown as string)).rejects.toThrow();
+    expect(await name()).toBeNull();
+    db.raw.prepare("INSERT INTO meta (k, v) VALUES ('name', ?)").run(new Uint8Array([0xff, 0xfe]));
+    await expect(name()).rejects.toBeInstanceOf(StoreSchemaError);
+  });
+});
+
+describe('SqlStore wipe', () => {
+  it('removes every row but the schema version, and the store is usable afterwards', async () => {
+    const { db, store, setDeviceId, setName, deviceId, name, wipe } = await open();
+    await setDeviceId(bytes(0xc3, 16));
+    await setName('Alex');
+    await seed(store);
+    await store.commit(bigBatch());
+    expect(dump(db).length).toBeGreaterThan(5);
+
+    await wipe();
+    expect(dump(db)).toEqual([`meta {"k":"schema_version","v":"${SCHEMA_VERSION}"}`]);
+    expect(await deviceId()).toBeNull();
+    expect(await name()).toBeNull();
+    expect(await store.load()).toBeNull();
+    expect(await store.loadSolo(DEVICE_A)).toBeNull();
+    expect(await store.loadSync(COUPLE)).toBeNull();
+
+    await setDeviceId(bytes(0xd4, 16));
+    await store.commit({ pairing: inviterIdle(1) });
+    expect(await store.load()).not.toBeNull();
+  });
+
+  it('is atomic: a failure after any statement leaves the old data whole', async () => {
+    const probe = await open();
+    await seed(probe.store);
+    await probe.wipe();
+    const statements = probe.db.lastTransactionStatements;
+    expect(statements).toBeGreaterThan(5);
+
+    for (const cut of [1, 2, statements - 1, statements]) {
+      const { db, store, setDeviceId, wipe } = await open();
+      await setDeviceId(bytes(0xc3, 16));
+      await seed(store);
+      const before = dump(db);
+      db.failNextStatement(cut);
+      await expect(wipe()).rejects.toThrow('disk full');
+      expect(dump(db), `after a cut at statement ${cut}`).toEqual(before);
+      await wipe();
+      expect(dump(db)).toEqual([`meta {"k":"schema_version","v":"${SCHEMA_VERSION}"}`]);
+    }
+  });
+
+  it('a reopened wiped database opens as an empty current-version store', async () => {
+    const { path, wipe, store, setDeviceId } = await open();
+    await setDeviceId(bytes(0xc3, 16));
+    await store.commit({ pairing: inviterIdle(1) });
+    await wipe();
+    const again = await open(path);
+    expect(await again.deviceId()).toBeNull();
+    expect(await again.store.load()).toBeNull();
+  });
+});

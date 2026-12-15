@@ -49,11 +49,37 @@ export interface SqlDb extends SqlTx {
   transaction<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T>;
 }
 
+const MAX_NAME_CHARS = 256;
+/** Every table but `meta`, whose `schema_version` row stays. */
+const WIPE_TABLES = ['pairing', 'sync_op', 'outbox', 'sync_set', 'solo_op', 'solo'] as const;
+
+function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+      else return true;
+    } else if (c >= 0xdc00 && c <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type SqlStore = {
   store: Store;
   /** The device id kept in `meta`, or null before `setDeviceId`. */
   deviceId(): Promise<Uint8Array | null>;
   setDeviceId(id: Uint8Array): Promise<void>;
+  /** The display name the person gave this phone, or null before `setName`. */
+  name(): Promise<string | null>;
+  setName(name: string): Promise<void>;
+  /**
+   * Deletes every row of every table in one transaction and keeps the schema version, so the same
+   * handle (or a reopen) is an empty current-version store. A failure leaves the old data whole.
+   */
+  wipe(): Promise<void>;
 };
 
 type Row = Record<string, unknown>;
@@ -430,6 +456,27 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
         throw new RangeError('device id must be 16 bytes');
       }
       await db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('device_id', ?)", [copyIn(id)]);
+    },
+
+    async name(): Promise<string | null> {
+      const rows = await db.all<Row>("SELECT v FROM meta WHERE k = 'name'");
+      const row = rows[0];
+      if (row === undefined) return null;
+      return decoded('meta', () => textOf(row.v));
+    },
+
+    async setName(name: string): Promise<void> {
+      if (typeof name !== 'string' || name.length > MAX_NAME_CHARS || hasLoneSurrogate(name)) {
+        throw new RangeError('name must be well-formed text');
+      }
+      await db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('name', ?)", [name]);
+    },
+
+    async wipe(): Promise<void> {
+      await db.transaction(async (tx) => {
+        for (const table of WIPE_TABLES) await tx.run(`DELETE FROM ${table}`);
+        await tx.run("DELETE FROM meta WHERE k <> 'schema_version'");
+      });
     },
   };
 }
