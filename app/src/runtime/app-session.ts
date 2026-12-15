@@ -22,10 +22,12 @@ import {
   createSyncClient,
   decodeReceiverState,
   deviceIdOf,
+  equalBytes,
   initialSyncForJoiner,
   modelFromSolo,
   reapplyUnknown,
   relayConfigFor,
+  withTombstoneCheck,
 } from '@buridan/core';
 import type {
   Keys,
@@ -38,6 +40,9 @@ import type {
   SoloWriter,
   SqlStore,
   SyncClient,
+  SyncConnection,
+  SyncFrame,
+  SyncStatus,
   SyncTransport,
   WriteResult,
 } from '@buridan/core';
@@ -73,7 +78,40 @@ export interface AppSession {
   keysRetryFailures(): number;
   /** The drafts builder over the session's clock. Call it per use; it follows a writer switch. */
   drafts(): DraftWriter;
+
+  // ---- paired mode (app-runtime design 6.7, 6.10; pairing-screens 7 and 8) ----
+
+  /** The sync client's connection status; `offline` when there is no client. */
+  status(): SyncStatus;
+  /** The other phone, from the stored roster and the name it gave at pairing. Null when solo. */
+  partner(): { deviceId: string; name: string } | null;
+  /** A joiner's ideas from before it joined, under its old device id. Null for anyone else. */
+  soloCopy(): ModelState | null;
+  /** The copy of an ended or left space, the other partner's reactions removed. Null otherwise. */
+  endedCopy(): { model: ModelState; endedAtMs: bigint; by: 'self' | 'partner' } | null;
+  /** Signs and sends the delete. On success (or `gone`) the copy turns read-only. */
+  leave(): Promise<{ ok: true } | { ok: false; reason: 'network' | 'refused' }>;
+  /** The platform clock, for screens that show "since" and "ended on" dates. */
+  nowMs(): bigint;
+  /** The one banner the screens show. The unproven ones come from a tombstone that did not verify. */
+  banner(): Banner;
+  /** When the relay first refused the handshake in the current streak, or null. */
+  unreachableSince(): bigint | null;
+  /**
+   * Offered while the banner is `cannot_reach`: the list stays editable and the retry continues
+   * until this is called. It sends the leave (the relay answering `not_found` counts) and, on
+   * success, the copy turns read-only so a new space can start. Throws `not_available` when the
+   * banner is not `cannot_reach`, and `network` or `refused` when the leave failed.
+   */
+  startNewSpace(): Promise<void>;
 }
+
+export type Banner =
+  | 'none'
+  | 'cannot_reach'
+  | 'not_reaching_partner'
+  | 'relay_unproven_end'
+  | 'relay_unproven_end_clock';
 
 /** What the pairing session (Task 15) uses and screens never see. */
 export type SessionControl = {
@@ -81,6 +119,8 @@ export type SessionControl = {
   markReadonly(): Promise<void>;
 };
 
+/** React Native hides the HTTP status of a refused upgrade, so a deleted space can read as `network`. */
+const NETWORK_CLOSES_BEFORE_CHECK = 3;
 const FAILURES_BEFORE_NEW_LIST = 3;
 const MAX_NAME_CHARS = 40;
 const MAX_NAME_BYTES = 64;
@@ -135,6 +175,44 @@ function zeroPairing(p: PersistedPairing | null): void {
 }
 
 type Relay = ReturnType<typeof createRelayTransport>;
+type Tomb = SyncTransport & { checkNow(coupleId: Uint8Array): Promise<void> };
+type Ended = { atMs: bigint; by: 'self' | 'partner' };
+
+/**
+ * A copy of `model` without the other partner's reactions (product design 7.9: each phone keeps its
+ * own answers and drops the partner's). `selfSlot` is this phone's slot. The input is not changed.
+ * Private decision answers are not in the model yet; when they are, they are removed here too.
+ */
+export function stripOtherReactions(model: ModelState, selfSlot: 0 | 1): ModelState {
+  const keep = `|${selfSlot}`;
+  const reactions: ModelState['reactions'] = new Map();
+  // The one place that must read the raw map: it removes the partner's side of every answer.
+  // eslint-disable-next-line no-restricted-syntax
+  for (const [key, value] of model.reactions) if (key.endsWith(keep)) reactions.set(key, value);
+  return { ...model, reactions };
+}
+
+/** What the pairing session uses and screens never see. Reached only through `internalsOf`. */
+export type SessionInternals = {
+  /** The store, or null when the database could not be opened. */
+  store(): SqlStore | null;
+  /** The name this phone gave itself, or null before it has one. */
+  name(): string | null;
+  /** The session's HLC, which the pre-pairing outbox and the drafts share. */
+  hlc(): HlcClock;
+  /** A pairing record or key slot changed: classify again (promotes, starts the client). */
+  pairingChanged(): Promise<void>;
+  /** Keeps the partner's name from the pairing screen (the joiner's record has none). */
+  setPartnerName(name: string): Promise<void>;
+  /** Every app state change, in order. Returns the unsubscribe. */
+  onAppState(l: (s: 'active' | 'inactive' | 'background') => void): () => void;
+};
+
+const internalsByApp = new WeakMap<AppSession, SessionInternals>();
+
+export function internalsOf(app: AppSession): SessionInternals | null {
+  return internalsByApp.get(app) ?? null;
+}
 
 export async function createAppSession(p: {
   platform: Platform;
@@ -167,6 +245,22 @@ export async function createControlledAppSession(p: {
   let relay: Relay | null = null;
   let failures = 0;
   let stopped = false;
+  // Paired mode.
+  let slot: 0 | 1 = 0;
+  let coupleIdNow: Uint8Array | null = null;
+  let tomb: Tomb | null = null;
+  let partnerInfo: { deviceId: string; name: string } | null = null;
+  let soloCopyModel: ModelState | null = null;
+  let ended: Ended | null = null;
+  let endedModel: ModelState | null = null;
+  /** The banner a tombstone that did not verify raised; cleared when the connection is live. */
+  let unproven: 'relay_unproven_end' | 'relay_unproven_end_clock' | null = null;
+  let suspected = false;
+  let checking = false;
+  let unreachableSinceMs: bigint | null = null;
+  /** False only while the app is in the background: the stand-in for "the device is online". */
+  let foreground = true;
+  const appStateListeners = new Set<(s: 'active' | 'inactive' | 'background') => void>();
   /** Bumped whenever a client is dropped, so a late callback of the old one is ignored. */
   let generation = 0;
   const listeners = new Set<() => void>();
@@ -219,6 +313,7 @@ export async function createControlledAppSession(p: {
     const c = client;
     client = null;
     relay = null;
+    tomb = null;
     if (c !== null) {
       try {
         await c.stop();
@@ -226,6 +321,178 @@ export async function createControlledAppSession(p: {
         // Stopping is best effort; the client holds nothing the next boot needs.
       }
     }
+  }
+
+  /**
+   * Counts consecutive `network` results of the relay socket (an open that failed, or a connection
+   * that closed `network`). React Native does not tell a deleted space from a dead network at the
+   * upgrade, so every third one in a row while the app is in the foreground asks for the tombstone.
+   * Anything else (a `ready`, any other close) starts the count again.
+   */
+  function countNetwork(inner: SyncTransport, onThird: () => void): SyncTransport {
+    let run = 0;
+    const network = (): void => {
+      run += 1;
+      if (run % NETWORK_CLOSES_BEFORE_CHECK === 0 && foreground) onThird();
+    };
+    const observe = (f: SyncFrame): void => {
+      if (f.t === 'ready') run = 0;
+      else if (f.t === 'closed') {
+        if (f.reason.kind === 'network') network();
+        else run = 0;
+      }
+    };
+    const tap = (c: SyncConnection): SyncConnection => ({
+      get challenge() {
+        return c.challenge;
+      },
+      hello: (hp) => c.hello(hp),
+      put: (id, wire) => c.put(id, wire),
+      hint: () => c.hint(),
+      close: () => c.close(),
+      frames: {
+        [Symbol.asyncIterator]: () => {
+          const it = c.frames[Symbol.asyncIterator]();
+          return {
+            next: async () => {
+              const r = await it.next();
+              if (!r.done) observe(r.value);
+              return r;
+            },
+            return: async (v?: unknown) =>
+              it.return === undefined ? { done: true as const, value: undefined } : it.return(v),
+          };
+        },
+      },
+    });
+    return {
+      async open(args) {
+        const r = await inner.open(args);
+        if (r.ok) return { ok: true, connection: tap(r.connection) };
+        if (r.reason.kind === 'network') network();
+        else run = 0;
+        return r;
+      },
+    };
+  }
+
+  /** The partner from the stored roster, with the name this phone was given. */
+  async function partnerOf(
+    pairing: PersistedPairing | null,
+    receiver: string | null,
+  ): Promise<{ deviceId: string; name: string } | null> {
+    if (pairing === null || pairing.phase !== 'final' || selfId === null) return null;
+    let id: Uint8Array | undefined;
+    if (receiver !== null) {
+      try {
+        id = decodeReceiverState(receiver).roster.find(
+          (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
+        )?.dr.deviceId;
+      } catch {
+        id = undefined;
+      }
+    }
+    if (id === undefined) return null;
+    let partnerName = '';
+    if (pairing.role === 'inviter') {
+      partnerName = pairing.join.joinerName;
+    } else if (sql !== null) {
+      try {
+        partnerName = (await sql.partnerName()) ?? '';
+      } catch {
+        partnerName = '';
+      }
+    }
+    return { deviceId: hexOf(id), name: partnerName };
+  }
+
+  /** A joiner's earlier ideas: the solo record of the device id this phone had before it joined. */
+  async function loadSoloCopy(): Promise<ModelState | null> {
+    if (sql === null || selfId === null) return null;
+    try {
+      for (const id of await sql.soloDeviceIds()) {
+        if (equalBytes(id, selfId)) continue;
+        return modelFromSolo(await sql.store.loadSolo(id), id).model;
+      }
+    } catch {
+      // The copy is a convenience; the shared list does not depend on it.
+    }
+    return null;
+  }
+
+  /**
+   * Ends the copy: records the end, keeps a copy of the model without the other partner's
+   * reactions, clears `last-couple` and closes the client. Idempotent. Runs on the serial queue.
+   */
+  async function finishEnd(atMs: bigint, by: 'self' | 'partner'): Promise<void> {
+    if (stopped || mode !== 'paired' || ended !== null) return;
+    const live = client?.model() ?? model;
+    try {
+      // Recorded first: a kill after this boots read-only without asking the relay again.
+      await sql?.setEnded({ atMs, by });
+    } catch {
+      // Read-only in memory still; the relay tells the next boot again.
+    }
+    try {
+      await platform.vault.delete('last-couple');
+    } catch {
+      // A stale entry only costs a `not_found` leave later.
+    }
+    lastCouple = null;
+    const copy = stripOtherReactions(live, slot);
+    await dropClient();
+    writer = null;
+    ended = { atMs, by };
+    endedModel = copy;
+    model = copy;
+    unproven = null;
+    suspected = false;
+    mode = 'readonly';
+    notify();
+  }
+
+  /** `endOfSpaceSuspected` is a hint: raise the banner and ask for the tombstone, nothing more. */
+  async function checkSuspicion(): Promise<void> {
+    const c = client;
+    const t = tomb;
+    const couple = coupleIdNow;
+    if (c === null || t === null || couple === null || mode !== 'paired') return;
+    const now = platform.clock.now();
+    let hit: boolean;
+    try {
+      hit = c.endOfSpaceSuspected(now);
+    } catch {
+      return;
+    }
+    if (hit !== suspected) {
+      suspected = hit;
+      notify();
+    }
+    if (!hit || checking) return;
+    checking = true;
+    try {
+      await t.checkNow(couple.slice());
+    } catch {
+      // A failed fetch is silent; the next trigger asks again.
+    } finally {
+      checking = false;
+    }
+  }
+
+  function bannerNow(): Banner {
+    if (mode !== 'paired') return 'none';
+    if (unproven !== null) return unproven;
+    const c = client;
+    if (c === null) return 'none';
+    const codes = c.notices().map((n) => n.code);
+    if (suspected || codes.includes('cannot_reach')) return 'cannot_reach';
+    let stalled: boolean;
+    try {
+      stalled = c.partnerStalled(platform.clock.now());
+    } catch {
+      stalled = false;
+    }
+    return stalled || codes.includes('delivery_stalled') ? 'not_reaching_partner' : 'none';
   }
 
   /** Builds and starts the sync client from a `final` record. False when it cannot start yet. */
@@ -238,7 +505,8 @@ export async function createControlledAppSession(p: {
     const gen = ++generation;
     try {
       let roster: RosterEntry[] | undefined;
-      if ((await store.loadSync(couple.coupleId)) === null) {
+      let persisted = await store.loadSync(couple.coupleId);
+      if (persisted === null) {
         // A joiner's first state. An inviter's set exists once its pre-pairing enqueue ran; until
         // then the pairing session resumes the enqueue and this stays solo.
         if (pairing === null || pairing.role !== 'joiner' || pairing.phase !== 'final')
@@ -250,12 +518,53 @@ export async function createControlledAppSession(p: {
         } finally {
           start.coupleKey.fill(0);
         }
+        persisted = await store.loadSync(couple.coupleId);
       }
       const bundle = relayFor(keys);
       const clock = new HlcClock(0n);
+      let wrapped: SyncTransport = offlineTransport;
+      let guard: Tomb | null = null;
+      if (bundle !== null) {
+        const relayBundle = bundle;
+        // withTombstoneCheck is a single-couple wrapper: it remembers the one couple it saw end.
+        // A phone has one couple, so there is one wrapper per process; a new session or a new
+        // pairing builds a new one with its client.
+        guard = withTombstoneCheck(
+          countNetwork(relayBundle.syncTransport, () => {
+            const t = guard;
+            if (gen === generation && t !== null) {
+              t.checkNow(couple.coupleId.slice()).catch(() => undefined);
+            }
+          }),
+          {
+            async loadRoster(id) {
+              const p = await store.loadSync(id);
+              if (p === null || p.receiver === null) return null;
+              return [...decodeReceiverState(p.receiver).roster];
+            },
+            fetchTombstone: (id) => relayBundle.fetchTombstone(id),
+            clock: platform.clock,
+            onEnded({ deletedAtMs, byDevice }) {
+              if (gen !== generation) return;
+              const by = equalBytes(byDevice, self) ? 'self' : 'partner';
+              void serial(() => finishEnd(deletedAtMs, by));
+            },
+            // Fires on every failed verification; the banner is set once per reason.
+            onUnverified(reason) {
+              if (gen !== generation) return;
+              const next =
+                reason === 'from_the_future' ? 'relay_unproven_end_clock' : 'relay_unproven_end';
+              if (unproven === next) return;
+              unproven = next;
+              notify();
+            },
+          },
+        );
+        wrapped = guard;
+      }
       const next = createSyncClient(
         {
-          transport: bundle?.syncTransport ?? offlineTransport,
+          transport: wrapped,
           keys,
           clock: platform.clock,
           timer: platform.newTimer(),
@@ -263,15 +572,29 @@ export async function createControlledAppSession(p: {
           store,
         },
         {
-          onStatus() {
+          onStatus(status) {
             if (gen !== generation) return;
+            if (status === 'live') {
+              // The relay answered: whatever was unproven or suspected is over.
+              unproven = null;
+              suspected = false;
+              unreachableSinceMs = null;
+            }
             notify();
           },
-          onNotice() {
-            if (gen === generation) notify();
+          onNotice(n) {
+            if (gen !== generation) return;
+            if (n.code === 'cannot_reach' && unreachableSinceMs === null) {
+              unreachableSinceMs = platform.clock.now();
+            }
+            notify();
+            void checkSuspicion();
           },
-          onNoticeCleared() {
-            if (gen === generation) notify();
+          onNoticeCleared(n) {
+            if (gen !== generation) return;
+            if (n.code === 'cannot_reach') unreachableSinceMs = null;
+            notify();
+            void checkSuspicion();
           },
           onModelChanged(m) {
             if (gen !== generation) return;
@@ -291,6 +614,11 @@ export async function createControlledAppSession(p: {
       );
       client = next;
       relay = bundle;
+      tomb = guard;
+      coupleIdNow = couple.coupleId.slice();
+      slot = pairing !== null && pairing.role === 'joiner' ? 1 : 0;
+      unreachableSinceMs = persisted?.unreachable?.sinceMs ?? null;
+      partnerInfo = await partnerOf(pairing, persisted?.receiver ?? null);
       hlc = clock;
       writer = null;
       await next.start();
@@ -322,7 +650,18 @@ export async function createControlledAppSession(p: {
           hlc: persisted.hlc,
           nowMs: platform.clock.now(),
           coupleKey: couple.coupleKey,
-          ops: persisted.ops,
+          // Our own ops still waiting for their echo are not in the log yet; they are on the list.
+          ops: [
+            ...persisted.ops,
+            ...persisted.outbox
+              .filter((o) => !o.echoed)
+              .map((o) => ({
+                order: 0,
+                device: hexOf(c.dbDeviceId as Uint8Array),
+                counter: o.counter,
+                wire: o.wire,
+              })),
+          ],
         });
         return copy;
       }
@@ -343,6 +682,33 @@ export async function createControlledAppSession(p: {
     }
   }
 
+  /** A space that ended on an earlier run boots read-only, without a client or a relay call. */
+  async function enterEndedIfRecorded(c: Classified | null): Promise<boolean> {
+    if (sql === null || c === null || c.pairing === null || c.pairing.phase !== 'final') {
+      return false;
+    }
+    let recorded: Ended | null;
+    try {
+      recorded = await sql.ended();
+    } catch {
+      return false;
+    }
+    if (recorded === null) return false;
+    slot = c.pairing.role === 'joiner' ? 1 : 0;
+    ended = recorded;
+    mode = 'readonly';
+    endedModel = stripOtherReactions(await readOnlyCopy(c), slot);
+    model = endedModel;
+    try {
+      // The delete may have been missed when the end was recorded.
+      await platform.vault.delete('last-couple');
+    } catch {
+      // Retried at the next boot.
+    }
+    lastCouple = null;
+    return true;
+  }
+
   /** Makes the session reflect `c`. Stops whatever ran before. */
   async function apply(state: BootState, c: Classified | null): Promise<void> {
     await dropClient();
@@ -355,6 +721,15 @@ export async function createControlledAppSession(p: {
     name = null;
     model = createState();
     hlc = new HlcClock(0n);
+    slot = 0;
+    coupleIdNow = null;
+    partnerInfo = null;
+    soloCopyModel = null;
+    ended = null;
+    endedModel = null;
+    unproven = null;
+    suspected = false;
+    unreachableSinceMs = null;
 
     if (sql !== null) {
       try {
@@ -380,7 +755,10 @@ export async function createControlledAppSession(p: {
       case 'normal': {
         mode = 'solo';
         if (sql === null || selfId === null) break;
-        if (!(await startClient(c?.pairing ?? null))) {
+        if (await enterEndedIfRecorded(c)) break;
+        if (await startClient(c?.pairing ?? null)) {
+          soloCopyModel = c?.pairing?.role === 'joiner' ? await loadSoloCopy() : null;
+        } else {
           mode = 'solo';
           try {
             const solo = modelFromSolo(await sql.store.loadSolo(selfId), selfId);
@@ -607,8 +985,59 @@ export async function createControlledAppSession(p: {
 
     keysRetryFailures: () => failures,
 
+    status: () => client?.status() ?? 'offline',
+    partner: () => partnerInfo,
+    soloCopy: () => soloCopyModel,
+    endedCopy: () =>
+      ended === null || endedModel === null
+        ? null
+        : { model: endedModel, endedAtMs: ended.atMs, by: ended.by },
+    nowMs: () => platform.clock.now(),
+    banner: bannerNow,
+    unreachableSince: () => (mode === 'paired' ? unreachableSinceMs : null),
+
+    leave() {
+      return serial(async () => {
+        if (stopped || mode !== 'paired' || coupleIdNow === null) {
+          return { ok: false, reason: 'refused' } as const;
+        }
+        if (relay === null) return { ok: false, reason: 'network' } as const;
+        const deletedAtMs = platform.clock.now();
+        try {
+          // The transport signs SIG_LEAVE through Keys; nothing here sees a key.
+          const res = await relay.transport.deleteSpace({
+            coupleId: coupleIdNow.slice(),
+            deletedAtMs,
+          });
+          const done = res.ok || res.error === 'gone' || res.error === 'not_found';
+          if (!done) return { ok: false, reason: 'refused' } as const;
+        } catch {
+          return { ok: false, reason: 'network' } as const;
+        }
+        await finishEnd(deletedAtMs, 'self');
+        return { ok: true } as const;
+      });
+    },
+
+    async startNewSpace() {
+      if (stopped || mode !== 'paired' || bannerNow() !== 'cannot_reach') {
+        throw new Error('not_available');
+      }
+      const r = await session.leave();
+      if (!r.ok) throw new Error(r.reason);
+    },
+
     onAppState(s) {
-      if (stopped || s !== 'active') return;
+      if (stopped) return;
+      foreground = s !== 'background';
+      for (const l of [...appStateListeners]) {
+        try {
+          l(s);
+        } catch {
+          // A listener bug must not stop the session.
+        }
+      }
+      if (s !== 'active') return;
       // The timer adapter sweeps its own deadlines on this same transition; the session asks the
       // client to connect now and the relay's open sockets to ping.
       relay?.notifyActive();
@@ -616,6 +1045,7 @@ export async function createControlledAppSession(p: {
       if (c !== null) {
         c.retry().catch(() => undefined);
       }
+      void checkSuspicion();
     },
 
     stop() {
@@ -638,6 +1068,31 @@ export async function createControlledAppSession(p: {
       });
     },
   };
+
+  internalsByApp.set(session, {
+    store: () => sql,
+    name: () => name,
+    hlc: () => hlc,
+    pairingChanged: () =>
+      serial(async () => {
+        if (!stopped) await reclassify();
+      }),
+    setPartnerName: (partnerName) =>
+      serial(async () => {
+        if (sql === null || stopped) return;
+        await sql.setPartnerName(partnerName);
+        if (partnerInfo !== null) {
+          partnerInfo = { ...partnerInfo, name: partnerName };
+          notify();
+        }
+      }),
+    onAppState: (l) => {
+      appStateListeners.add(l);
+      return () => {
+        appStateListeners.delete(l);
+      };
+    },
+  });
 
   return { session, control };
 }

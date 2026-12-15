@@ -15,6 +15,7 @@ import {
   createSoloWriter,
   createSqlStore,
   deviceIdOf,
+  encodeDR,
   makeDeviceRecord,
 } from '@buridan/core';
 import type {
@@ -368,7 +369,7 @@ export async function seedPairedInviter(
   });
   const join = {
     joinId: new Uint8Array(16).fill(1),
-    drJoiner: partner.dr.signPk.slice(0, 1),
+    drJoiner: encodeDR(partner.dr),
     nameNonce: new Uint8Array(24).fill(2),
     nameCt: new Uint8Array(32).fill(3),
     mac: new Uint8Array(32).fill(4),

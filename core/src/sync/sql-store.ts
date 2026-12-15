@@ -50,6 +50,9 @@ export interface SqlDb extends SqlTx {
 }
 
 const MAX_NAME_CHARS = 256;
+const U64_MAX = 0xffffffffffffffffn;
+/** `<decimal u64>:<self|partner>`, no leading zeros. */
+const ENDED_RE = /^(0|[1-9][0-9]{0,19}):(self|partner)$/;
 /** Every table but `meta`, whose `schema_version` row stays. */
 const WIPE_TABLES = ['pairing', 'sync_op', 'outbox', 'sync_set', 'solo_op', 'solo'] as const;
 
@@ -75,6 +78,18 @@ export type SqlStore = {
   /** The display name the person gave this phone, or null before `setName`. */
   name(): Promise<string | null>;
   setName(name: string): Promise<void>;
+  /**
+   * When and by whom the couple's space ended (a verified tombstone or the person's own leave), or
+   * null while it has not. `by` is relative to this phone. Kept so a restart shows the read-only
+   * copy without asking the relay.
+   */
+  ended(): Promise<{ atMs: bigint; by: 'self' | 'partner' } | null>;
+  setEnded(e: { atMs: bigint; by: 'self' | 'partner' }): Promise<void>;
+  /** The partner's display name as it was at pairing, or null when none was kept. */
+  partnerName(): Promise<string | null>;
+  setPartnerName(name: string): Promise<void>;
+  /** The devices that have a solo record, in device id order. Copies. */
+  soloDeviceIds(): Promise<Uint8Array[]>;
   /**
    * Deletes every row of every table in one transaction and keeps the schema version, so the same
    * handle (or a reopen) is an empty current-version store. A failure leaves the old data whole.
@@ -470,6 +485,58 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
         throw new RangeError('name must be well-formed text');
       }
       await db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('name', ?)", [name]);
+    },
+
+    async ended(): Promise<{ atMs: bigint; by: 'self' | 'partner' } | null> {
+      const rows = await db.all<Row>("SELECT v FROM meta WHERE k = 'ended'");
+      const row = rows[0];
+      if (row === undefined) return null;
+      return decoded('meta', () => {
+        const m = ENDED_RE.exec(textOf(row.v));
+        if (m === null) throw new Error('bad end');
+        const atMs = BigInt(m[1] as string);
+        if (atMs > U64_MAX) throw new Error('bad end');
+        return { atMs, by: m[2] as 'self' | 'partner' };
+      });
+    },
+
+    async setEnded(e: { atMs: bigint; by: 'self' | 'partner' }): Promise<void> {
+      if (
+        typeof e?.atMs !== 'bigint' ||
+        e.atMs < 0n ||
+        e.atMs > U64_MAX ||
+        (e.by !== 'self' && e.by !== 'partner')
+      ) {
+        throw new RangeError('the end must be a u64 time and self or partner');
+      }
+      await db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('ended', ?)", [
+        `${e.atMs.toString()}:${e.by}`,
+      ]);
+    },
+
+    async partnerName(): Promise<string | null> {
+      const rows = await db.all<Row>("SELECT v FROM meta WHERE k = 'partner_name'");
+      const row = rows[0];
+      if (row === undefined) return null;
+      return decoded('meta', () => textOf(row.v));
+    },
+
+    async setPartnerName(name: string): Promise<void> {
+      if (typeof name !== 'string' || name.length > MAX_NAME_CHARS || hasLoneSurrogate(name)) {
+        throw new RangeError('name must be well-formed text');
+      }
+      await db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('partner_name', ?)", [name]);
+    },
+
+    async soloDeviceIds(): Promise<Uint8Array[]> {
+      const rows = await db.all<Row>('SELECT device_id FROM solo ORDER BY device_id');
+      return decoded('solo', () =>
+        rows.map((r) => {
+          const id = blobOf(r.device_id);
+          if (id.length !== 16) throw new Error('bad device id');
+          return id;
+        }),
+      );
     },
 
     async wipe(): Promise<void> {

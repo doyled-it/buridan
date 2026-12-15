@@ -796,6 +796,73 @@ describe('SqlStore name', () => {
   });
 });
 
+describe('SqlStore ended, partner name and solo ids (app session paired mode)', () => {
+  it('ended is null at first, survives a reopen, and is replaced by a later end', async () => {
+    const { path, ended, setEnded } = await open();
+    expect(await ended()).toBeNull();
+    await setEnded({ atMs: 1_800_000_000_123n, by: 'partner' });
+    expect(await ended()).toEqual({ atMs: 1_800_000_000_123n, by: 'partner' });
+    expect(await (await open(path)).ended()).toEqual({ atMs: 1_800_000_000_123n, by: 'partner' });
+    await setEnded({ atMs: 5n, by: 'self' });
+    expect(await ended()).toEqual({ atMs: 5n, by: 'self' });
+  });
+
+  it('rejects an end that is not a u64 and a stored one that does not decode', async () => {
+    const { db, ended, setEnded } = await open();
+    await expect(setEnded({ atMs: -1n, by: 'self' })).rejects.toThrow();
+    await expect(setEnded({ atMs: 2n ** 64n, by: 'self' })).rejects.toThrow();
+    await expect(setEnded({ atMs: 1n, by: 'other' as 'self' })).rejects.toThrow();
+    expect(await ended()).toBeNull();
+    for (const bad of [
+      '',
+      'self',
+      '1:you',
+      '01:self',
+      '1:self:x',
+      '-1:self',
+      '18446744073709551616:self',
+    ]) {
+      db.raw.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('ended', ?)").run(bad);
+      await expect(ended(), bad).rejects.toBeInstanceOf(StoreSchemaError);
+    }
+    db.raw
+      .prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('ended', ?)")
+      .run(new Uint8Array([1]));
+    await expect(ended()).rejects.toBeInstanceOf(StoreSchemaError);
+  });
+
+  it('partnerName is null at first, survives a reopen, and rejects what name rejects', async () => {
+    const { path, partnerName, setPartnerName } = await open();
+    expect(await partnerName()).toBeNull();
+    await setPartnerName('Sam');
+    expect(await partnerName()).toBe('Sam');
+    expect(await (await open(path)).partnerName()).toBe('Sam');
+    await expect(setPartnerName(5 as unknown as string)).rejects.toThrow();
+    await expect(setPartnerName('x'.repeat(257))).rejects.toThrow();
+    await expect(setPartnerName('a\ud800')).rejects.toThrow();
+    expect(await partnerName()).toBe('Sam');
+  });
+
+  it('soloDeviceIds lists the devices that have a solo record, oldest id order, as copies', async () => {
+    const { store, soloDeviceIds } = await open();
+    expect(await soloDeviceIds()).toEqual([]);
+    await seed(store);
+    const ids = await soloDeviceIds();
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.map((i) => bytesToHex(i))).toContain(bytesToHex(DEVICE_A));
+    ids[0]?.fill(0);
+    expect((await soloDeviceIds()).map((i) => bytesToHex(i))).toContain(bytesToHex(DEVICE_A));
+  });
+
+  it('wipe clears the end and the partner name', async () => {
+    const { db, setEnded, setPartnerName, wipe } = await open();
+    await setEnded({ atMs: 1n, by: 'self' });
+    await setPartnerName('Sam');
+    await wipe();
+    expect(dump(db)).toEqual([`meta {"k":"schema_version","v":"${SCHEMA_VERSION}"}`]);
+  });
+});
+
 describe('SqlStore wipe', () => {
   it('removes every row but the schema version, and the store is usable afterwards', async () => {
     const { db, store, setDeviceId, setName, deviceId, name, wipe } = await open();

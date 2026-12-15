@@ -4,7 +4,16 @@
 import './crypto-polyfill';
 
 export { createAppSession, createControlledAppSession } from './app-session';
-export type { AppSession, AppWriteResult, BootState, Mode, SessionControl } from './app-session';
+export type {
+  AppSession,
+  AppWriteResult,
+  Banner,
+  BootState,
+  Mode,
+  SessionControl,
+} from './app-session';
+export { createPairingSession, PAIRING_NOT_AVAILABLE_TEXT } from './pairing-session';
+export type { PairingFailure, PairingNotice, PairingSession, PairingView } from './pairing-session';
 export { classifyBoot } from './boot';
 export { buildRuntimeConfig, runtimeConfig, DEV_RELAY_ID } from './config';
 export type { RuntimeConfig } from './config';
