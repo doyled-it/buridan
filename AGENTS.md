@@ -115,6 +115,14 @@ between two equally good haystacks.
   restarts, `sync-sim-attacks.test.ts` for a lying relay, a tampering network and hostile ops).
   A change to the receive path, the write path, the sync driver or the relay's ops routes re-runs
   `pnpm --filter @buridan/relay test` (the sync-sim tests) before it is committed.
+- The app boots one `AppSession` in `app/src/app/_layout.tsx` through `SessionGate`
+  (`app/src/runtime/session-context.tsx`, `launch.ts`); screens read it with `useLaunch()`. Files
+  in `app/src/app/` are routes, so helpers go in `app/src/runtime/`. The debug route
+  `app/src/app/runtime-check.tsx` and `app/src/runtime/self-test.ts` exist only in a build made
+  with `EXPO_PUBLIC_RUNTIME_CHECK=1`: `app/metro.config.js` adds the route to Metro's `blockList`
+  otherwise (pinned by `app/test/metro-config.test.ts`). Nothing else may import either file.
+- `SqlStore.wipe()` also runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)` so no stored value
+  stays in free pages or the log; `core/test/sync/sql-store.test.ts` searches the raw files.
 - Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with
   `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`. The independent Python
   check is `pip install --require-hashes -r core/vectors-check/requirements.txt`

@@ -1,3 +1,4 @@
+import { createSqlStore } from '@buridan/core';
 import * as SQLite from 'expo-sqlite';
 import { expoSqlDb } from '../../src/runtime/platform/sql-db';
 
@@ -183,5 +184,32 @@ describe('expoSqlDb', () => {
     expect(rows[0]?.b).toBeInstanceOf(Uint8Array);
     expect(rows[0]?.b).toEqual(new Uint8Array([4, 5]));
     expect(rows[1]?.b).toEqual(new Uint8Array([6]));
+  });
+});
+
+describe('wipe through the expo adapter', () => {
+  it('scrubs inside the transaction connection, then rewrites the file and truncates the log on the shared one', async () => {
+    const db = await expoSqlDb('t.db');
+    const sql = await createSqlStore(db);
+    mockLog.length = 0;
+    mockTransactionCount = 0;
+
+    await sql.wipe();
+
+    const inside = mockLog.filter((e) => e.conn === 'txn1').map((e) => e.sql);
+    // The pragma runs on the connection that deletes: expo-sqlite's transaction connection is a new
+    // one, so a pragma set on the shared connection would not apply to it.
+    expect(inside[0]).toBe('BEGIN');
+    expect(inside[1]).toBe('PRAGMA secure_delete = ON');
+    expect(inside.at(-1)).toBe('COMMIT');
+    expect(inside.filter((q) => q.startsWith('DELETE FROM')).length).toBeGreaterThan(5);
+
+    // After the commit, on the shared connection and outside any transaction.
+    const after = mockLog.filter((e) => e.conn === 'shared').map((e) => e.sql);
+    expect(after).toEqual(['VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)']);
+    expect(mockLog.findIndex((e) => e.sql === 'VACUUM')).toBeGreaterThan(
+      mockLog.findIndex((e) => e.sql === 'COMMIT'),
+    );
+    expect(mockOverlap).toBe(false);
   });
 });

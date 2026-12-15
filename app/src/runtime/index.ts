@@ -19,3 +19,13 @@ export { buildRuntimeConfig, runtimeConfig, DEV_RELAY_ID } from './config';
 export type { RuntimeConfig } from './config';
 export { realPlatform } from './platform/compose';
 export type { Platform } from './platform/compose';
+export { appLauncher, createLauncher } from './launch';
+export type { Launch, Launcher } from './launch';
+export {
+  DB_UNREADABLE_TEXT,
+  LaunchProvider,
+  SessionGate,
+  UPDATE_NEEDED_DETAIL,
+  UPDATE_NEEDED_TEXT,
+  useLaunch,
+} from './session-context';
