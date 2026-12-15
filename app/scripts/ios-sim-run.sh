@@ -25,28 +25,19 @@ resolve_out "$APP_DIR/.scratch/ios"
 NODE_BIN=${NODE_BIN:-/opt/homebrew/opt/node@22/bin}
 TEAM=${APPLE_TEAM_ID:-BT49H68QB4}
 BUNDLE_ID=com.doyledit.buridan
-PODS_GEMS=$(ls -d /opt/homebrew/Cellar/cocoapods/*/libexec 2>/dev/null | tail -1 || true)
-
-if [ "$DRY_RUN" != 1 ]; then
-  xcrun simctl list runtimes available | grep -q 'iOS' ||
-    die "no iOS simulator runtime is installed (installing one is a decision for the owner: xcodebuild -downloadPlatform iOS)"
-  [ -n "$PODS_GEMS" ] || die "Homebrew cocoapods is not installed"
-fi
 
 PATH_NODE="$NODE_BIN:/usr/bin:/bin"
 PATH_POD="$NODE_BIN:/opt/homebrew/bin:/usr/bin:/bin"
+
+# A missing simulator runtime or CocoaPods stops a real run before any stage (--dry-run skips it, so it
+# can be checked on a machine without Xcode; the check itself is tested through ios_preflight).
+[ "$DRY_RUN" = 1 ] || ios_preflight "$PATH_POD"
 
 run_isolated "prebuild (ios, scratch copy)" "$OUT/prebuild.log" \
   "HOME=$SCRATCH_HOME PATH=$PATH_NODE $PREBUILD_VARS" \
   "cd '$APP_DIR' && node scripts/prebuild-scratch.mjs '$OUT' --platform ios"
 
-verify_args="--ios $WS_APP/ios"
-[ "$DEV_RELAY" = 1 ] && verify_args="--dev $verify_args"
-echo "== verify-backup $verify_args"
-if [ "$DRY_RUN" != 1 ]; then
-  env -i HOME="$SCRATCH_HOME" PATH="$PATH_NODE" node "$APP_DIR/scripts/verify-backup.mjs" $verify_args ||
-    die "verify-backup failed on the prebuild output"
-fi
+verify_backup --ios "$WS_APP/ios"
 
 run_isolated "pod install" "$OUT/pod.log" \
   "HOME=$SCRATCH_HOME LANG=en_US.UTF-8 PATH=$PATH_POD" \

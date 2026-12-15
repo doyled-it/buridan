@@ -19,7 +19,11 @@ const childProcess = jest.requireActual<{
 const fs = jest.requireActual<{
   readFileSync(p: string, enc: 'utf8'): string;
   existsSync(p: string): boolean;
+  mkdtempSync(prefix: string): string;
+  mkdirSync(p: string, o: { recursive: true }): void;
+  writeFileSync(p: string, data: string, o?: { mode: number }): void;
 }>('fs');
+const tmpdir = jest.requireActual<{ tmpdir(): string }>('os').tmpdir();
 const path = jest.requireActual<{ join(...parts: string[]): string }>('path');
 const nodeBinary = jest.requireActual<{ execPath: string }>('process').execPath;
 
@@ -162,5 +166,140 @@ describe('prebuild-scratch.mjs', () => {
       }).status;
     expect(run([APP])).toBe(2);
     expect(run([])).toBe(2);
+  });
+});
+
+// The functions in build-common.sh, run through `sh -c '. build-common.sh; ...'` with no dry-run bypass.
+const COMMON = path.join(SCRIPTS, 'build-common.sh');
+
+function shell(snippet: string, env: Record<string, string> = {}): Spawned {
+  return childProcess.spawnSync('sh', ['-c', `. '${COMMON}'; ${snippet}`], {
+    encoding: 'utf8',
+    env: { PATH: '/usr/bin:/bin', ...env },
+  });
+}
+
+function scratchDir(): string {
+  return fs.mkdtempSync(path.join(tmpdir, 'buridan-build-fn-'));
+}
+
+describe('build-common.sh keeps globbing on in the calling script', () => {
+  it('lets a glob in the sourcing script expand', () => {
+    const dir = scratchDir();
+    fs.writeFileSync(path.join(dir, 'a.txt'), '');
+    fs.writeFileSync(path.join(dir, 'b.txt'), '');
+    const result = shell(`cd '${dir}'; echo *.txt`);
+    expect(result.stdout.trim()).toBe('a.txt b.txt');
+  });
+
+  it('turns globbing off only for the word list of a stage, and back on after it', () => {
+    const dir = scratchDir();
+    fs.writeFileSync(path.join(dir, 'A=axb'), '');
+    fs.writeFileSync(path.join(dir, 'k.txt'), '');
+    const result = shell(
+      `cd '${dir}'; DRY_RUN=0; run_isolated demo '${dir}/log' "HOME=${dir} A=a*b" 'echo "A=$A"' && cat '${dir}/log'; echo *.txt`,
+    );
+    expect(result.status).toBe(0);
+    // The star in the value reached the stage unexpanded (A=a*b would have matched the file A=axb).
+    expect(result.stdout).toContain('A=a*b');
+    expect(result.stdout).not.toContain('A=axb');
+    expect(result.stdout.trim().split('\n').pop()).toBe('k.txt');
+  });
+
+  it('prints HOME first, outside the failure tail, when a stage fails', () => {
+    const dir = scratchDir();
+    const result = shell(
+      `DRY_RUN=0; run_isolated demo '${dir}/log' "HOME=${dir}/h PATH=/usr/bin:/bin" 'seq 1 100; exit 3'`,
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout.split('\n')[3]).toBe(`HOME=${dir}/h`);
+    expect(result.stderr).toContain('demo failed');
+  });
+});
+
+describe('ios_preflight', () => {
+  function fakeSimctl(withRuntime: boolean): string {
+    const dir = scratchDir();
+    const file = path.join(dir, 'simctl');
+    fs.writeFileSync(
+      file,
+      `#!/bin/sh\n${withRuntime ? 'echo "iOS 26.5 (26.5 - 23F77) - com.apple.CoreSimulator.SimRuntime.iOS-26-5"' : 'echo "== Runtimes =="'}\n`,
+      { mode: 0o755 },
+    );
+    return file;
+  }
+  function cellar(withPod: boolean): string {
+    const dir = scratchDir();
+    if (withPod) fs.mkdirSync(path.join(dir, '1.16.2', 'libexec'), { recursive: true });
+    return dir;
+  }
+
+  it('passes when the Cellar has a cocoapods libexec folder (needs globbing on)', () => {
+    const result = shell('ios_preflight /nonexistent', {
+      SIMCTL_CMD: fakeSimctl(true),
+      COCOAPODS_CELLAR: cellar(true),
+    });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it('passes with no Cellar when pod is on the build PATH', () => {
+    const bin = scratchDir();
+    fs.writeFileSync(path.join(bin, 'pod'), '#!/bin/sh\n', { mode: 0o755 });
+    const result = shell(`ios_preflight '${bin}:/usr/bin:/bin'`, {
+      SIMCTL_CMD: fakeSimctl(true),
+      COCOAPODS_CELLAR: cellar(false),
+    });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it('fails with a clear message when CocoaPods is nowhere', () => {
+    const result = shell('ios_preflight /nonexistent', {
+      SIMCTL_CMD: fakeSimctl(true),
+      COCOAPODS_CELLAR: cellar(false),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CocoaPods is not installed');
+  });
+
+  it('fails when no iOS simulator runtime is installed, and installs nothing', () => {
+    const result = shell('ios_preflight /nonexistent', {
+      SIMCTL_CMD: fakeSimctl(false),
+      COCOAPODS_CELLAR: cellar(true),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('no iOS simulator runtime');
+  });
+});
+
+describe('check_built_manifest', () => {
+  const GOOD = `      A: android:allowBackup(0x01010280)=(type 0x12)0x0
+      A: android:fullBackupContent(0x010104eb)=@0x7f140000
+      A: android:dataExtractionRules(0x0101063e)=@0x7f140001
+`;
+  const check = (manifest: string, dev = 0) =>
+    shell('DEV_RELAY=$DEV; check_built_manifest "$MANIFEST"', {
+      DEV: String(dev),
+      MANIFEST: manifest,
+    });
+
+  it('accepts the manifest the real build produced', () => {
+    expect(check(GOOD).status).toBe(0);
+  });
+
+  it('fails on allowBackup true, missing allowBackup, or missing rule attributes', () => {
+    expect(check(GOOD.replace('0x12)0x0', '0x12)0xffffffff')).status).toBe(1);
+    expect(check(GOOD.split('\n').slice(1).join('\n')).status).toBe(1);
+    expect(check(GOOD.replace('android:dataExtractionRules(', 'android:other(')).status).toBe(1);
+    expect(check(GOOD.replace('android:fullBackupContent(', 'android:other(')).status).toBe(1);
+  });
+
+  it('fails on usesCleartextTraffic unless the build is --dev-relay', () => {
+    const cleartext = `${GOOD}      A: android:usesCleartextTraffic(0x010104ec)=(type 0x12)0xffffffff\n`;
+    const release = check(cleartext);
+    expect(release.status).toBe(1);
+    expect(release.stderr).toContain('usesCleartextTraffic');
+    expect(check(cleartext, 1).status).toBe(0);
   });
 });

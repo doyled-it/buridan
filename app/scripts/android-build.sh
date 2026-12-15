@@ -38,22 +38,16 @@ run_isolated "prebuild (android, scratch copy)" "$OUT/prebuild.log" \
   "cd '$APP_DIR' && node scripts/prebuild-scratch.mjs '$OUT' --platform android"
 
 # The generated project must carry the backup rules, and no cleartext exception unless --dev-relay.
-verify_args="--android $WS_APP/android"
-[ "$DEV_RELAY" = 1 ] && verify_args="--dev $verify_args"
-echo "== verify-backup $verify_args"
-if [ "$DRY_RUN" != 1 ]; then
-  env -i HOME="$SCRATCH_HOME" PATH="$PATH_NODE" node "$APP_DIR/scripts/verify-backup.mjs" $verify_args ||
-    die "verify-backup failed on the prebuild output"
-fi
+verify_backup --android "$WS_APP/android"
 
 if [ "$DRY_RUN" != 1 ]; then
   echo "sdk.dir=$SDK" >"$WS_APP/android/local.properties"
-  if [ ! -f "$WS_APP/android/app/debug.keystore" ]; then
-    env -i HOME="$SCRATCH_HOME" PATH="$JAVA17/bin:/usr/bin:/bin" JAVA_HOME="$JAVA17" \
-      keytool -genkeypair -keystore "$WS_APP/android/app/debug.keystore" -storepass android \
-      -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-      -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || die "could not make a debug keystore"
-  fi
+fi
+# The debug keystore ships in Expo's template; if it is ever absent, make one inside the scratch build.
+if [ "$DRY_RUN" = 1 ] || [ ! -f "$WS_APP/android/app/debug.keystore" ]; then
+  run_isolated "debug keystore (scratch build only)" "$OUT/keytool.log" \
+    "HOME=$SCRATCH_HOME JAVA_HOME=$JAVA17 PATH=$JAVA17/bin:/usr/bin:/bin" \
+    "keytool -genkeypair -keystore '$WS_APP/android/app/debug.keystore' -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'"
 fi
 
 # The bundle step reads EXPO_PUBLIC_* from this environment; the dev relay values exist only here.
@@ -76,13 +70,11 @@ case $badging in
   *) die "unexpected package id: $badging" ;;
 esac
 
-# Merged manifest as built into the APK: the backup attributes and any cleartext attribute.
+# Merged manifest as built into the APK: the backup attributes are enforced, not just printed.
 manifest=$("$aapt" dump xmltree "$apk" AndroidManifest.xml)
 echo "== merged manifest, application attributes"
-echo "$manifest" | grep -E 'allowBackup|dataExtractionRules|fullBackupContent|usesCleartextTraffic' || true
-if [ "$DEV_RELAY" != 1 ] && echo "$manifest" | grep -q 'usesCleartextTraffic'; then
-  die "the built manifest has usesCleartextTraffic without --dev-relay"
-fi
+printf '%s\n' "$manifest" | grep -E 'allowBackup|dataExtractionRules|fullBackupContent|usesCleartextTraffic' || true
+check_built_manifest "$manifest"
 
 echo "package: $badging"
 echo "APK: $apk"
