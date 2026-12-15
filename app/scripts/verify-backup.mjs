@@ -9,8 +9,9 @@
 // preferences (data extraction rules in both `cloud-backup` and `device-transfer`).
 // `android:usesCleartextTraffic="true"` is a failure unless `--dev`.
 //
-// iOS (`<dir>/<App>/Info.plist`): `NSAllowsArbitraryLoads` set to true is always a failure, and
-// `NSAllowsLocalNetworking` is a failure unless `--dev`.
+// iOS (`<dir>/<App>/Info.plist`): `NSAllowsArbitraryLoads`, `NSAllowsArbitraryLoadsInWebContent` and
+// any `NSExceptionAllowsInsecureHTTPLoads` (inside `NSExceptionDomains`) set to true are always a
+// failure, and `NSAllowsLocalNetworking` is a failure unless `--dev`.
 //
 // Exit codes: 0 all checks pass, 1 at least one check failed (each printed to stderr), 2 usage error.
 // The iOS backup flag itself is set at run time and is read back on the simulator, not here.
@@ -26,6 +27,14 @@ const REQUIRED_EXCLUDES = [
     path: 'SecureStore.xml',
     label: 'the SecureStore preferences (domain "sharedpref", path "SecureStore.xml")',
   },
+];
+
+// App Transport Security keys that weaken TLS requirements. Never acceptable, dev build or not.
+// NSExceptionAllowsInsecureHTTPLoads only appears inside an NSExceptionDomains entry.
+const INSECURE_ATS_KEYS = [
+  'NSAllowsArbitraryLoads',
+  'NSAllowsArbitraryLoadsInWebContent',
+  'NSExceptionAllowsInsecureHTTPLoads',
 ];
 
 function stripComments(xml) {
@@ -142,8 +151,10 @@ export function verifyIos(iosDir, { dev = false } = {}) {
   const problems = [];
   for (const file of plists) {
     const text = stripComments(fs.readFileSync(file, 'utf8'));
-    if (/<key>NSAllowsArbitraryLoads<\/key>\s*<true\s*\/>/.test(text)) {
-      problems.push(`ios: ${file} sets NSAllowsArbitraryLoads`);
+    for (const key of INSECURE_ATS_KEYS) {
+      if (new RegExp(`<key>${key}</key>\\s*<true\\s*/>`).test(text)) {
+        problems.push(`ios: ${file} sets ${key}`);
+      }
     }
     if (!dev && /<key>NSAllowsLocalNetworking<\/key>/.test(text)) {
       problems.push(`ios: ${file} has NSAllowsLocalNetworking outside a dev build`);

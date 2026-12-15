@@ -166,6 +166,44 @@ describe('verify-backup.mjs', () => {
     }
   });
 
+  it('fails an NSExceptionDomains entry that allows insecure HTTP loads', async () => {
+    const project = await prebuilt();
+    edit(
+      project.plistPath,
+      '<dict>',
+      '<dict>\n<key>NSAppTransportSecurity</key>\n<dict>\n<key>NSExceptionDomains</key>\n<dict>\n<key>relay.example.com</key>\n<dict>\n<key>NSExceptionAllowsInsecureHTTPLoads</key>\n<true/>\n</dict>\n</dict>\n</dict>',
+    );
+    for (const extra of [[], ['--dev']]) {
+      const result = verify(project, extra, ['--ios']);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain('NSExceptionAllowsInsecureHTTPLoads');
+    }
+  });
+
+  it('fails NSAllowsArbitraryLoadsInWebContent, dev build or not', async () => {
+    const project = await prebuilt();
+    edit(
+      project.plistPath,
+      '<dict>',
+      '<dict>\n<key>NSAppTransportSecurity</key>\n<dict>\n<key>NSAllowsArbitraryLoadsInWebContent</key>\n<true/>\n</dict>',
+    );
+    for (const extra of [[], ['--dev']]) {
+      const result = verify(project, extra, ['--ios']);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain('NSAllowsArbitraryLoadsInWebContent');
+    }
+  });
+
+  it('accepts the same ATS keys when they are false', async () => {
+    const project = await prebuilt();
+    edit(
+      project.plistPath,
+      '<dict>',
+      '<dict>\n<key>NSAppTransportSecurity</key>\n<dict>\n<key>NSAllowsArbitraryLoadsInWebContent</key>\n<false/>\n<key>NSExceptionDomains</key>\n<dict>\n<key>relay.example.com</key>\n<dict>\n<key>NSExceptionAllowsInsecureHTTPLoads</key>\n<false/>\n</dict>\n</dict>\n</dict>',
+    );
+    expect(verify(project, [], ['--ios']).code).toBe(0);
+  });
+
   it('checks only the directories it is given', async () => {
     const project = await prebuilt(true);
     expect(verify(project, [], ['--android']).code).toBe(1);
