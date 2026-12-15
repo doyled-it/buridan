@@ -8,7 +8,7 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . && node scripts/gen-theme.mjs --check",
+    "lint": "eslint . && node scripts/gen-theme.mjs --check && node scripts/gen-icons.mjs --check",
     "format:check": "prettier --check . --ignore-path ../.gitignore --ignore-path ../.prettierignore",
     "test": "jest"
   },
