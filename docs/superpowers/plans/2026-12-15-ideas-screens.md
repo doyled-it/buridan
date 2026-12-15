@@ -86,7 +86,7 @@ Failure modes the design implies that no happy path exercises, most likely first
 
 **Files:** Create `core/src/starter-ideas.ts`; Modify `core/src/index.ts`; Test `core/test/starter-ideas.test.ts`.
 
-**Interfaces:** Produces `export interface StarterIdea { key: string; kind: Kind; fields: Partial<Record<FieldName, FieldValue>> }` and `export const STARTER_IDEAS: readonly StarterIdea[]` in the authored order of design Appendix A (eat 12, do 12, watch 8, chore 8). `key` is a stable slug of the name (`thai-takeout`). `fields` always holds `name`. Value mapping from Appendix A: How `Cook`=`cook`, `Order in`=`order_in`, `Go out`=`go_out`; cost `Free`=`free`; cook time `under 30 min`=`under_30`, `30 to 60 min`=`30_to_60`; cook effort `low`/`some`; Energy `Low`/`Some`/`Lots`=`low`/`some`/`lots`; Time `Under 1 hour`=`under_1h`, `1 to 3 hours`=`1_to_3h`, `Half day`=`half_day`; Place `Home`/`Out`; Format `Movie`/`Show`; Length `Short`/`Regular`/`Long`; chore effort `Light`/`Medium`/`Heavy`=`light`/`medium`/`heavy`. A cuisine of "none" is omitted. Cook time and effort appear only on `how: 'cook'` entries.
+**Interfaces:** Produces `export interface StarterIdea { key: string; kind: Kind; fields: Partial<Record<FieldName, FieldValue>> }` and `export const STARTER_IDEAS: readonly StarterIdea[]` in the authored order of design Appendix A (eat 12, do 12, watch 8, chore 8). `key` is a stable slug of the name (`thai-takeout`). `fields` always holds `name`. Value mapping from Appendix A: How `Cook`=`cook`, `Order in`=`order_in`, `Go out`=`go_out`; cost `Free`=`free`; cook time `under 30 min`=`under_30`, `30 to 60 min`=`30_to_60`; cook effort `low`/`some`; Energy `Low`/`Some`/`Lots`=`low`/`some`/`lots`; Time `Under 1 hour`=`under_1h`, `1 to 3 hours`=`1_to_3h`, `Half day`=`half_day`; Place `Home`/`Out` map to the lowercase enums `home`/`out`; Format `Movie`/`Show`; Length `Short`/`Regular`/`Long`; chore effort `Light`/`Medium`/`Heavy`=`light`/`medium`/`heavy`. A cuisine of "none" is omitted. Cook time and effort appear only on `how: 'cook'` entries.
 
 - [ ] **Step 1: Tests (Vitest).** `has 40 entries: 12 eat, 12 do, 8 watch, 8 chore`; `keys are unique`; `names are unique ignoring case`; `every entry builds a valid create draft` (`new DraftWriter(new HlcClock(0n)).ideaCreate(0, kind, fields)` does not throw, which uses the real validator); `only cooked eat entries carry cookTime and cookEffort`; `exact rows`: Thai takeout (`order_in`, `$$`, cuisine Thai), Homemade pizza (`cook`, `$`, Italian, `30_to_60`, `some`), Stargazing (`low`, `under_1h`, `out`, `free`), Clean the oven (`heavy`, `1_to_3h`), A comedy special (`show`, `regular`); `no em dash and no emoji in any name`.
 - [ ] **Step 2:** Run `pnpm --filter @buridan/core exec vitest run test/starter-ideas.test.ts`. Expect FAIL.
@@ -352,7 +352,7 @@ export type FormAction = { type: 'name'; value: string } | { type: 'kind'; kind:
 export function initialCreate(p: { filterKind: Kind | null; lastKind: Kind | null; initialName?: string }): FormState;   // kind: filter chip, else last used, else eat
 export function initialEdit(view: IdeaView): FormState;
 export function formReducer(s: FormState, a: FormAction): FormState;      // a name change re-runs guessKind until the person taps a kind chip
-export function visibleFields(s: FormState): FieldName[];                 // by KIND_DEFAULTS and fieldAppliesTo; never timeOfDay or dayType; cookTime and cookEffort only when how is cook
+export function visibleFields(s: FormState): FieldName[];                 // by KIND_DEFAULTS and fieldAppliesTo; never name, link, notes (own controls), timeOfDay or dayType: effectively the kind's enum fields plus cuisine and genre; cookTime and cookEffort only when how is cook
 export function displayedValue(s: FormState, f: FieldName): FieldValue;   // touched value, else baseline, else KIND_DEFAULTS
 export type FormErrors = Partial<Record<'name' | 'link' | 'notes' | FieldName, string>>;
 export function validateForm(s: FormState): { ok: true } | { ok: false; errors: FormErrors };
@@ -427,7 +427,7 @@ export type SaveResult =
   | { status: 'saved_unconfirmed'; ideaId: string; counter: number }
   | { status: 'partial'; ideaId: string; failedLabels: string[] }
   | { status: 'failed'; reason: 'not_started' | 'invalid_draft' | 'payload_too_large' | 'read_only'; field?: 'notes' | 'name' };
-export function saveIdea(s: IdeasSession, plan: SavePlan): Promise<SaveResult>;       // newLabels via labelCreate first (ids by ideaIdFor), then ideaCreate or ideaEdit, then labelAdd and labelRemove; a RangeError from DraftWriter becomes invalid_draft
+export function saveIdea(s: IdeasSession, plan: SavePlan): Promise<SaveResult>;       // newLabels via labelCreate first (ids by ideaIdFor), then ideaCreate or ideaEdit, then labelAdd and labelRemove (real signatures `labelAdd(nowMs, state: ModelState, idea, label): OpDraft | null` and `labelRemove(nowMs, state, idea, label)`: read the live ModelState from the snapshot after the create or edit write resolves, skip a `null` return, and `labelAdd` throws RangeError at the 20-label limit, already guarded by `attachLimit`); a RangeError from DraftWriter becomes invalid_draft
 export function deleteIdea(s: IdeasSession, id: string): Promise<WriteOutcome>;
 export function restoreIdea(s: IdeasSession, id: string): Promise<WriteOutcome>;
 export function setReaction(s: IdeasSession, overlay: ReactionOverlay, id: string, v: Reaction | null): Promise<WriteOutcome>;   // overlay set before the write, cleared when it resolves, reverted on failure
@@ -686,7 +686,7 @@ The end-to-end flow (add idea, react, filter, starter keep, delete and undo) is 
 ## Appendix: decisions and ambiguities for root
 
 1. Fonts: React Native cannot load the repo's `woff2` files; the plan sources static TTFs of the same OFL fonts once (owner popup for the download, no package). Fallback is the system font.
-2. Starter progress needs a store the session does not offer; the plan uses a separate `buridan-ui.db` through `openNamedDb`, keyed by device id.
+2. Starter progress needs a store the session does not offer; the plan uses a separate `buridan-ui.db` through `openNamedDb`, keyed by device id. Note: `openNamedDb`'s doc comment in the runtime says it is for the debug route's scratch file; this repurposes it for a persistent UI store, so root confirms (or app-runtime blesses a UI-db helper) before Task 18.
 3. No Maestro flow (it would enable unexercised CI jobs); the end to end flow is the manual script.
 4. `slot()` is a one-line additive change to the credential-grade session file; ideally root adds it to PR #33 before merge.
 5. Strings the design does not specify are collected in `COPY.extra` for the owner's eye; `lost` boot states show a plain read-only list and notice until pairing-screens.
