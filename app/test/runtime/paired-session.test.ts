@@ -565,6 +565,41 @@ describe('what the screens read', () => {
   });
 });
 
+describe('slot', () => {
+  it('is 0 for a solo phone', async () => {
+    const fx = makeFixture();
+    const id = await seedIdentity(fx);
+    await seedSoloOps(fx, id, 1);
+    const { session } = await createControlledAppSession({
+      platform: fx.platform,
+      config: DEV_CONFIG,
+    });
+    expect(session.mode).toBe('solo');
+    expect(session.slot()).toBe(0);
+  });
+
+  it('is 0 for an inviter', async () => {
+    const t = await bootPaired();
+    expect(t.session.mode).toBe('paired');
+    expect(t.session.slot()).toBe(0);
+  });
+
+  it('is 1 for a joiner, and 0 again after the copy is deleted', async () => {
+    const fx = makeFixture();
+    const id = await seedIdentity(fx);
+    await seedSoloOps(fx, id, 2);
+    await seedStagedJoiner(fx);
+    const { session } = await createControlledAppSession({
+      platform: fx.platform,
+      config: DEV_CONFIG,
+    });
+    expect(session.mode).toBe('paired');
+    expect(session.slot()).toBe(1);
+    await session.deleteThisCopy();
+    expect(session.slot()).toBe(0);
+  });
+});
+
 describe('last-couple', () => {
   it('is cleared at the end of a space and a failed vault delete does not keep the copy writable', async () => {
     const t = await bootPaired();

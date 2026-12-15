@@ -60,6 +60,8 @@ export interface AppSession {
   readonly mode: Mode;
   readonly boot: BootState;
   model(): ModelState;
+  /** This phone's slot in the couple: 0 when solo and for the inviter, 1 for the joiner. */
+  slot(): 0 | 1;
   self(): { deviceId: string; name: string | null };
   write(draft: OpDraft): Promise<AppWriteResult>;
   subscribe(l: () => void): () => void;
@@ -845,6 +847,8 @@ export async function createControlledAppSession(p: {
     },
 
     model: () => model,
+
+    slot: () => slot,
 
     self: () => ({ deviceId: selfId === null ? '' : hexOf(selfId), name }),
 
