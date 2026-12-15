@@ -92,7 +92,10 @@ export type SqlStore = {
   soloDeviceIds(): Promise<Uint8Array[]>;
   /**
    * Deletes every row of every table in one transaction and keeps the schema version, so the same
-   * handle (or a reopen) is an empty current-version store. A failure leaves the old data whole.
+   * handle (or a reopen) is an empty current-version store. A failure in that transaction leaves
+   * the old data whole. Afterwards it rewrites the file (`VACUUM`) and truncates the log, so no
+   * stored value stays in free pages or log frames; a failure there rejects with the rows already
+   * gone (the caller repeats the wipe).
    */
   wipe(): Promise<void>;
 };
@@ -541,9 +544,17 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
 
     async wipe(): Promise<void> {
       await db.transaction(async (tx) => {
+        // Zero the content of pages the deletes free. This holds for the connection that runs the
+        // transaction, which on expo-sqlite is not the shared one, so it is set here.
+        await tx.run('PRAGMA secure_delete = ON');
         for (const table of WIPE_TABLES) await tx.run(`DELETE FROM ${table}`);
         await tx.run("DELETE FROM meta WHERE k <> 'schema_version'");
       });
+      // Deleting rows leaves older versions in free pages and in the log. VACUUM rewrites the file
+      // from the (now empty) tables, and the truncating checkpoint empties the log. Both run on
+      // the shared connection, outside a transaction, which the port serializes behind this one.
+      await db.exec('VACUUM');
+      await db.all('PRAGMA wal_checkpoint(TRUNCATE)');
     },
   };
 }

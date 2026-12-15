@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -913,5 +913,81 @@ describe('SqlStore wipe', () => {
     const again = await open(path);
     expect(await again.deviceId()).toBeNull();
     expect(await again.store.load()).toBeNull();
+  });
+});
+
+// A wipe has to leave nothing recoverable in the files: not in free pages of the main file and
+// not in the write-ahead log. The couple key and idea text are planted, replaced a few times
+// (so older copies sit in free pages and WAL frames) and then searched for in the raw bytes.
+describe('SqlStore wipe scrubs the files', () => {
+  const PLANTED_KEY = Uint8Array.from({ length: 32 }, (_, i) => (i * 37 + 11) & 0xff);
+  const PLANTED_TEXT = 'linger-check-idea-text-0123456789';
+  const textBytes = new TextEncoder().encode(PLANTED_TEXT);
+
+  function fileHas(path: string, needle: Uint8Array): boolean {
+    const hay = readFileSync(path);
+    return Buffer.from(hay).includes(Buffer.from(needle));
+  }
+
+  async function plant(o: Opened): Promise<void> {
+    const paired = (ck: Uint8Array): PersistedPairing => ({
+      role: 'inviter',
+      phase: 'final',
+      coupleNonce: NONCE,
+      join: JOIN,
+      coupleKeyCk: ck,
+      prePairingEnqueued: true,
+    });
+    await o.store.commit({ pairing: paired(PLANTED_KEY) });
+    // Older versions of the rows end up in free pages and in the log.
+    await o.store.commit({ pairing: paired(bytes(0x77, 32)) });
+    await o.store.commit({ pairing: paired(PLANTED_KEY) });
+    const solo = soloOf(DEVICE_A, 40n);
+    for (const op of solo.ops) op.payload = `{"text":"${PLANTED_TEXT}-${op.counter}"}`;
+    await o.store.commit({ solo });
+    await o.store.commit({ solo: { ...soloOf(DEVICE_A, 1n) } });
+  }
+
+  it('the planted values are in the files before the wipe (the check can fail)', async () => {
+    const o = await open();
+    await plant(o);
+    const wal = `${o.path}-wal`;
+    const anywhere = (n: Uint8Array): boolean =>
+      fileHas(o.path, n) || (existsSync(wal) && fileHas(wal, n));
+    expect(anywhere(PLANTED_KEY)).toBe(true);
+    expect(anywhere(textBytes)).toBe(true);
+  });
+
+  it('leaves neither the key nor the text in the database file or the log after a wipe', async () => {
+    const o = await open();
+    await plant(o);
+    await o.wipe();
+    const wal = `${o.path}-wal`;
+    for (const needle of [PLANTED_KEY, textBytes]) {
+      expect(fileHas(o.path, needle)).toBe(false);
+      if (existsSync(wal)) expect(fileHas(wal, needle)).toBe(false);
+    }
+    // The log was truncated, not just checkpointed.
+    if (existsSync(wal)) expect(readFileSync(wal).length).toBe(0);
+  });
+
+  it('still scrubs when the key was planted, checkpointed to the main file, then wiped', async () => {
+    const o = await open();
+    await plant(o);
+    o.db.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    expect(fileHas(o.path, PLANTED_KEY)).toBe(true);
+    await o.wipe();
+    expect(fileHas(o.path, PLANTED_KEY)).toBe(false);
+    expect(fileHas(o.path, textBytes)).toBe(false);
+  });
+
+  it('the wiped file is a working empty database for the next open', async () => {
+    const o = await open();
+    await plant(o);
+    await o.wipe();
+    const again = await open(o.path);
+    expect(await again.store.load()).toBeNull();
+    await again.store.commit({ pairing: inviterIdle(2) });
+    expect(await again.store.load()).toEqual(inviterIdle(2));
   });
 });
