@@ -877,14 +877,3 @@ describe('fetchTombstone', () => {
     expect(r.http.requests).toHaveLength(0);
   });
 });
-
-describe('the socket half is not built yet', () => {
-  it('open rejects and messages throws not_implemented, and no socket is opened', async () => {
-    const r = rig();
-    await expect(r.syncTransport.open({ coupleId, deviceId, since: 0n })).rejects.toThrow(
-      'not_implemented',
-    );
-    expect(() => r.transport.messages(coupleId)).toThrow('not_implemented');
-    expect(r.sockets).toHaveLength(0);
-  });
-});

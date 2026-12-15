@@ -34,7 +34,10 @@ import {
   u64Field,
 } from './relay-http';
 import type { Json, RawResponse, RelayConfig, RelayHttp, Scheduler } from './relay-http';
+import { PairingStream } from './relay-pairing';
+import type { LinkRegistry } from './relay-link';
 import type { OpenSocket } from './relay-socket';
+import { createSyncOpen } from './relay-sync';
 import type { Tombstone } from './tombstone';
 
 // `Transport` and the HTTP half of `SyncTransport` over an injected `RelayHttp` (app-runtime
@@ -82,11 +85,18 @@ export function createRelayTransport(p: {
   transport: Transport;
   syncTransport: SyncTransport;
   fetchTombstone(coupleId: Uint8Array): Promise<Tombstone | null>;
+  /**
+   * The app became active: every open socket pings at once, so a socket the OS suspended is found
+   * dead within the pong window instead of at the next 25 s tick (design 6.6).
+   */
+  notifyActive(): void;
 } {
   const base = checkedBase(p.config);
   if (base === null) throw new Error('relay_config_invalid');
   const { http, keys, clock } = p;
   const origin = originOf(base.host);
+  const wsBase = `${base.scheme === 'https' ? 'wss' : 'ws'}://${base.host}`;
+  const links: LinkRegistry = new Set();
 
   // ---- plumbing ----
 
@@ -277,20 +287,30 @@ export function createRelayTransport(p: {
       return settle(res);
     },
 
-    messages(): never {
-      // The WebSocket half arrives with the socket transport.
-      throw new Error('not_implemented');
+    messages(coupleId: Uint8Array) {
+      const id = sized(coupleId, ID_LEN).slice();
+      return new PairingStream({
+        openSocket: p.openSocket,
+        scheduler: p.scheduler,
+        registry: links,
+        keys,
+        coupleId: id,
+        url: `${wsBase}/v1/spaces/${toB64u(id)}/ws`,
+        origin,
+      });
     },
   };
 
-  // ---- SyncTransport (the socket half is not built yet) ----
+  // ---- SyncTransport ----
 
   const syncTransport: SyncTransport = {
-    open() {
-      void p.openSocket;
-      void p.scheduler;
-      return Promise.reject(new Error('not_implemented'));
-    },
+    open: createSyncOpen({
+      openSocket: p.openSocket,
+      scheduler: p.scheduler,
+      registry: links,
+      wsBase,
+      origin,
+    }),
   };
 
   // ---- the tombstone (public: no signature) ----
@@ -303,5 +323,9 @@ export function createRelayTransport(p: {
     throw new RelayTransportError('protocol');
   }
 
-  return { transport, syncTransport, fetchTombstone };
+  function notifyActive(): void {
+    for (const link of [...links]) link.pingNow();
+  }
+
+  return { transport, syncTransport, fetchTombstone, notifyActive };
 }

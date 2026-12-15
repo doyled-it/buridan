@@ -206,7 +206,8 @@ export function bytesFieldBetween(o: Json, name: string, min: number, max: numbe
 
 export type RawResponse = { status: number; body: Uint8Array };
 
-const RELAY_ERROR_CODES: ReadonlySet<string> = new Set<RelayErrorCode>([
+/** The closed set of relay error codes (sync protocol 5). */
+export const RELAY_ERROR_CODES: ReadonlySet<string> = new Set<RelayErrorCode>([
   'bad_request',
   'unauthenticated',
   'forbidden',
@@ -233,7 +234,7 @@ const RELAY_ERROR_CODES: ReadonlySet<string> = new Set<RelayErrorCode>([
 ]);
 
 /** Largest retry hint accepted (a day); a relay cannot park a phone for longer than that. */
-const RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000;
+export const RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A non-2xx answer as a relay refusal. 4xx answers carry `{ error }` in the closed code set. A 5xx
