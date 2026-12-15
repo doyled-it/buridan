@@ -1,0 +1,20 @@
+node_modules/
+# Generated native projects (Continuous Native Generation): never committed.
+/ios/
+/android/
+.expo/
+dist/
+# Credentials and private configuration: never committed.
+google-services.json
+GoogleService-Info.plist
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+credentials.json
+.env
+.env.*
+!.env.example
+# Scratch copy used by scripts/prebuild-scratch.mjs
+.scratch/
