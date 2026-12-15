@@ -457,14 +457,18 @@ class SimPhone implements Phone {
     readonly name: string,
     private readonly env: SimEnv,
     ip: string,
-    existing: { keys?: SimKeys; store?: FakeStore } = {},
+    existing: { keys?: SimKeys; store?: FakeStore; boot?: number } = {},
   ) {
     this.keys = existing.keys ?? new SimKeys();
     this.store = existing.store ?? new FakeStore();
     const seed = seedOf(name);
-    this.driverRandom = new FakeRandom(seed);
+    // A phone that starts again gets entropy of its own (`boot` counts the starts): a real
+    // device's random source never replays what an earlier process drew. The key stream stays
+    // keyed by name alone, because the restarted app derives the same device keys.
+    const bootSeed = Math.imul(existing.boot ?? 0, 0x6c8e9cf5);
+    this.driverRandom = new FakeRandom(seed ^ bootSeed);
     this.keyRandom = new FakeRandom(seed ^ 0x9e3779b9);
-    this.opRandom = new FakeRandom(seed ^ 0x85ebca6b);
+    this.opRandom = new FakeRandom(seed ^ 0x85ebca6b ^ bootSeed);
     // The independent test transport, or core's shipped one over the same relay (core-adapters.ts).
     this.transport = makePairingTransport({ keys: this.keys, clock: this.clock, ip });
     this.outbox = new SimOutbox(this);
@@ -700,7 +704,7 @@ let phones = 0;
 export function makePhone(
   name: string,
   env: SimEnv,
-  existing: { keys?: SimKeys; store?: FakeStore } = {},
+  existing: { keys?: SimKeys; store?: FakeStore; boot?: number } = {},
 ): Phone {
   phones++;
   // One client IP per phone: the relay limits `POST /spaces` per IP.

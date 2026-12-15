@@ -264,6 +264,60 @@ function rebootedDisk(old: FakeStore): FakeStore {
 }
 
 /**
+ * The two points where the welcome was sealed and its hash stored, but the decision may never have
+ * left: after the commit that stores the allowed record (call 1) and before the decision call
+ * (call 2). The welcome is not stored, so the restarted A cannot send it again and B cannot answer.
+ */
+const isStrandedPoint = (k: { n: number; when: 'before' | 'after' }): boolean =>
+  (k.n === 1 && k.when === 'after') || (k.n === 2 && k.when === 'before');
+
+/**
+ * The restart rule for a stranded `allowed`: A keeps waiting inside the remaining YESNO_TTL, then
+ * ends the pairing cleanly. The old space is discarded at the relay, no couple exists, B starts
+ * over, and A shows a new QR in a new space with the only secret it holds being that new `s`.
+ */
+async function expectStrandedPairingEnded(
+  c: Couple,
+  oldCouple: Uint8Array,
+  oldRelay: Awaited<ReturnType<Phone['relay']>>,
+): Promise<void> {
+  const { a, b } = c;
+  expect(a.inviterLog.notices).toEqual(['pairing_did_not_finish']);
+  expect(c.inviter.phase()).toBe('invite');
+  expect(a.timer.armed.has('yesno')).toBe(false);
+  expect(a.timer.armed.has('qr')).toBe(true);
+  expect(await oldRelay.ended()).toBe(true);
+  const rec = await a.store.load();
+  if (rec?.role !== 'inviter' || rec.phase !== 'invite') throw new Error('state');
+  expect(hex(coupleIdOf(rec.coupleNonce))).not.toBe(hex(oldCouple));
+  expect(Object.keys(rec).sort()).toEqual(
+    ['coupleNonce', 'phase', 'qrExpiresAtMs', 'role', 'secretS'].sort(),
+  );
+  expect(a.outbox.calls).toBe(0);
+  expect(a.inviterLog.paired).toEqual([]);
+  expect(a.inviterLog.qrs).toHaveLength(1);
+  // B never got the welcome: it gave up and started over, holding no pairing state.
+  await eventually(() => b.joinerLog.startOver.length === 1, 'B starts over');
+  expect(b.joinerLog.startOver).toEqual([['welcome_timeout', undefined]]);
+  expect(b.joinerLog.paired).toEqual([]);
+  expect(await b.store.load()).toBeNull();
+}
+
+/** B scans the new QR and the second pairing runs to the end. */
+async function pairAgain(c: Couple): Promise<void> {
+  const { a, b } = c;
+  c.scanAt = simNowMs();
+  await c.joiner.scan(a.inviterLog.qrs[0]!.slice());
+  await eventually(() => a.inviterLog.allow.length === 1, 'the Allow prompt of the second try');
+  await c.inviter.allow();
+  await advance(JOIN_POLL_MS);
+  await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+  await expectConfirmingBeforeYes(c);
+  await finishPairing(c);
+  expect(b.joinerLog.paired).toEqual(['Alex']);
+}
+
+/**
  * Pairs two phones from the Allow tap on, with A's app killed at the n-th call it makes on a
  * port (the transport, the store's commit, the outbox), either before the call runs or after it
  * returned and before its caller saw the answer. A starts again over the same keys and stored
@@ -273,6 +327,9 @@ async function pairWithInviterKilledAt(tag: string, kill: KillPoint): Promise<nu
   const c: Couple = await newCouple(tag);
   await toLocked(c);
   const killedPhone = c.a;
+  const oldCouple = await killedPhone.coupleId();
+  const oldRelay = await killedPhone.relay();
+  const stranded = kill !== null && isStrandedPoint(kill);
   let events = 0;
   let killed = false;
   const hit = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
@@ -307,8 +364,9 @@ async function pairWithInviterKilledAt(tag: string, kill: KillPoint): Promise<nu
   let restarted = false;
   let allowAt = 0;
   let yesAt = 0;
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < (stranded ? 300 : 150); i++) {
     await quiesce();
+    if (stranded && c.a.inviterLog.notices.includes('pairing_did_not_finish')) break;
     if (killed && !restarted) {
       restarted = true;
       // The app starts again over the same disk and device keys. The same name, so the device
@@ -316,6 +374,7 @@ async function pairWithInviterKilledAt(tag: string, kill: KillPoint): Promise<nu
       const a2 = newPhone(killedPhone.name, {
         keys: killedPhone.keys,
         store: rebootedDisk(killedPhone.store),
+        boot: 1,
       });
       c.a = a2;
       c.inviter = await a2.startInviter({ name: 'Alex' });
@@ -338,6 +397,10 @@ async function pairWithInviterKilledAt(tag: string, kill: KillPoint): Promise<nu
     await advance(500);
   }
 
+  if (stranded) {
+    await expectStrandedPairingEnded(c, oldCouple, oldRelay);
+    await pairAgain(c);
+  }
   // The pairing finished, once, the same on both phones and on the relay.
   const pa = await c.a.paired();
   const pb = await c.b.paired();
@@ -346,7 +409,8 @@ async function pairWithInviterKilledAt(tag: string, kill: KillPoint): Promise<nu
   expect(await c.a.store.load()).toMatchObject({ phase: 'final', prePairingEnqueued: true });
   expect(c.b.joinerLog.paired).toEqual(['Alex']);
   expect(c.b.joinerLog.confirming).toEqual(['Alex']);
-  expect(c.b.joinerLog.startOver).toEqual([]);
+  // B gave up once on the stranded welcome (its own WELCOME_WAIT), and not otherwise.
+  expect(c.b.joinerLog.startOver).toEqual(stranded ? [['welcome_timeout', undefined]] : []);
   const relay = await c.a.relay();
   expect((await relay.devices()).map((d) => d.slot)).toEqual([0, 1]);
   expect(hex((await relay.devices())[1]!.deviceId)).toBe(hex(await c.b.deviceId()));
@@ -365,21 +429,20 @@ describe('the inviter killed at every port call', () => {
     expect(await pairWithInviterKilledAt('sweep-base', null)).toBe(INVITER_EVENTS);
   });
 
-  // Two points are left out: a kill after the commit that stores the allowed record (call 1) and
-  // before the decision goes out (call 2). The restarted driver answers its restart() with an
-  // internal_error notice and stays in `allowed` with no timer armed, so the pairing cannot
-  // finish. It does the same on the independent test transport, so it is a finding about the
-  // inviter driver, not about the transport under test here (see the task 10 report).
+  // Two points leave the welcome stranded (see `isStrandedPoint`): the restarted A waits out the
+  // YESNO_TTL, ends the pairing cleanly, and a second pairing then finishes.
   const points: Array<{ n: number; when: 'before' | 'after' }> = [];
   for (let n = 1; n <= INVITER_EVENTS; n++) {
     for (const when of ['before', 'after'] as const) {
-      if ((n === 1 && when === 'after') || (n === 2 && when === 'before')) continue;
       points.push({ n, when });
     }
   }
-  it.each(points)('killed $when port call $n: A restarts and the pairing finishes', async (p) => {
-    await pairWithInviterKilledAt(`sweep-${p.n}${p.when[0]}`, p);
-  });
+  it.each(points)(
+    'killed $when port call $n: A restarts and the pairing ends or finishes',
+    async (p) => {
+      await pairWithInviterKilledAt(`sweep-${p.n}${p.when[0]}`, p);
+    },
+  );
 });
 
 // ---- sync ----

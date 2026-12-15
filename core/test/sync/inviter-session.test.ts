@@ -1179,20 +1179,32 @@ describe('InviterSession: yes or no', () => {
     expect(r.state.phase).toBe('invite');
   });
 
-  it('no_tapped and yesno_expired refuse the old couple_nonce and ignore other phases', () => {
+  it('no_tapped refuses the old couple_nonce, yesno_expired ends in idle, other phases ignore both', () => {
     const c = inConfirmed();
     for (const type of ['no_tapped', 'yesno_expired'] as const) {
-      expect(() =>
-        step(
-          c.state,
-          {
-            type,
-            entropy: { s: entropy().s, coupleNonce: c.state.coupleNonce.slice() },
-            self: SELF,
-          },
-          c.state.yesNoDeadlineMs,
-        ),
-      ).toThrow(/couple_nonce/);
+      const old = {
+        type,
+        entropy: { s: entropy().s, coupleNonce: c.state.coupleNonce.slice() },
+        self: SELF,
+      };
+      if (type === 'no_tapped') {
+        expect(() => step(c.state, old, c.state.yesNoDeadlineMs)).toThrow(/couple_nonce/);
+      } else {
+        // The deadline's timer fires once: the reducer must not refuse it and leave `allowed`
+        // with nothing armed. Without a usable couple_nonce the pairing ends in idle.
+        const r = step(c.state, old, c.state.yesNoDeadlineMs);
+        expect(r.state).toEqual({
+          role: 'inviter',
+          phase: 'idle',
+          coupleNonce: c.state.coupleNonce,
+        });
+        expect(types(r.effects)).toEqual(['persist', 'wipe', 'notice', 'abort_pairing']);
+        const abort = r.effects.find((x) => x.type === 'abort_pairing');
+        expect(abort).toMatchObject({ discardSpace: true, reason: 'expired' });
+        expect(r.effects.find((x) => x.type === 'notice')).toMatchObject({
+          code: 'pairing_did_not_finish',
+        });
+      }
       for (const state of [IDLE, inInvite().state, inLocked().state]) {
         const r = run(state, { type, entropy: entropy(), self: SELF }, NOW + 1_000_000n);
         expect(r.state).toBe(state);

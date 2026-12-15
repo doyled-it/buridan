@@ -795,10 +795,15 @@ function onYesNoExpired(
   now: bigint,
 ): InviterStepResult {
   if (state.phase !== 'allowed' || now < state.yesNoDeadlineMs) return nothing(state);
-  return startOver(state, e.entropy, e.self, now, {
-    reason: 'expired',
-    notice: 'pairing_did_not_finish',
-  });
+  const over = { reason: 'expired', notice: 'pairing_did_not_finish' } as const;
+  // The deadline's timer has fired and will not fire again, so the reducer must not refuse here:
+  // a refusal would leave `allowed` with nothing armed. A Random that hands back the stored
+  // couple_nonce (it repeats an earlier process's output) cannot open a new space, so the pairing
+  // ends in idle instead, and the next `start` brings its own entropy.
+  if (equalBytes(e.entropy.coupleNonce, state.coupleNonce)) {
+    return abortTo(state, { discardSpace: true, ...over });
+  }
+  return startOver(state, e.entropy, e.self, now, over);
 }
 
 function onFinalizeResult(
