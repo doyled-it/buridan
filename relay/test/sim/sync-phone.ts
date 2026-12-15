@@ -37,7 +37,8 @@ import { CrashStore } from './crash-store';
 import type { Phone, RelayProbe } from './phone';
 import { newCouple, finishPairing, toYesNo, useSim } from './scenario';
 import type { Couple } from './scenario';
-import { RelaySyncTransport } from './transport';
+import { makeSyncTransport } from './core-adapters';
+import type { RelaySyncTransport } from './transport';
 import { SimClock, SimTimer, eventually, quiesce, simNowMs } from './world';
 import { afterEach } from 'vitest';
 import { toHex } from '../fixtures';
@@ -111,7 +112,7 @@ export class SyncPhone {
     const phone = this.phone;
     this.store = new CrashStore(phone.store);
     this.timer = new SimTimer();
-    this.transport = new RelaySyncTransport();
+    this.transport = makeSyncTransport(phone.keys);
     // The first boot continues the process that paired: its clock is the one the Outbox used.
     this.hlc = boot === 1 ? phone.hlc : new HlcClock(0n);
     this.writer = boot === 1 ? phone.writer : new DraftWriter(this.hlc);

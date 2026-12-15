@@ -51,6 +51,7 @@ import type { Space } from '../../src/space';
 import { type Frame, decodeB64u } from '../client';
 import { b64u, toHex } from '../fixtures';
 import { FakeKeys, FakeRandom, FakeStore } from '../../../core/test/sync/fakes';
+import { makePairingTransport } from './core-adapters';
 import { PhoneSocket, RelayTransport, Refused, authenticate } from './transport';
 import { SimClock, SimTimer, simNowMs, tracked } from './world';
 
@@ -464,7 +465,8 @@ class SimPhone implements Phone {
     this.driverRandom = new FakeRandom(seed);
     this.keyRandom = new FakeRandom(seed ^ 0x9e3779b9);
     this.opRandom = new FakeRandom(seed ^ 0x85ebca6b);
-    this.transport = new RelayTransport({ keys: this.keys, clock: this.clock, ip });
+    // The independent test transport, or core's shipped one over the same relay (core-adapters.ts).
+    this.transport = makePairingTransport({ keys: this.keys, clock: this.clock, ip });
     this.outbox = new SimOutbox(this);
   }
 
@@ -485,6 +487,7 @@ class SimPhone implements Phone {
   kill(): void {
     this.dead = true;
     this.timer.kill();
+    (this.transport as { kill?: () => void }).kill?.();
     for (const l of this.links) l.close();
     this.inviter = null;
     this.joiner = null;
