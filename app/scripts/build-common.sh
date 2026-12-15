@@ -7,6 +7,10 @@
 #                      relay address) and run nothing.
 # Without --dev-relay no BURIDAN_* or EXPO_PUBLIC_BURIDAN_* variable reaches any stage: every stage
 # runs under `env -i` with an explicit list.
+# EXPO_PUBLIC_RUNTIME_CHECK=1 in the caller's environment is forwarded to the bundle stages only
+# (Gradle, xcodebuild: where Metro runs, and where metro.config.js reads it), never to prebuild. Only
+# the exact value 1 is forwarded; anything else passes nothing. It is not a secret and stays visible
+# in the stage log lines.
 
 # pipefail where the shell has it (bash, zsh, dash 0.5.12+), so a failed stage in a pipeline is not masked.
 # Globbing stays ON in the calling script: only the word lists in run_isolated turn it off, and back on.
@@ -44,6 +48,9 @@ parse_args() {
     esac
     PREBUILD_VARS="BURIDAN_DEV_RELAY=1"
     BUNDLE_VARS="EXPO_PUBLIC_BURIDAN_DEV_RELAY=1 EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL=$url"
+  fi
+  if [ "${EXPO_PUBLIC_RUNTIME_CHECK:-}" = 1 ]; then
+    BUNDLE_VARS="${BUNDLE_VARS:+$BUNDLE_VARS }EXPO_PUBLIC_RUNTIME_CHECK=1"
   fi
   # A signing or push secret file, if the owner ever supplies one, is passed by path only.
   # Its value is never read, printed or logged here. No stage needs it today.

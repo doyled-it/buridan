@@ -57,6 +57,8 @@ between two equally good haystacks.
   `node_modules` with `cp -c`; Metro needs no config change) and never create `app/android` or
   `app/ios`. `verify-backup.mjs` runs on the prebuild output and fails the build. `--dev-relay` needs
   `EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL` in the environment; without it no relay variable reaches a stage.
+  `EXPO_PUBLIC_RUNTIME_CHECK=1` in the environment is forwarded to the bundle stage only (Gradle,
+  xcodebuild; never prebuild) so a flagged build gets the runtime check screen; any other value passes nothing.
   Gradle must not download SDK parts (`sdkDownload=false`); a missing part is the owner's call to install.
 - Relay (`relay/`): run its tests with `pnpm --filter @buridan/relay test`
   (Vitest in the Workers runtime), and typecheck, lint and format:check the

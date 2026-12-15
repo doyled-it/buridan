@@ -81,6 +81,41 @@ describe.each(['android-build.sh', 'ios-sim-run.sh'])('%s', (script) => {
     expect(result.stdout).not.toContain('192.168.1.20');
   });
 
+  it('forwards the runtime check flag to the bundle stage only, when it is exactly 1', () => {
+    const bundleTitle = script === 'android-build.sh' ? 'gradle' : 'xcodebuild';
+    const on = dryRun(script, [], { PATH: '/usr/bin:/bin', EXPO_PUBLIC_RUNTIME_CHECK: '1' });
+    expect(on.status).toBe(0);
+    expect(stage(on.stdout, bundleTitle)).toContain('EXPO_PUBLIC_RUNTIME_CHECK=1');
+    for (const title of ['prebuild', 'verify-backup', 'pod install', 'debug keystore']) {
+      if (on.stdout.includes(`== ${title}`)) {
+        expect(stage(on.stdout, title)).not.toContain('RUNTIME_CHECK');
+      }
+    }
+    expect(on.stdout).not.toMatch(/BURIDAN_DEV_RELAY/);
+    for (const value of [undefined, '', '0', 'true', '11', ' 1']) {
+      const env: Record<string, string> = { PATH: '/usr/bin:/bin' };
+      if (value !== undefined) env.EXPO_PUBLIC_RUNTIME_CHECK = value;
+      const off = dryRun(script, [], env);
+      expect(off.status).toBe(0);
+      expect(off.stdout).not.toContain('RUNTIME_CHECK');
+    }
+  });
+
+  it('shows both the runtime check flag and the dev relay variables with both set', () => {
+    const result = dryRun(script, ['--dev-relay'], {
+      PATH: '/usr/bin:/bin',
+      EXPO_PUBLIC_RUNTIME_CHECK: '1',
+      EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL: 'http://192.168.1.20:8787',
+    });
+    expect(result.status).toBe(0);
+    const bundle = stage(result.stdout, script === 'android-build.sh' ? 'gradle' : 'xcodebuild');
+    expect(bundle).toContain('EXPO_PUBLIC_BURIDAN_DEV_RELAY=1');
+    expect(bundle).toContain('EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL=<from the environment>');
+    expect(bundle).toContain('EXPO_PUBLIC_RUNTIME_CHECK=1');
+    expect(stage(result.stdout, 'prebuild')).not.toContain('RUNTIME_CHECK');
+    expect(result.stdout).not.toContain('192.168.1.20');
+  });
+
   it('refuses --dev-relay without the relay address, and unknown flags', () => {
     const noUrl = dryRun(script, ['--dev-relay'], { PATH: '/usr/bin:/bin' });
     expect(noUrl.status).toBe(1);
