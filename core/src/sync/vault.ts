@@ -9,7 +9,8 @@ export type VaultName = 'device' | 'staged' | 'last-couple';
  * could not complete (an invalidated key, a keychain not yet readable, a decryption error) rejects
  * with `VaultUnavailable`. It is never turned into `null`.
  *
- * `put` resolves after the platform confirmed the write; one entry is written atomically.
+ * `put` resolves after the platform confirmed the write; one entry is written atomically. It copies
+ * its argument before it returns control, so the caller may zero-fill the buffer it passed at once.
  */
 export interface SecretVault {
   get(n: VaultName): Promise<Uint8Array | null>;
