@@ -19,7 +19,11 @@ import { expoSqlDb } from './platform/sql-db';
 export type Launch = {
   session: AppSession;
   platform: Platform;
-  /** Opens another database file (the debug route's scratch file), never the real one. */
+  /**
+   * Opens another database file in the app's SQLite directory, which is excluded from backups.
+   * Used by the debug route's scratch file and by UI-only state (such as starter-stack progress),
+   * never to hold keys, secrets or idea content, and never the real store file.
+   */
   openNamedDb(name: string): Promise<SqlDb>;
 };
 
