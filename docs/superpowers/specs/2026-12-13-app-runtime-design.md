@@ -242,7 +242,7 @@ record, `dropSync`, the sync set and the solo record; copies of every buffer in 
 SqlDb
   exec(sql)                          multi-statement script
   run(sql, params) / all(sql, params)
-  transaction(fn)                    BEGIN IMMEDIATE ... COMMIT or ROLLBACK, serialized
+  transaction(fn)                    BEGIN ... COMMIT or ROLLBACK, serialized (as built, expo-sqlite opens a plain BEGIN; safe because every call is serialized and the app is the only writer; on-device check owed)
 ```
 
 The app adapter uses `withExclusiveTransactionAsync`, and every statement of a commit runs on the

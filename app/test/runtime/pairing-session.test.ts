@@ -363,7 +363,7 @@ describe('secrets', () => {
     const handed = jn.d.scan.mock.calls[0]?.[0];
     expect(handed).toBeDefined();
     expect(handed === qr).toBe(false);
-    void expected;
+    expect([...(handed as Uint8Array)]).toEqual([...expected]);
   });
 
   it('a malformed code is a bad_qr start over before any request, and is zeroed', async () => {
