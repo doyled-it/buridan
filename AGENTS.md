@@ -71,6 +71,15 @@ between two equally good haystacks.
   writes 4 rows and reads a flat 13; a hint checks the push budget before any
   write; a replay of more than one batch is limited to one per device per
   minute. Re-measure rows written and read when a handler changes.
+- Backups and platform config (`app/`): Android excludes the database and the secure-store
+  preferences through `app/plugins/with-no-backup.js` (`allowBackup="false"` plus generated
+  `res/xml` rules, every variant). iOS excludes the SQLite directory through the local Expo module
+  `app/modules/buridan-backup/` (`ensureSqliteDirectoryExcluded()` in
+  `app/src/runtime/platform/backup.ts`, called before the database opens, every boot).
+  `app/plugins/with-dev-network.js` adds the local-network ATS exception and cleartext traffic only
+  when `BURIDAN_DEV_RELAY=1` at prebuild. After a prebuild run
+  `node app/scripts/verify-backup.mjs --android app/android --ios app/ios` (add `--dev` for a dev
+  build). `expo-file-system` is not a dependency.
 - `core/src/sync/` is the only crypto and wire code; nothing else in the repo
   touches keys, ciphers or wire layouts.
 - Pairing ports and drivers live in `core/src/sync/`: `ports.ts` (Transport, Keys,

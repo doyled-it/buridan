@@ -127,6 +127,12 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
+    // Expo config plugins (CommonJS, loaded by Node at prebuild) and build scripts run in Node.
+    files: ['app/plugins/**/*.{js,cjs}', 'app/scripts/**/*.{js,mjs,cjs}'],
+    languageOptions: { globals: globals.node },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
     files: ['core/**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
     rules: {
       'no-restricted-imports': pureCoreRestrictedImports,
