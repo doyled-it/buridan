@@ -1,0 +1,119 @@
+// Every string the ideas screens show, in one place. Source: design section 7
+// of docs/superpowers/specs/2026-12-12-ideas-screens-design.md, plus the
+// mockups in docs/design/src/screens/. Strings the design does not specify
+// live under `extra` until the owner approves them.
+
+export const COPY = {
+  firstLaunch: {
+    title: 'Never argue about what to do again.',
+    intro:
+      'Keep one list of things you both might want to do. Buridan picks fairly when neither of you can.',
+    nameLabel: 'What should your partner call you?',
+    nameHelp: 'Only your partner sees this. There is no account.',
+    startList: 'Start our list',
+    alreadyStarted: 'My partner already started one',
+  },
+  empty: {
+    title: 'Nothing on the list yet.',
+    body: 'Add the first thing you could do tonight, or flip through some starter ideas and keep the ones you like.',
+    browseStarter: 'Browse starter ideas',
+  },
+  list: {
+    title: 'Ideas',
+    searchPlaceholder: 'Search ideas',
+  },
+  clearFilters: 'Clear filters',
+  bothLove: 'You both love this',
+  reactionText: {
+    loveIt: 'Love it',
+    fine: 'Fine',
+    notForMe: 'Not for me',
+    react: 'React',
+    clear: 'Clear',
+  },
+  form: {
+    newTitle: 'New idea',
+    save: 'Save',
+    nameError: 'Give it a name',
+    kindHint: 'Guessed from the name. Tap to change.',
+    changeKind: 'Change kind',
+    changeKindHint: "Your partner's reaction does not carry over. They can react again.",
+    addCuisine: 'Add cuisine',
+    sections: {
+      name: 'Name',
+      kind: 'Kind',
+      how: 'How',
+      cost: 'Cost',
+      cuisine: 'Cuisine, optional',
+      labels: 'Labels',
+      timeOfDay: 'Time of day, day type',
+    },
+  },
+  unconfirmedTitle: 'Checking that this saved',
+  saveFailed: 'Could not save. Nothing was lost. Try again.',
+  discard: {
+    title: 'Discard this idea?',
+    action: 'Discard idea',
+    keep: 'Keep editing',
+  },
+  removeLabel: {
+    body: 'Removing a label takes it off every idea, for both of you.',
+    remove: 'Remove label',
+    keep: 'Keep label',
+  },
+  labels: {
+    title: 'Labels',
+    intro:
+      "Labels are shared with your partner. Use them to filter the list, and in tonight's conditions to require or leave out ideas, such as Alcohol.",
+    footer:
+      'Swipe a label left to remove it, or open it and tap Remove. Removing a label takes it off every idea, for both of you.',
+    newLabel: 'New label',
+  },
+  starter: {
+    title: 'Starter ideas',
+    intro:
+      'Keep what sounds good. Skip the rest. Nothing here is a commitment, and you can change any detail after you keep one.',
+    end: 'That is all 40. Add your own any time.',
+  },
+  done: 'Done',
+  skip: 'Skip',
+  keep: 'Keep',
+  backToLast: 'Back to the last one',
+  extra: {
+    pickingLater: 'Picking arrives in a later update',
+    reactionFailed: 'Could not save that reaction. Try again.',
+    nameTooLong: 'Use a shorter name',
+    labelExists: (name: string) => `A label called ${name} already exists`,
+    readOnly: 'This copy is read-only.',
+    labelNotAdded: (name: string) =>
+      `Could not add the label ${name}. Add it from the edit screen.`,
+    notesTooLong: 'Shorten the notes.',
+  },
+} as const;
+
+export function added(name: string): string {
+  return `Added ${name}. Undo`;
+}
+
+export function deleted(name: string): string {
+  return `Deleted ${name}. Undo`;
+}
+
+export function unconfirmed(name: string): string {
+  return `Could not confirm that ${name} saved. If it is missing, add it again.`;
+}
+
+// Builds "No {kind} ideas{ with the label {label}}." with no stray spaces.
+export function noResults(kindLabel: string | null, labelName: string | null): string {
+  const kind = kindLabel === null ? '' : `${kindLabel} `;
+  const label = labelName === null ? '' : ` with the label ${labelName}`;
+  return `No ${kind}ideas${label}.`;
+}
+
+export function ideasCount(n: number): string {
+  return n === 1 ? '1 idea' : `${n} ideas`;
+}
+
+export function starterProgress(position: number, total: number, kept: number): string {
+  return `Idea ${position} of ${total} · ${kept} kept`;
+}
