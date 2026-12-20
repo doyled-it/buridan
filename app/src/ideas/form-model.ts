@@ -50,6 +50,11 @@ export interface SavePlan {
   create?: { kind: Kind; fields: FieldMap };
   edit?: { idea: string; fields: FieldMap };
   /**
+   * The idea an edit plan is about. Always set on an edit plan, so a plan that only changes
+   * labels (no `edit`) still says which idea to attach them to. Absent on a create plan.
+   */
+  ideaId?: string;
+  /**
    * Label ids to attach. A label that does not exist yet appears as `new:<name>` (see
    * NEW_LABEL_PREFIX); the write flow creates it and swaps in the real id.
    */
@@ -352,7 +357,11 @@ export function toSavePlan(s: FormState): SavePlan | null {
   const hasFields = Object.keys(fields).length > 0;
   const hasLabels = labels.labelAdds.length > 0 || labels.labelRemoves.length > 0;
   if (!hasFields && !hasLabels) return null;
-  return { ...(hasFields ? { edit: { idea: s.ideaId, fields } } : {}), ...labels };
+  return {
+    ...(hasFields ? { edit: { idea: s.ideaId, fields } } : {}),
+    ideaId: s.ideaId,
+    ...labels,
+  };
 }
 
 /**

@@ -20,6 +20,16 @@ export interface FakeOptions {
 export interface FakeSession extends AppSessionPort {
   /** The next write returns this and applies nothing (a failed or unconfirmed write). */
   script(outcome: AppWriteResult): void;
+  /**
+   * Like `script`, but waits for the first draft `match` accepts (earlier writes go through as
+   * usual). One-shot, and the matching draft is applied to nothing.
+   */
+  scriptWhere(match: (draft: OpDraft) => boolean, outcome: AppWriteResult): void;
+  /**
+   * Applies drafts as this device without a `write` call (no entry in `writes`) and notifies once:
+   * what a reload shows when a write the session reported as `maybe_saved` had landed after all.
+   */
+  loadSaved(build: (w: DraftWriter) => OpDraft[]): void;
   /** Every draft passed to `write`, in order, scripted or not. */
   readonly writes: OpDraft[];
   /** Applies drafts as the other device (its own counters, no entry in `writes`) and notifies once. */
@@ -42,6 +52,7 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   const listeners = new Set<() => void>();
   const writes: OpDraft[] = [];
   let scripted: AppWriteResult | null = null;
+  const scriptedWhere: { match: (draft: OpDraft) => boolean; outcome: AppWriteResult }[] = [];
   let now = 1_700_000_000_000n;
 
   const notify = (): void => {
@@ -93,6 +104,11 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     createIdentity: () => Promise.resolve(),
     write(draft) {
       writes.push(draft);
+      const at = scriptedWhere.findIndex((e) => e.match(draft));
+      if (at >= 0) {
+        const [entry] = scriptedWhere.splice(at, 1);
+        if (entry !== undefined) return Promise.resolve(entry.outcome);
+      }
       if (scripted !== null) {
         const r = scripted;
         scripted = null;
@@ -107,6 +123,13 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     script(outcome) {
       scripted = outcome;
+    },
+    scriptWhere(match, outcome) {
+      scriptedWhere.push({ match, outcome });
+    },
+    loadSaved(build) {
+      for (const draft of build(new DraftWriter(selfClock))) apply(SELF_DEVICE, draft);
+      notify();
     },
     writes,
     partnerWrites(build) {

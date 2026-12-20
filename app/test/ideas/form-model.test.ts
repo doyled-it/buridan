@@ -182,6 +182,7 @@ describe('edit plans', () => {
     );
     expect(toSavePlan(s)).toEqual({
       edit: { idea: view.id, fields: { cost: '$$$' } },
+      ideaId: view.id,
       labelAdds: [],
       labelRemoves: [],
       newLabels: [],
@@ -223,6 +224,7 @@ describe('edit plans', () => {
     expect(plan?.labelRemoves).toEqual(['std:just-us']);
     expect(plan?.newLabels).toEqual(['Rainy day']);
     expect(plan?.edit).toBeUndefined();
+    expect(plan?.ideaId).toBe(view.id);
     expect(isDirty(s)).toBe(true);
   });
 });
