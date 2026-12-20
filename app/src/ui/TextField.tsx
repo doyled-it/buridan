@@ -1,5 +1,12 @@
-import { forwardRef, useState } from 'react';
-import { TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { forwardRef, useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Platform,
+  TextInput,
+  View,
+  type TextInputInstance,
+  type TextInputProps,
+} from 'react-native';
 import { Icon } from '../icons/Icon';
 import { AppText } from '../theme/AppText';
 import { fontFamilies } from '../theme/fonts';
@@ -37,6 +44,18 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
   const [focused, setFocused] = useState(false);
   const hasError = p.error !== undefined && p.error !== '';
   const note = hasError ? p.error : p.hint;
+  const lastAnnounced = useRef(p.error);
+  // iOS ignores accessibilityLiveRegion, so VoiceOver is told by hand when an error appears or changes
+  // while the field is mounted. An error already present at mount is not announced (the screen opening
+  // is noisy enough; focusing the field reads it as the hint). Android keeps the live region only, so it
+  // is not read twice.
+  useEffect(() => {
+    if (lastAnnounced.current === p.error) return;
+    lastAnnounced.current = p.error;
+    if (Platform.OS === 'ios' && p.error !== undefined && p.error !== '') {
+      AccessibilityInfo.announceForAccessibility(p.error);
+    }
+  }, [p.error]);
   const errorIconId = p.testID !== undefined ? `${p.testID}-error-icon` : undefined;
 
   return (
@@ -76,6 +95,7 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
           fontFamily: fontFamilies.body,
           fontSize: theme.typeScale.md,
           textAlignVertical: p.multiline === true ? 'top' : 'center',
+          // Keyboard and switch focus only; touch shows the pressed style.
           outlineWidth: focused ? 3 : 0,
           outlineOffset: 0,
           outlineColor: `${colors.accentText}40`,

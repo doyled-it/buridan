@@ -113,6 +113,7 @@ export function Chip({
         pressed
           ? { backgroundColor: selected ? colors.chipSel : colors.surface2, opacity: 0.75 }
           : null,
+        // Keyboard and switch focus only; touch shows the pressed style.
         focused
           ? {
               outlineWidth: 3,

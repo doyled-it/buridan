@@ -100,6 +100,7 @@ export function Button({
               backgroundColor: variant === 'primary' && !disabled ? background : colors.surface2,
             }
           : null,
+        // Keyboard and switch focus only; touch shows the pressed style.
         focused
           ? {
               outlineWidth: 3,

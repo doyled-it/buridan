@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef, type ReactElement } from 'react';
-import { StyleSheet, Text, type StyleProp, type TextInputInstance } from 'react-native';
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  Text,
+  type StyleProp,
+  type TextInputInstance,
+} from 'react-native';
 import { ThemeProvider } from '../../src/theme/theme';
 import { hit } from '../../src/theme/tokens';
 import { Button } from '../../src/ui/Button';
@@ -191,6 +197,25 @@ describe('TextField', () => {
     expect(screen.getByText('Give it a name')).toBeTruthy();
     expect(screen.getByTestId('name-error-icon', HIDDEN)).toBeTruthy();
     expect(screen.queryByText('What is it?')).toBeNull();
+  });
+
+  it('announces a new error once and not again while it is unchanged', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation();
+    const field = (error?: string) =>
+      wrap(<TextField label="Name" value="" onChangeText={() => undefined} error={error} />);
+    const { rerender } = await render(field());
+    expect(announce).not.toHaveBeenCalled();
+    await rerender(field('Give it a name'));
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenLastCalledWith('Give it a name');
+    await rerender(field('Give it a name'));
+    expect(announce).toHaveBeenCalledTimes(1);
+    await rerender(field('Too long'));
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(announce).toHaveBeenLastCalledWith('Too long');
+    await rerender(field());
+    expect(announce).toHaveBeenCalledTimes(2);
+    announce.mockRestore();
   });
 
   it('shows the hint when there is no error', async () => {
