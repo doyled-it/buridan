@@ -3,6 +3,8 @@
 // mockups in docs/design/src/screens/. Strings the design does not specify
 // live under `extra` until the owner approves them.
 
+import { LIMITS } from '@buridan/core';
+
 export const COPY = {
   firstLaunch: {
     title: 'Never argue about what to do again.',
@@ -97,6 +99,7 @@ export const COPY = {
     linkInvalid: 'Use a web link that starts with http or https',
     linkTooLong: 'Use a shorter link',
     fieldTooLong: 'Use something shorter',
+    labelLimit: `An idea can have ${LIMITS.labelsPerIdea} labels`,
   },
 } as const;
 
