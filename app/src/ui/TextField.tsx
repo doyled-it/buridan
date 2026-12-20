@@ -95,7 +95,7 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
           fontFamily: fontFamilies.body,
           fontSize: theme.typeScale.md,
           textAlignVertical: p.multiline === true ? 'top' : 'center',
-          // Keyboard and switch focus only; touch shows the pressed style.
+          // Shown whenever the input has focus, by touch or keyboard.
           outlineWidth: focused ? 3 : 0,
           outlineOffset: 0,
           outlineColor: `${colors.accentText}40`,
