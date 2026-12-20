@@ -23,6 +23,7 @@ export const COPY = {
     searchPlaceholder: 'Search ideas',
   },
   clearFilters: 'Clear filters',
+  undo: 'Undo',
   bothLove: 'You both love this',
   reactionText: {
     loveIt: 'Love it',
