@@ -1,15 +1,21 @@
-import { render, screen } from '@testing-library/react-native';
-import Index from '../src/app/index';
+// The old placeholder route is gone: Tonight (app/src/app/(tabs)/index.tsx) replaced it, and
+// test/screens/shell.test.tsx covers the shell. This file pins that the replacement happened.
+const fs = jest.requireActual<{ existsSync(p: string): boolean }>('fs');
+const path = jest.requireActual<{ join(...p: string[]): string }>('path');
+declare const __dirname: string;
 
-describe('index route', () => {
-  it('shows the app name', async () => {
-    await render(<Index />);
-    expect(screen.getByText('Buridan')).toBeTruthy();
+const route = (...p: string[]): string => path.join(__dirname, '..', 'src', 'app', ...p);
+
+describe('the route files', () => {
+  it('the toolchain placeholder at src/app/index.tsx is gone', () => {
+    expect(fs.existsSync(route('index.tsx'))).toBe(false);
   });
 
-  it('resolves @buridan/core through the workspace', async () => {
-    await render(<Index />);
-    // The route clamps 5 into [1, 3] using clamp from @buridan/core.
-    expect(screen.getByText('Core check: 3')).toBeTruthy();
+  it('Tonight is the tabs index route', () => {
+    expect(fs.existsSync(route('(tabs)', 'index.tsx'))).toBe(true);
+  });
+
+  it('the runtime check route is still a route file', () => {
+    expect(fs.existsSync(route('runtime-check.tsx'))).toBe(true);
   });
 });

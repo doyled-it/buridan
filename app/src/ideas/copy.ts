@@ -22,6 +22,7 @@ export const COPY = {
     title: 'Ideas',
     searchPlaceholder: 'Search ideas',
   },
+  tabs: { tonight: 'Tonight', ideas: 'Ideas', history: 'History' },
   clearFilters: 'Clear filters',
   undo: 'Undo',
   bothLove: 'You both love this',
