@@ -88,6 +88,11 @@ export const COPY = {
     labelNotAdded: (name: string) =>
       `Could not add the label ${name}. Add it from the edit screen.`,
     notesTooLong: 'Shorten the notes.',
+    nameOneLine: 'Keep the name on one line',
+    badCharacters: 'Remove the unusual characters',
+    linkInvalid: 'Use a web link that starts with http or https',
+    linkTooLong: 'Use a shorter link',
+    fieldTooLong: 'Use something shorter',
   },
 } as const;
 
