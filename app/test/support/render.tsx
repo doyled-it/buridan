@@ -5,8 +5,8 @@ import { createFakeSession } from './fake-session';
 import type { FakeSession } from './fake-session';
 
 /** Renders `ui` inside the ideas session provider, over a fake session (a fresh solo one by default). */
-export function renderWithSession(ui: ReactElement, fake: FakeSession = createFakeSession()) {
+export async function renderWithSession(ui: ReactElement, fake: FakeSession = createFakeSession()) {
   const session = adaptSession(fake);
-  const result = render(<IdeasSessionProvider session={session}>{ui}</IdeasSessionProvider>);
+  const result = await render(<IdeasSessionProvider session={session}>{ui}</IdeasSessionProvider>);
   return { ...result, fake, session };
 }

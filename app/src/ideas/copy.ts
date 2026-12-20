@@ -85,6 +85,8 @@ export const COPY = {
     pickingLater: 'Picking arrives in a later update',
     reactionFailed: 'Could not save that reaction. Try again.',
     nameTooLong: 'Use a shorter name',
+    joiningLater: 'Joining arrives in a later update',
+    startFailed: 'Could not start the list. Try again.',
     labelExists: (name: string) => `A label called ${name} already exists`,
     readOnly: 'This copy is read-only.',
     labelNotAdded: (name: string) =>
