@@ -104,3 +104,18 @@ between two equally good haystacks.
   then `python core/vectors-check/verify.py --check core/test/vectors/sync-1a.json`.
   It runs in CI in its own workflow (`.github/workflows/vectors-check.yml`),
   outside `pnpm check`.
+
+## Build output and disk
+
+- Check free disk (`df -h ~`) before a native build. Under 20 GB, stop and tell the
+  owner instead of building.
+- Keep at most the latest build per variant in a `.scratch/` folder. Delete a build when
+  its task finishes or a newer build supersedes it. Once a build is done, keep only the
+  APK or app and its logs, not the scratch home or workspace copy.
+- Workers delete their own build output before reporting done, except the latest build
+  the owner still has to check, which they name in the report.
+- Never keep credentials (Expo token, google-services.json, signing keys) in a build
+  scratch folder. Keep them outside the repo in one private, git-ignored location with
+  mode 600, and pass them to scripts by path or environment variable.
+- Delete the simulator devices and emulator images you create once their test round is
+  done, and run `xcrun simctl delete unavailable`.
