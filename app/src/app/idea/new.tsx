@@ -6,7 +6,7 @@ import { NEW_DRAFT_KEY, stateFromRetry } from '../../ideas/draft-store';
 import { FormFields } from '../../ideas/components/FormFields';
 import { FormFooter } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
-import { ReadOnlyNotice } from '../../ideas/components/ReadOnlyNotice';
+import { SpaceBanner } from '../../pairing/components/SpaceBanner';
 import { initialCreate } from '../../ideas/form-model';
 import { pendingSaves } from '../../ideas/pending-saves';
 import { useIdeaForm } from '../../ideas/use-idea-form';
@@ -35,7 +35,7 @@ export default function NewIdea(): ReactElement {
     <FormScreen
       title={COPY.form.newTitle}
       onClose={form.close}
-      notice={form.readOnly ? <ReadOnlyNotice /> : null}
+      notice={form.readOnly ? <SpaceBanner readOnly /> : null}
       footer={<FormFooter form={form} />}
     >
       <FormFields

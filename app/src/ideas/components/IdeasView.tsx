@@ -26,6 +26,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ideaView, listIdeas } from '@buridan/core';
 import { Icon } from '../../icons/Icon';
+import { SpaceBanner } from '../../pairing/components/SpaceBanner';
 import { UsHeaderButton } from '../../pairing/components/UsHeaderButton';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
@@ -50,7 +51,6 @@ import { FilterBar } from './FilterBar';
 import { IdeaList } from './IdeaList';
 import type { Anchor } from './ReactionButton';
 import { ReactionPopover } from './ReactionPopover';
-import { ReadOnlyNotice } from './ReadOnlyNotice';
 
 const FAB_HEIGHT = 56;
 const FAB_MARGIN = 16;
@@ -382,7 +382,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
         captions={captions}
         bottomInset={fab === null ? 0 : FAB_HEIGHT + FAB_MARGIN}
         header={header}
-        banner={caps.notice === 'read_only' ? <ReadOnlyNotice /> : undefined}
+        banner={<SpaceBanner readOnly={caps.notice === 'read_only'} />}
         empty={empty}
         onEdit={edit}
         onDelete={remove}

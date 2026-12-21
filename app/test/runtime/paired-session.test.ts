@@ -383,6 +383,15 @@ describe('the end of a space is suspected, never assumed', () => {
     expect(t.session.endedCopy()?.by).toBe('self');
   });
 
+  it('retrySync asks the sync client to connect now', async () => {
+    const t = await bootPaired();
+    await flush();
+    const opens = t.sync.opens;
+    await t.session.retrySync();
+    await flush();
+    expect(t.sync.opens).toBeGreaterThan(opens);
+  });
+
   it('startNewSpace is refused while the space is reachable', async () => {
     const t = await bootPaired();
     await expect(t.session.startNewSpace()).rejects.toThrow('not_available');

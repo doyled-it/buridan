@@ -88,7 +88,9 @@ export interface FakeSession extends AppSessionPort, UsPort {
   setSoloCopy(model: ModelState | null): void;
   /** What the next `leave()` returns (and every later one, until changed). Default `{ ok: true }`. */
   leaveResult(outcome: LeaveOutcome): void;
-  /** Names of `leave`, `deleteThisCopy` and `startNewSpace` calls, in order. */
+  /** What the next `startNewSpace()` does: reject with this reason (and every later one, until reset with null). */
+  failStartNewSpace(reason: 'network' | 'refused' | 'not_available' | null): void;
+  /** Names of `leave`, `deleteThisCopy`, `startNewSpace` and `retrySync` calls, in order. */
   readonly calls: string[];
 }
 
@@ -116,6 +118,7 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let ended: EndedCopy | null = null;
   let soloCopy: ModelState | null = null;
   let leaving: LeaveOutcome = { ok: true };
+  let newSpaceFailure: 'network' | 'refused' | 'not_available' | null = null;
   const calls: string[] = [];
 
   const notify = (): void => {
@@ -181,6 +184,12 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     startNewSpace() {
       calls.push('startNewSpace');
+      return newSpaceFailure === null
+        ? Promise.resolve()
+        : Promise.reject(new Error(newSpaceFailure));
+    },
+    retrySync() {
+      calls.push('retrySync');
       return Promise.resolve();
     },
     write(draft) {
@@ -249,6 +258,9 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     leaveResult(outcome) {
       leaving = outcome;
+    },
+    failStartNewSpace(reason) {
+      newSpaceFailure = reason;
     },
     calls,
   };

@@ -22,6 +22,7 @@ function snap(over: Partial<UsSnapshot> = {}): UsSnapshot {
     status: 'connected' as UsSnapshot['status'],
     banner: 'none',
     notices: [],
+    firstSeenMs: new Map(),
     unreachableSinceMs: null,
     ended: null,
     earlierIdeaCount: 0,

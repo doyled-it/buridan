@@ -7,7 +7,7 @@ import { ChangeKindPanel } from '../../ideas/components/ChangeKindPanel';
 import { FormFields } from '../../ideas/components/FormFields';
 import { FormFooter } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
-import { ReadOnlyNotice } from '../../ideas/components/ReadOnlyNotice';
+import { SpaceBanner } from '../../pairing/components/SpaceBanner';
 import { useCapabilities } from '../../ideas/capabilities';
 import { COPY } from '../../ideas/copy';
 import { initialEdit } from '../../ideas/form-model';
@@ -49,7 +49,7 @@ function EditForm(p: { view: IdeaView }): ReactElement {
     <FormScreen
       title={COPY.extra.editTitle}
       onClose={form.close}
-      notice={form.readOnly ? <ReadOnlyNotice /> : null}
+      notice={form.readOnly ? <SpaceBanner readOnly /> : null}
       footer={viewOnly ? undefined : <FormFooter form={form} />}
     >
       <FormFields

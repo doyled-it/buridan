@@ -170,6 +170,12 @@ between two equally good haystacks.
   the Tonight toolbar) read the `UsSession` adapter. `AppUsProvider` is mounted in `RootShell`. The button's
   name is `COPY.extra.usNeedsAttention` while a notice or banner is active. The partner's name is drawn only
   by `PeerCard`; there is no rename control. Rows open reserved paths (`US_ROUTES`).
+- The space banner (`app/src/pairing/components/SpaceBanner.tsx`, kinds in `space-banner-model.ts`, actions in
+  `use-space-banner.ts`) replaced the read-only placeholder. It fills the banner slot of the ideas list and
+  the notice slot of the form and starter routes (`readOnly` there gives the plain read-only line). Only the
+  ended kinds are read-only; `cannot_reach` and the unproven-end kinds never are. `AppSession.retrySync()` is
+  the one "Try again" seam. The Us adapter keeps each notice's first-seen time (`notice-seen.ts`) so a `gap`
+  shows only after an hour.
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
 - The ideas screens' phone and simulator checks, with their results, are in

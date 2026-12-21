@@ -50,12 +50,13 @@ const CONNECTION: Record<UsSnapshot['status'], { text: string; icon: IconName }>
   offline: { text: COPY.us.status.offline, icon: 'triangle-alert' },
 };
 
-/** The notices the sheet lists now. A `gap` needs a first-seen time, which this sheet does not keep. */
+/** The notices the sheet lists now. A `gap` shows once its first-seen time (the snapshot's) is an hour old. */
 export function usNotices(s: UsSnapshot): readonly SyncNoticeView[] {
   return visibleNotices(s.notices, {
     partnerName: s.partner?.name ?? null,
     partnerDeviceId: s.partner?.deviceId ?? null,
     nowMs: s.nowMs,
+    firstSeenMs: s.firstSeenMs,
   });
 }
 

@@ -380,6 +380,17 @@ export const COPY = {
     dismiss: 'OK',
     // ---- unreachable ----
     startNewSpace: START_NEW_LIST,
+    // The banner's first sentence when the session has no record of when the streak began, so no date
+    // is invented. `COPY.unreachable.saved` follows it.
+    cannotReachNoDate: 'Cannot reach your space.',
+    // The confirmation before "Start a new list" on the unreachable banner (composed, owner to approve).
+    // It names the outcome: the shared list ends and a read-only copy stays here.
+    startNewSpaceTitle: 'Start a new list?',
+    startNewSpaceBody:
+      'This ends the shared list for both of you. You keep a read-only copy on this phone, and you can start a new list from it. It cannot be undone.',
+    startNewSpaceConfirm: 'End it and keep a read-only copy',
+    startNewSpaceRefused:
+      'The relay turned this down. Your list is unchanged. Try again in a minute.',
     // The 7.2 sentence for a tombstone that is dated in the future (composed, owner to approve).
     unprovenEndClock: `${UNPROVEN_END} The end date is in the future, so ${CLOCK_MAY_BE_WRONG}.`,
     // ---- leave and delete ----

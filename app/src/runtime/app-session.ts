@@ -113,6 +113,12 @@ export interface AppSession {
    * banner is not `cannot_reach`, and `network` or `refused` when the leave failed.
    */
   startNewSpace(): Promise<void>;
+  /**
+   * "Try again" on the unreachable banner: asks the sync client to connect now (the same call the app
+   * makes when it returns to the foreground). A no-op when solo, read-only or without a client. Never
+   * rejects.
+   */
+  retrySync(): Promise<void>;
 }
 
 export type Banner =
@@ -1043,6 +1049,16 @@ export async function createControlledAppSession(p: {
       }
       const r = await session.leave();
       if (!r.ok) throw new Error(r.reason);
+    },
+
+    async retrySync() {
+      const c = client;
+      if (stopped || mode !== 'paired' || c === null) return;
+      try {
+        await c.retry();
+      } catch {
+        // The client reports its own failures as notices; a button press has nothing more to say.
+      }
     },
 
     onAppState(s) {

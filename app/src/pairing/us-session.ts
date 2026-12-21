@@ -10,6 +10,7 @@ import { listIdeas } from '@buridan/core';
 import type { ModelState, SyncStatus, SyncUiNotice } from '@buridan/core';
 import type { AppSession, Banner, BootState, Mode } from '../runtime/app-session';
 import { useLaunch } from '../runtime/session-context';
+import { createFirstSeen } from './notice-seen';
 
 /** The parts of `AppSession` the Us sheet and the ended screens use. The fake session implements it. */
 export type UsPort = Pick<
@@ -28,6 +29,7 @@ export type UsPort = Pick<
   | 'nowMs'
   | 'deleteThisCopy'
   | 'startNewSpace'
+  | 'retrySync'
   | 'subscribe'
 >;
 
@@ -42,6 +44,8 @@ export interface UsSnapshot {
   banner: Banner;
   /** One frozen copy per version. */
   notices: readonly SyncUiNotice[];
+  /** When each notice first appeared, by `noticeKey` (frozen, one copy per version). Ages a `gap`. */
+  firstSeenMs: ReadonlyMap<string, number>;
   unreachableSinceMs: number | null;
   /** The copy of an ended or left space; null unless `mode` is `readonly`. */
   ended: { model: ModelState; endedAtMs: number; by: 'self' | 'partner' } | null;
@@ -56,6 +60,8 @@ export interface UsSession {
   leave(): ReturnType<AppSession['leave']>;
   deleteThisCopy(): Promise<void>;
   startNewSpace(): Promise<void>;
+  /** Asks the sync client to connect now. Never rejects. */
+  retrySync(): Promise<void>;
   /** The joiner's ideas from before it joined, or null for anyone else. */
   earlierModel(): ModelState | null;
 }
@@ -72,6 +78,7 @@ export function adaptUs(app: UsPort): UsSession {
 
   let version = 0;
   let cached: UsSnapshot | null = null;
+  const firstSeen = createFirstSeen();
   const listeners = new Set<() => void>();
 
   // Subscribed for the life of the session, so a read with no listener is never stale.
@@ -88,6 +95,7 @@ export function adaptUs(app: UsPort): UsSession {
     const earlier = app.soloCopy();
     const partner = app.partner();
     const notices = app.notices().map((n) => Object.freeze({ ...n }));
+    const nowMs = Number(app.nowMs());
     return {
       version,
       mode,
@@ -97,13 +105,14 @@ export function adaptUs(app: UsPort): UsSession {
       status: app.status(),
       banner: app.banner(),
       notices: Object.freeze(notices),
+      firstSeenMs: firstSeen.observe(notices, nowMs),
       unreachableSinceMs: since === null ? null : Number(since),
       ended:
         endedCopy === null
           ? null
           : { model: endedCopy.model, endedAtMs: Number(endedCopy.endedAtMs), by: endedCopy.by },
       earlierIdeaCount: earlier === null ? 0 : listIdeas(earlier).length,
-      nowMs: Number(app.nowMs()),
+      nowMs,
     };
   }
 
@@ -121,6 +130,7 @@ export function adaptUs(app: UsPort): UsSession {
     leave: () => app.leave(),
     deleteThisCopy: () => app.deleteThisCopy(),
     startNewSpace: () => app.startNewSpace(),
+    retrySync: () => app.retrySync(),
     earlierModel: () => app.soloCopy(),
   };
   adapters.set(app, adapter);
