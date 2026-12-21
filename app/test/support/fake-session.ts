@@ -13,7 +13,7 @@ import type {
 } from '@buridan/core';
 import type { AppWriteResult, Banner, BootState, Mode } from '../../src/runtime/app-session';
 import type { AppSessionPort } from '../../src/ideas/session';
-import type { UsPort } from '../../src/pairing/us-session';
+import type { StartNewListResult, UsPort } from '../../src/pairing/us-session';
 
 export const SELF_DEVICE = 'a1'.repeat(16);
 export const PARTNER_DEVICE = 'b2'.repeat(16);
@@ -97,7 +97,21 @@ export interface FakeSession extends AppSessionPort, UsPort {
   holdLeave(): () => void;
   /** What the next `startNewSpace()` does: reject with this reason (and every later one, until reset with null). */
   failStartNewSpace(reason: 'network' | 'refused' | 'not_available' | null): void;
-  /** Names of `leave`, `deleteThisCopy`, `startNewSpace` and `retrySync` calls, in order. */
+  /**
+   * What the next `deleteThisCopy()` does: reject with an error (and every later one, until reset with
+   * false). A success wipes as the real session does: first launch, no ended copy, no ideas.
+   */
+  failDeleteThisCopy(on: boolean): void;
+  /** The next `deleteThisCopy()` waits until the returned function is called (a wipe in flight). */
+  holdDeleteThisCopy(): () => void;
+  /** What `archiveEndedAndStartSolo()` returns (every call, until changed). Default `{ ok: true }`. */
+  startNewListResult(result: StartNewListResult): void;
+  /** The next `archiveEndedAndStartSolo()` waits until the returned function is called. */
+  holdStartNewList(): () => void;
+  /**
+   * Names of `leave`, `deleteThisCopy`, `startNewList` (the seam Task 29 builds as
+   * `archiveEndedAndStartSolo`), `startNewSpace` and `retrySync` calls, in order.
+   */
   readonly calls: string[];
 }
 
@@ -128,6 +142,10 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let endsOnLeave = false;
   let leaveGate: Promise<void> | null = null;
   let newSpaceFailure: 'network' | 'refused' | 'not_available' | null = null;
+  let deleteFails = false;
+  let deleteGate: Promise<void> | null = null;
+  let newListResult: StartNewListResult = { ok: true };
+  let newListGate: Promise<void> | null = null;
   const calls: string[] = [];
 
   const notify = (): void => {
@@ -202,9 +220,26 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       }
       return leaving;
     },
-    deleteThisCopy() {
+    async deleteThisCopy() {
       calls.push('deleteThisCopy');
-      return Promise.resolve();
+      const gate = deleteGate;
+      deleteGate = null;
+      if (gate !== null) await gate;
+      if (deleteFails) throw new Error('not_available');
+      // What the real wipe does: nothing is left and the boot state is first launch.
+      model = createState();
+      ended = null;
+      soloCopy = null;
+      mode = 'solo';
+      boot = 'first_launch';
+      notify();
+    },
+    async archiveEndedAndStartSolo() {
+      calls.push('startNewList');
+      const gate = newListGate;
+      newListGate = null;
+      if (gate !== null) await gate;
+      return newListResult;
     },
     startNewSpace() {
       calls.push('startNewSpace');
@@ -295,6 +330,26 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     failStartNewSpace(reason) {
       newSpaceFailure = reason;
+    },
+    failDeleteThisCopy(on) {
+      deleteFails = on;
+    },
+    holdDeleteThisCopy() {
+      let release: () => void = () => undefined;
+      deleteGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+    startNewListResult(result) {
+      newListResult = result;
+    },
+    holdStartNewList() {
+      let release: () => void = () => undefined;
+      newListGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
     },
     calls,
   };

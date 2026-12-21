@@ -13,6 +13,9 @@ import { useLaunch } from '../runtime/session-context';
 import { noticeKey } from './notice-map';
 import { createFirstSeen } from './notice-seen';
 
+/** What "Start a new list" on an ended copy reports. Task 29 builds the real one. */
+export type StartNewListResult = { ok: true } | { ok: false; reason: 'not_available' | 'failed' };
+
 /** The parts of `AppSession` the Us sheet and the ended screens use. The fake session implements it. */
 export type UsPort = Pick<
   AppSession,
@@ -32,7 +35,14 @@ export type UsPort = Pick<
   | 'startNewSpace'
   | 'retrySync'
   | 'subscribe'
->;
+> & {
+  /**
+   * Task 29 adds this to `AppSession`: archive the ended copy as the solo "your ideas from before" record
+   * and go solo. Optional until then, so the real session (which lacks it) still satisfies the port;
+   * the adapter answers `not_available` when it is missing.
+   */
+  archiveEndedAndStartSolo?: () => Promise<StartNewListResult>;
+};
 
 export interface UsSnapshot {
   /** The adapter's own counter, bumped on every notification. Never compare model identity. */
@@ -61,6 +71,12 @@ export interface UsSession {
   leave(): ReturnType<AppSession['leave']>;
   deleteThisCopy(): Promise<void>;
   startNewSpace(): Promise<void>;
+  /**
+   * "Start a new list" on an ended copy (design 6.5): archives the ended copy as the solo "your ideas
+   * from before" record and goes solo. Resolves `not_available` until the session has the method (Task 29).
+   * Never rejects.
+   */
+  startNewList(): Promise<StartNewListResult>;
   /** Asks the sync client to connect now. Never rejects. */
   retrySync(): Promise<void>;
   /**
@@ -140,6 +156,14 @@ export function adaptUs(app: UsPort): UsSession {
     leave: () => app.leave(),
     deleteThisCopy: () => app.deleteThisCopy(),
     startNewSpace: () => app.startNewSpace(),
+    startNewList() {
+      const run = app.archiveEndedAndStartSolo;
+      if (run === undefined) return Promise.resolve({ ok: false, reason: 'not_available' });
+      return run.call(app).then(
+        (r) => r,
+        (): StartNewListResult => ({ ok: false, reason: 'failed' }),
+      );
+    },
     retrySync: () => app.retrySync(),
     dismissNotice(key) {
       dismissed.add(key);

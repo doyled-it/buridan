@@ -37,7 +37,7 @@ export type SpaceBannerView = {
 };
 
 /** The partner's name for a sentence: sanitised, clipped with an ellipsis, the stand-in when empty. */
-function partnerName(s: UsSnapshot, capital: boolean): string {
+export function partnerName(s: UsSnapshot, capital: boolean): string {
   const t = sanitisePeerText(s.partner?.name ?? '');
   if (t.text === PEER_FALLBACK) return capital ? PEER_FALLBACK_CAPITAL : PEER_FALLBACK;
   return t.clipped ? `${t.text}${COPY.extra.ellipsis}` : t.text;

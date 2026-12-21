@@ -294,6 +294,9 @@ export const COPY = {
     // The read-only copy after a verified tombstone (design 6.5, p-readonly).
     partnerEnded: (name: string, date: string, count: number) =>
       `${name} ended the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
+    // The copy the person left (design 6.5): their own words, so no "You can still look through it".
+    leftSelf: (date: string, count: number) =>
+      `You left this list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}.`,
     startNewList: START_NEW_LIST,
     deleteCopy: DELETE_THIS_COPY,
     addAllToNew: 'Add all to the new list',
@@ -415,6 +418,17 @@ export const COPY = {
     deleteCopyTitle: 'Delete this copy?',
     deleteCopyBody:
       'This wipes the list from this phone and returns it to the start. It cannot be undone.',
+    // The confirm button names the outcome and the count (composed, owner to approve).
+    deleteCopyConfirm: (count: number) =>
+      `Delete this copy and its ${count} ${plural(count, 'idea', 'ideas')}`,
+    // For a read-only copy with no ended record, so no count to name.
+    deleteCopyConfirmNoCount: 'Delete this copy and all its ideas',
+    deleteCopyFailed: 'Could not delete this copy. Try again.',
+    deleting: 'Deleting this copy',
+    // ---- the ended screen ----
+    endedTitle: 'Read-only copy',
+    startingNewList: 'Starting a new list',
+    startNewListFailed: 'Could not start a new list. Your copy is unchanged. Try again.',
     // ---- the ended copies ----
     leftBanner: (date: string, count: number) =>
       `You left the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
