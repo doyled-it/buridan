@@ -155,6 +155,7 @@ const SEVERITY: Record<SyncUiNoticeCode, NoticeSeverity> = {
   update_required: 'warn',
   cannot_reach: 'warn',
   space_deleted: 'info',
+  // `COPY.notices[code].alarm` wins in `syncNoticeView`; this row is the fallback the Record needs.
   equivocation: 'alarm',
   bad_item: 'warn',
   gap: 'info',
@@ -207,8 +208,13 @@ function minutesApart(serverTimeMs: bigint, nowMs: number): number {
   return Math.max(1, Math.round(apartMs / 60000));
 }
 
-/** The view of one notice, or null for `space_deleted`, which has no words of its own (design 7.2). */
+/**
+ * The view of one notice, or null for a code that has no words of its own here: `space_deleted`
+ * (handled by the tombstone check, design 7.2) and `cannot_reach` (the banner from
+ * `AppSession.banner()` words it with the real date, which a notice does not carry).
+ */
 export function syncNoticeView(n: SyncUiNotice, ctx: NoticeCtx): SyncNoticeView | null {
+  if (n.code === 'cannot_reach') return null;
   const entry = COPY.notices[n.code];
   const minutes =
     n.code === 'clock_skew' && n.serverTimeMs !== undefined
@@ -234,6 +240,7 @@ export function syncNoticeView(n: SyncUiNotice, ctx: NoticeCtx): SyncNoticeView 
 function isVisible(n: SyncUiNotice, ctx: NoticeCtx): boolean {
   switch (n.code) {
     case 'space_deleted':
+    case 'cannot_reach':
       return false;
     case 'gap': {
       const since = ctx.firstSeenMs?.get(noticeKey(n));

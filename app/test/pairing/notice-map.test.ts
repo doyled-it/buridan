@@ -70,7 +70,7 @@ function ctx(over: Partial<NoticeCtx> = {}): NoticeCtx {
 
 function clean(text: string): void {
   expect(text.length).toBeGreaterThan(10);
-  expect(text).not.toContain('—');
+  expect(text).not.toContain('\u2014');
   expect(text).not.toMatch(/undefined|null|\[object/);
 }
 
@@ -192,11 +192,11 @@ describe('pairingNoticeText', () => {
 });
 
 describe('syncNoticeView', () => {
-  it('every code has a view except space_deleted, which has none', () => {
+  it('every code has a view except space_deleted and cannot_reach, which have none', () => {
     for (const code of Object.keys(ALL_CODES) as SyncUiNoticeCode[]) {
       const n: SyncUiNotice = { code, device: PARTNER, serverTimeMs: BigInt(NOW) + 420000n };
       const view = syncNoticeView(n, ctx());
-      if (code === 'space_deleted') {
+      if (code === 'space_deleted' || code === 'cannot_reach') {
         expect(view).toBeNull();
       } else {
         expect(view).not.toBeNull();
@@ -288,7 +288,6 @@ describe('syncNoticeView', () => {
       'warn',
       'open_store',
     ]);
-    expect(v('cannot_reach')?.action).toBe('retry');
     expect(v('storage_failed')?.action).toBe('retry');
     expect(v('write_too_large')?.action).toBe('open_idea');
     expect(v('write_conflict')?.action).toBe('open_idea');
@@ -301,6 +300,35 @@ describe('syncNoticeView', () => {
 });
 
 describe('visibleNotices', () => {
+  it('cannot_reach never appears: the banner owns it, with a real date', () => {
+    expect(visibleNotices([{ code: 'cannot_reach' }], ctx())).toEqual([]);
+    expect(syncNoticeView({ code: 'cannot_reach' }, ctx())).toBeNull();
+  });
+
+  it('no visible notice text has an empty interpolation', () => {
+    const everything: SyncUiNotice[] = (Object.keys(ALL_CODES) as SyncUiNoticeCode[]).map(
+      (code) => ({ code, device: PARTNER, serverTimeMs: BigInt(NOW) + 420000n }),
+    );
+    const bare: SyncUiNotice[] = (Object.keys(ALL_CODES) as SyncUiNoticeCode[]).map((code) => ({
+      code,
+    }));
+    const seenAll = new Map(everything.map((n) => [noticeKey(n), NOW - 2 * HOUR]));
+    for (const list of [everything, bare]) {
+      for (const c of [
+        ctx({ firstSeenMs: seenAll }),
+        ctx({ partnerName: null, firstSeenMs: seenAll }),
+      ]) {
+        for (const v of visibleNotices(list, c)) {
+          expect(v.text).not.toMatch(/since \.|since\s*$|\s{2,}|\(\)|undefined|null|NaN/);
+          expect(v.text).not.toMatch(/ \./);
+          expect(v.text.trim()).toBe(v.text);
+        }
+      }
+    }
+    // The populated pass really did reach several notices.
+    expect(visibleNotices(everything, ctx({ firstSeenMs: seenAll })).length).toBeGreaterThan(8);
+  });
+
   it('space_deleted is never visible', () => {
     const out = visibleNotices([{ code: 'space_deleted' }, { code: 'quota_full' }], ctx());
     expect(out.map((v) => v.code)).toEqual(['quota_full']);
