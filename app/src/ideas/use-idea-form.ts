@@ -241,6 +241,13 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
         // settles it; the whole form goes with it so "Add again" brings everything back.
         pendingSaves.add(result.ideaId, label, encodeRetry(stateRef.current));
         finish();
+        // The chosen labels were held back because the idea write was not confirmed. Say so the same
+        // way the partial result does; the person can add them from the edit screen.
+        if (result.labelsSkipped !== undefined && result.labelsSkipped.length > 0) {
+          latest.current.toast.show({
+            message: COPY.extra.labelNotAdded(result.labelsSkipped.join(', ')),
+          });
+        }
         return;
       }
       case 'partial': {

@@ -379,6 +379,28 @@ describe('a save that may not have landed', () => {
     expect(screen.getByText('Thai takeout')).toBeTruthy();
   });
 
+  it('maybe_saved with a chosen label tells the person the label was not added', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    fake.scriptWhere(isType(OP.IDEA_CREATE), { ok: false, reason: 'maybe_saved', counter: 1n });
+    await openNew(fake);
+    await typeName('Thai takeout');
+    await fireEvent.press(screen.getByRole('button', { name: COPY.extra.editLabels }));
+    await act(async () => labelPick.set(['std:alcohol']));
+    await fireEvent.press(saveButton(false));
+    expect(types(fake)).toEqual([OP.IDEA_CREATE]);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(COPY.extra.labelNotAdded('Alcohol'))).toBeTruthy();
+  });
+
+  it('maybe_saved with no label chosen shows no label notice', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    fake.scriptWhere(isType(OP.IDEA_CREATE), { ok: false, reason: 'maybe_saved', counter: 1n });
+    await openNew(fake);
+    await typeName('Thai takeout');
+    await fireEvent.press(saveButton(false));
+    expect(screen.queryByText(/Could not add the label/)).toBeNull();
+  });
+
   it('a maybe_saved that never appears reopens the form with the same text and the Add again message', async () => {
     const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
     fake.scriptWhere(isType(OP.IDEA_CREATE), { ok: false, reason: 'maybe_saved', counter: 1n });

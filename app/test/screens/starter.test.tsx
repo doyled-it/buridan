@@ -419,4 +419,25 @@ describe('the Ideas tab starter item', () => {
     });
     await waitFor(() => expect(screen.queryByTestId('starter-link')).toBeNull());
   });
+
+  it('the empty state offers Browse starter ideas while cards remain', async () => {
+    const { db } = createFakeDb();
+    await openIdeas(db);
+    expect(await screen.findByRole('button', { name: COPY.empty.browseStarter })).toBeTruthy();
+  });
+
+  it('the empty state drops Browse starter ideas once every card is kept or skipped', async () => {
+    const { db, rows } = createFakeDb();
+    rows.set(SELF_DEVICE, new Set(STARTER_IDEAS.map((c) => c.key)));
+    await openIdeas(db);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByTestId('empty-list')).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: COPY.empty.browseStarter })).toBeNull(),
+    );
+    // Adding your own stays.
+    expect(screen.getByRole('button', { name: COPY.extra.addIdea })).toBeTruthy();
+  });
 });

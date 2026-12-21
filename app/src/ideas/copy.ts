@@ -94,9 +94,12 @@ export const COPY = {
     reactToIdea: 'React to this idea',
     reactionCleared: 'Reaction cleared',
     reactionMenu: 'Reactions',
-    closeReactionMenu: 'Close reactions',
     labelExists: (name: string) => `A label called ${name} already exists`,
     readOnly: 'This copy is read-only.',
+    // The no-results line when only a search text narrows the list.
+    noMatches: (query: string) => `No ideas match ${query}.`,
+    starterProgress: (position: number, total: number, kept: number) =>
+      `Idea ${position} of ${total} · ${kept} kept`,
     labelNotAdded: (name: string) =>
       `Could not add the label ${name}. Add it from the edit screen.`,
     notesTooLong: 'Shorten the notes.',
@@ -212,15 +215,6 @@ export function noResults(kindLabel: string | null, labelName: string | null): s
   return `No ${kind}ideas${label}.`;
 }
 
-// The no-results line when only a search text narrows the list.
-export function noMatches(query: string): string {
-  return `No ideas match ${query}.`;
-}
-
 export function ideasCount(n: number): string {
   return n === 1 ? '1 idea' : `${n} ideas`;
-}
-
-export function starterProgress(position: number, total: number, kept: number): string {
-  return `Idea ${position} of ${total} · ${kept} kept`;
 }

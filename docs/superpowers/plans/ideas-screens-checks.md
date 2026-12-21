@@ -98,8 +98,8 @@ see. Stop and note the step if anything differs.
    separate from the card in dark mode. The card shows your reaction. Change it to Fine,
    then to Not for me. No count of reactions appears anywhere. With a paired phone, a
    "You both love this" badge appears only when you both chose Love.
-5. Filter and search. Open the filter bar, pick a kind, then a time of day or another
-   filter. The list narrows and the active filters are visible by more than color. Clear
+5. Filter and search. Open the filter bar, pick a kind, then a label as a
+   second filter. The list narrows and the active filters are visible by more than color. Clear
    them. Type in search and see the list narrow. Search for a word that matches nothing and
    see the no-results state with a way back.
 6. Labels. Open the labels screen, create a label, attach it to an idea from the form, then
@@ -117,7 +117,7 @@ see. Stop and note the step if anything differs.
 10. Large lists (flagged build only). Open the runtime check route and tap "Add 500 test
     ideas". A progress line counts up in chunks of 25. Scroll the list from top to bottom
     and watch for dropped frames. Then tap "Add 5000 test ideas", open Ideas, filter by
-    kind and by time of day, and search. Nothing freezes. For memory, run
+    kind and by label, and search. Nothing freezes. For memory, run
     `adb shell dumpsys meminfo com.doyledit.buridan` before and after a long scroll and
     compare the totals. If a chunk fails, the line stops and shows the error code.
 

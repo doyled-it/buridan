@@ -15,6 +15,11 @@ export type EmptyStateProps = {
   onClear?: () => void;
   /** `capabilities().canAdd`: the add and starter buttons show only when it is true. */
   canAdd: boolean;
+  /**
+   * Starter cards remain (the same check as the toolbar link). The Browse starter ideas button shows
+   * only while this is true, so it never leads to the "that is all 40" end screen.
+   */
+  starterLeft: boolean;
 };
 
 const noop = (): void => undefined;
@@ -22,7 +27,7 @@ const noop = (): void => undefined;
 /**
  * The two "nothing to show" states of the list. Never shown while the list loads; the screen shows the
  * Skeleton for that. The empty variant points at the next step (add, or browse starters) and hides both
- * actions when the copy is read-only. The no_results variant names the filter and offers Clear filters.
+ * actions when the copy is read-only, and the starter action once no starter card is left. The no_results variant names the filter and offers Clear filters.
  */
 export function EmptyState({
   variant,
@@ -31,6 +36,7 @@ export function EmptyState({
   onBrowseStarter,
   onClear,
   canAdd,
+  starterLeft,
 }: EmptyStateProps): ReactElement {
   const theme = useTheme();
   if (variant === 'no_results') {
@@ -57,12 +63,14 @@ export function EmptyState({
       {canAdd ? (
         <View style={{ alignSelf: 'stretch', gap: theme.space[2] }}>
           <Button icon="plus" label={COPY.extra.addIdea} onPress={onAdd ?? noop} />
-          <Button
-            variant="quiet"
-            icon="sparkles"
-            label={COPY.empty.browseStarter}
-            onPress={onBrowseStarter ?? noop}
-          />
+          {starterLeft ? (
+            <Button
+              variant="quiet"
+              icon="sparkles"
+              label={COPY.empty.browseStarter}
+              onPress={onBrowseStarter ?? noop}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

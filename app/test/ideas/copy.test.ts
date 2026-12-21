@@ -1,12 +1,4 @@
-import {
-  COPY,
-  added,
-  deleted,
-  ideasCount,
-  noResults,
-  starterProgress,
-  unconfirmed,
-} from '../../src/ideas/copy';
+import { COPY, added, deleted, ideasCount, noResults, unconfirmed } from '../../src/ideas/copy';
 
 describe('copy table, design section 7', () => {
   it('first launch', () => {
@@ -93,7 +85,8 @@ describe('copy table, design section 7', () => {
       'Keep what sounds good. Skip the rest. Nothing here is a commitment, and you can change any detail after you keep one.',
     );
     expect(COPY.starter.end).toBe('That is all 40. Add your own any time.');
-    expect(starterProgress(7, 40, 12)).toBe('Idea 7 of 40 · 12 kept');
+    expect(COPY.extra.starterProgress(7, 40, 12)).toBe('Idea 7 of 40 · 12 kept');
+    expect(COPY.extra.noMatches('zzz')).toBe('No ideas match zzz.');
   });
 });
 

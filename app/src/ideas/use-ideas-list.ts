@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { listLabels } from '@buridan/core';
 import type { Kind } from '@buridan/core';
-import { noMatches, noResults } from './copy';
+import { COPY, noResults } from './copy';
 import { deriveRows, describeNoResults, listState, pruneFilters } from './derive';
 import type { Filters, IdeaRow } from './derive';
 import { needsOnboarding, useSnapshot } from './session';
@@ -106,7 +106,7 @@ export function useIdeasList(scope: 'tab' | 'search' = 'tab'): IdeasList {
 
   const noResultsText = useMemo(() => {
     if (state !== 'no_results') return null;
-    if (filters.query.trim() !== '') return noMatches(filters.query.trim());
+    if (filters.query.trim() !== '') return COPY.extra.noMatches(filters.query.trim());
     const names: Record<string, string> = {};
     for (const l of labels) names[l.id] = l.name;
     const d = describeNoResults(filters, names);

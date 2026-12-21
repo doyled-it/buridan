@@ -347,6 +347,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
       variant={list.state === 'no_results' ? 'no_results' : 'empty'}
       noResultsText={list.noResultsText ?? undefined}
       canAdd={caps.canAdd}
+      starterLeft={starterLeft}
       onAdd={addIdea}
       onBrowseStarter={() => router.push('/starter')}
       onClear={list.clear}

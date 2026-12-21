@@ -16,7 +16,7 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
 import { cardA11yLabel, cardChips } from '../card-model';
-import { COPY, starterProgress } from '../copy';
+import { COPY } from '../copy';
 import { KIND_LABEL } from '../display';
 import type { StarterStackModel } from '../use-starter-stack';
 import { KIND_ICON } from './IdeaCard';
@@ -186,7 +186,11 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
     <View style={{ gap: theme.space[1], paddingBottom: theme.space[3] }}>
       <AppText tone="ink2">{COPY.starter.intro}</AppText>
       <AppText testID="starter-progress" variant="caption" tone="ink2">
-        {starterProgress(stack.progress.position, stack.progress.total, stack.progress.kept)}
+        {COPY.extra.starterProgress(
+          stack.progress.position,
+          stack.progress.total,
+          stack.progress.kept,
+        )}
       </AppText>
     </View>
   );
