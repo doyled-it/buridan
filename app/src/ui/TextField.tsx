@@ -28,6 +28,8 @@ export type TextFieldProps = {
   maxCodePoints?: number;
   onFocus?: TextInputProps['onFocus'];
   autoFocus?: boolean;
+  /** Shows the text and takes no input (a read-only copy). */
+  readOnly?: boolean;
   testID?: string;
 };
 
@@ -82,6 +84,8 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
         submitBehavior={p.multiline === true && p.compact === true ? 'blurAndSubmit' : undefined}
         returnKeyType={p.multiline === true && p.compact === true ? 'done' : undefined}
         autoFocus={p.autoFocus}
+        editable={p.readOnly !== true}
+        accessibilityState={p.readOnly === true ? { disabled: true } : undefined}
         accessibilityLabel={p.label}
         accessibilityHint={note}
         placeholderTextColor={colors.ink2}

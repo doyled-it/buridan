@@ -60,7 +60,12 @@ export function cardModelFor(row: IdeaRow, partnerName: string | null): CardMode
 
 export type IdeaCardProps = {
   row: IdeaRow;
-  editable: boolean;
+  /** From `capabilities`: the card opens the edit route. */
+  canEdit: boolean;
+  /** The reaction button and its action. */
+  canReact: boolean;
+  /** The delete action. */
+  canDelete: boolean;
   partnerName: string | null;
   /** A short status line under the chips, such as "Checking that this saved". Read with the card. */
   caption?: string;
@@ -138,7 +143,9 @@ function Byline({ text, partnerName }: { text: string; partnerName: string }): R
 
 function IdeaCardImpl({
   row,
-  editable,
+  canEdit,
+  canReact,
+  canDelete,
   partnerName,
   caption,
   onEdit,
@@ -155,6 +162,10 @@ function IdeaCardImpl({
   const rawName = row.view.fields['name'];
   const name = typeof rawName === 'string' ? rawName : '';
   const reaction = reactionButton(row.mine);
+  const actions: { name: string; label: string }[] = [];
+  if (canEdit) actions.push({ name: 'edit', label: COPY.extra.edit });
+  if (canDelete) actions.push({ name: 'delete', label: COPY.extra.delete });
+  if (canReact) actions.push({ name: 'react', label: COPY.reactionText.react });
 
   const reactFromAction = (): void => {
     // The screen reader has no button to point at, so the popover anchors to the whole card.
@@ -162,16 +173,15 @@ function IdeaCardImpl({
   };
 
   const onAction = (event: AccessibilityActionEvent): void => {
-    if (!editable) return;
     switch (event.nativeEvent.actionName) {
       case 'edit':
-        onEdit(row.id);
+        if (canEdit) onEdit(row.id);
         break;
       case 'delete':
-        onDelete(row.id);
+        if (canDelete) onDelete(row.id);
         break;
       case 'react':
-        reactFromAction();
+        if (canReact) reactFromAction();
         break;
     }
   };
@@ -186,7 +196,7 @@ function IdeaCardImpl({
       ))}
       {chips.overflow > 0 ? (
         <Chip
-          role={editable ? 'button' : 'text'}
+          role={canEdit ? 'button' : 'text'}
           label={`+${chips.overflow}`}
           onPress={() => onOverflow(row.id)}
         />
@@ -199,21 +209,13 @@ function IdeaCardImpl({
       <Pressable
         ref={cardRef}
         accessible
-        accessibilityRole={editable ? 'button' : undefined}
+        accessibilityRole={canEdit ? 'button' : undefined}
         accessibilityLabel={
           caption === undefined ? model.a11yLabel : `${model.a11yLabel}. ${caption}`
         }
-        accessibilityActions={
-          editable
-            ? [
-                { name: 'edit', label: COPY.extra.edit },
-                { name: 'delete', label: COPY.extra.delete },
-                { name: 'react', label: COPY.reactionText.react },
-              ]
-            : undefined
-        }
+        accessibilityActions={actions.length > 0 ? actions : undefined}
         onAccessibilityAction={onAction}
-        disabled={!editable}
+        disabled={!canEdit}
         onPress={() => onEdit(row.id)}
         style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, gap: 10 })}
       >
@@ -246,7 +248,7 @@ function IdeaCardImpl({
               <Byline text={model.byline} partnerName={partnerName} />
             ) : null}
           </View>
-          {editable && !large ? (
+          {canReact && !large ? (
             <ReactionButton
               current={row.mine}
               label={reaction.label}
@@ -254,7 +256,7 @@ function IdeaCardImpl({
             />
           ) : null}
         </View>
-        {editable && large ? (
+        {canReact && large ? (
           <ReactionButton
             stretch
             current={row.mine}
@@ -268,7 +270,7 @@ function IdeaCardImpl({
 }
 
 /**
- * Re-renders only when what the card shows changes: the row stamp, editable or the partner name
+ * Re-renders only when what the card shows changes: the row stamp, the capabilities or the partner name
  * (text size is a hook). The four callbacks are deliberately NOT compared, so a parent must pass
  * stable handlers (every one takes the idea id so a single function can serve every row);
  * a fresh closure over changing state would otherwise be called stale.
@@ -278,7 +280,9 @@ export const IdeaCard = memo(
   (a, b) =>
     a.row.stamp === b.row.stamp &&
     a.row.id === b.row.id &&
-    a.editable === b.editable &&
+    a.canEdit === b.canEdit &&
+    a.canReact === b.canReact &&
+    a.canDelete === b.canDelete &&
     a.partnerName === b.partnerName &&
     a.caption === b.caption,
 );

@@ -15,6 +15,7 @@ import { COPY, deletedToast } from './copy';
 import { KIND_LABEL } from './display';
 import { displayedValue, NEW_LABEL_PREFIX, validateForm, visibleFields } from './form-model';
 import type { FormState } from './form-model';
+import { useCapabilities } from './capabilities';
 import { useSnapshot } from './session';
 import type { IdeaForm } from './use-idea-form';
 import { changeKind, deleteIdea, restoreIdea, undoChangeKind } from './write-flow';
@@ -55,13 +56,14 @@ function viewFromForm(view: IdeaView, s: FormState): IdeaView {
 export function useEditActions(form: IdeaForm, view: IdeaView): EditActions {
   const toast = useToast();
   const snapshot = useSnapshot();
+  const { canDelete } = useCapabilities();
   const { run } = form;
   const [panelOpen, setPanelOpen] = useState(false);
   const [chosen, setChosen] = useState<Kind | null>(null);
   const [locked, setLocked] = useState(false);
 
   const remove = (): void => {
-    if (form.readOnly || !run.begin()) return;
+    if (form.readOnly || !canDelete || !run.begin()) return;
     const name = String(view.fields['name'] ?? '');
     const { session } = run;
     void deleteIdea(session, view.id).then(
@@ -92,7 +94,7 @@ export function useEditActions(form: IdeaForm, view: IdeaView): EditActions {
   };
 
   const confirm = (): void => {
-    if (chosen === null || locked || form.readOnly || run.inFlight.current) return;
+    if (chosen === null || locked || form.readOnly || !canDelete || run.inFlight.current) return;
     if (!validateForm(form.state).ok) {
       run.showErrors();
       run.setMessage(COPY.extra.fixFields);

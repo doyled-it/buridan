@@ -4,8 +4,9 @@ import { isKind } from '@buridan/core';
 import { COPY } from '../../ideas/copy';
 import { NEW_DRAFT_KEY, stateFromRetry } from '../../ideas/draft-store';
 import { FormFields } from '../../ideas/components/FormFields';
-import { FormFooter, ReadOnlyNotice } from '../../ideas/components/FormFooter';
+import { FormFooter } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
+import { ReadOnlyNotice } from '../../ideas/components/ReadOnlyNotice';
 import { initialCreate } from '../../ideas/form-model';
 import { pendingSaves } from '../../ideas/pending-saves';
 import { useIdeaForm } from '../../ideas/use-idea-form';
@@ -34,10 +35,16 @@ export default function NewIdea(): ReactElement {
     <FormScreen
       title={COPY.form.newTitle}
       onClose={form.close}
-      notice={<ReadOnlyNotice form={form} />}
+      notice={form.readOnly ? <ReadOnlyNotice /> : null}
       footer={<FormFooter form={form} />}
     >
-      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} {...labelsRow} />
+      <FormFields
+        state={form.state}
+        dispatch={form.dispatch}
+        errors={form.errors}
+        readOnly={form.readOnly}
+        {...labelsRow}
+      />
     </FormScreen>
   );
 }

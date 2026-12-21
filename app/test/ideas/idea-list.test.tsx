@@ -91,7 +91,9 @@ function list(rows: IdeaRow[], h: Handlers, o: ListOpts = {}): ReactElement {
       <IdeaList
         rows={rows}
         loading={o.loading ?? false}
-        editable={o.editable ?? true}
+        canEdit={o.editable ?? true}
+        canReact={o.editable ?? true}
+        canDelete={o.editable ?? true}
         partnerName="Alex"
         captions={o.captions}
         header={o.header}

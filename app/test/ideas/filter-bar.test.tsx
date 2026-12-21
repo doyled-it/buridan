@@ -128,9 +128,7 @@ describe('EmptyState', () => {
     const onAdd = jest.fn();
     const onBrowseStarter = jest.fn();
     const view = await render(
-      themed(
-        <EmptyState variant="empty" editable onAdd={onAdd} onBrowseStarter={onBrowseStarter} />,
-      ),
+      themed(<EmptyState variant="empty" canAdd onAdd={onAdd} onBrowseStarter={onBrowseStarter} />),
     );
     expect(screen.getByText(COPY.empty.title)).toBeTruthy();
     expect(screen.getByText(COPY.empty.body)).toBeTruthy();
@@ -143,7 +141,7 @@ describe('EmptyState', () => {
       themed(
         <EmptyState
           variant="empty"
-          editable={false}
+          canAdd={false}
           onAdd={onAdd}
           onBrowseStarter={onBrowseStarter}
         />,
@@ -161,7 +159,7 @@ describe('EmptyState', () => {
           variant="no_results"
           noResultsText="No Watch ideas with the label Just us."
           onClear={onClear}
-          editable
+          canAdd
         />,
       ),
     );

@@ -19,6 +19,7 @@ import type { StarterIdea } from '@buridan/core';
 import { announce } from '../ui/feedback';
 import { useToast } from '../ui/ToastHost';
 import { COPY } from './copy';
+import { capabilities } from './capabilities';
 import { useIdeasSession, useSnapshot } from './session';
 import { remainingCards, starterProgress } from './starter-model';
 import type { StarterAction } from './starter-model';
@@ -50,8 +51,8 @@ export interface StarterStackModel {
   canUndo: boolean;
   /** True while a Keep or Back write runs. */
   pending: boolean;
-  /** False in read-only mode: Keep is off, Skip and Back of a skip still work. */
-  editable: boolean;
+  /** `capabilities().canAdd`. False in read-only mode: Keep is off, Skip and Back of a skip still work. */
+  canAdd: boolean;
   keep(): void;
   skip(): void;
   back(): void;
@@ -145,7 +146,7 @@ export function useStarterStack(): StarterStackModel {
 
   const keep = (): void => {
     const target = cardNow();
-    if (!ready || target === null || !session.snapshot().editable || !begin()) return;
+    if (!ready || target === null || !capabilities(session.snapshot()).canAdd || !begin()) return;
     setPending(true);
     const plan = {
       create: { kind: target.kind, fields: { ...target.fields } },
@@ -242,7 +243,7 @@ export function useStarterStack(): StarterStackModel {
     keeps: visit.keeps,
     canUndo: visit.history.length > 0,
     pending,
-    editable: snapshot.editable,
+    canAdd: capabilities(snapshot).canAdd,
     keep,
     skip,
     back,

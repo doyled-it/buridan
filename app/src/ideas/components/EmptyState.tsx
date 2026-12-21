@@ -13,7 +13,8 @@ export type EmptyStateProps = {
   onAdd?: () => void;
   onBrowseStarter?: () => void;
   onClear?: () => void;
-  editable: boolean;
+  /** `capabilities().canAdd`: the add and starter buttons show only when it is true. */
+  canAdd: boolean;
 };
 
 const noop = (): void => undefined;
@@ -29,7 +30,7 @@ export function EmptyState({
   onAdd,
   onBrowseStarter,
   onClear,
-  editable,
+  canAdd,
 }: EmptyStateProps): ReactElement {
   const theme = useTheme();
   if (variant === 'no_results') {
@@ -53,7 +54,7 @@ export function EmptyState({
         {COPY.empty.title}
       </AppText>
       <AppText tone="ink2">{COPY.empty.body}</AppText>
-      {editable ? (
+      {canAdd ? (
         <View style={{ alignSelf: 'stretch', gap: theme.space[2] }}>
           <Button icon="plus" label={COPY.extra.addIdea} onPress={onAdd ?? noop} />
           <Button

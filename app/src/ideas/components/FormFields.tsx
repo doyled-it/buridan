@@ -83,6 +83,7 @@ function EnumField(p: {
   field: FieldName;
   state: FormState;
   dispatch: (a: FormAction) => void;
+  readOnly: boolean;
 }): ReactElement | null {
   const spec = FIELD_SPECS[p.field];
   const theme = useTheme();
@@ -99,6 +100,7 @@ function EnumField(p: {
             role="radio"
             label={displayValue(p.field, value) ?? value}
             selected={current === value}
+            disabled={p.readOnly}
             minHeight={CHIP_HEIGHT}
             onPress={() => p.dispatch({ type: 'field', field: p.field, value })}
             testID={`field-${p.field}-${value}`}
@@ -115,6 +117,7 @@ function TextChoiceField(p: {
   state: FormState;
   dispatch: (a: FormAction) => void;
   error: string | undefined;
+  readOnly: boolean;
 }): ReactElement {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
@@ -128,7 +131,8 @@ function TextChoiceField(p: {
         value={text}
         onChangeText={(t) => p.dispatch({ type: 'field', field: p.field, value: t })}
         error={p.error}
-        autoFocus
+        readOnly={p.readOnly}
+        autoFocus={!p.readOnly}
         testID={`field-${p.field}-input`}
       />
     );
@@ -142,6 +146,7 @@ function TextChoiceField(p: {
             role="button"
             label={text}
             selected
+            disabled={p.readOnly}
             minHeight={CHIP_HEIGHT}
             onPress={() => setOpen(true)}
             testID={`field-${p.field}-value`}
@@ -152,6 +157,7 @@ function TextChoiceField(p: {
             label={addLabel(p.field)}
             icon="plus"
             dashed
+            disabled={p.readOnly}
             minHeight={CHIP_HEIGHT}
             onPress={() => setOpen(true)}
             testID={`field-${p.field}-add`}
@@ -174,6 +180,8 @@ export type FormFieldsProps = {
   labelsButtonRef?: Ref<HostInstance>;
   /** The labels cannot change (a read-only copy). */
   labelsDisabled?: boolean;
+  /** Every field shows its text and takes no input (a read-only copy). */
+  readOnly?: boolean;
 };
 
 export function FormFields({
@@ -184,6 +192,7 @@ export function FormFields({
   onOpenLabels,
   labelsButtonRef,
   labelsDisabled = false,
+  readOnly = false,
 }: FormFieldsProps): ReactElement {
   const theme = useTheme();
   const { colors } = theme;
@@ -201,7 +210,8 @@ export function FormFields({
           error={errors.name}
           multiline
           compact
-          autoFocus
+          autoFocus={!readOnly}
+          readOnly={readOnly}
           testID="name-input"
         />
         {count >= COUNT_FROM ? (
@@ -231,6 +241,7 @@ export function FormFields({
                 role="radio"
                 label={KIND_LABEL[kind]}
                 selected={state.kind === kind}
+                disabled={readOnly}
                 minHeight={CHIP_HEIGHT}
                 onPress={() => dispatch({ type: 'kind', kind })}
                 testID={`kind-${kind}`}
@@ -252,6 +263,7 @@ export function FormFields({
             field={field}
             state={state}
             dispatch={dispatch}
+            readOnly={readOnly}
           />
         ) : (
           <TextChoiceField
@@ -260,6 +272,7 @@ export function FormFields({
             state={state}
             dispatch={dispatch}
             error={errors[field]}
+            readOnly={readOnly}
           />
         ),
       )}
@@ -288,6 +301,7 @@ export function FormFields({
         notesError={errors.notes}
         onLink={(value) => dispatch({ type: 'link', value })}
         onNotes={(value) => dispatch({ type: 'notes', value })}
+        readOnly={readOnly}
       />
     </View>
   );

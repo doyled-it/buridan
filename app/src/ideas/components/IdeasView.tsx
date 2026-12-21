@@ -36,6 +36,7 @@ import { COPY, deletedToast } from '../copy';
 import { createReactionOverlay } from '../reaction-model';
 import type { ReactionOverlay } from '../reaction-model';
 import { hasSystemSearchTab } from '../search-tab';
+import { useCapabilities } from '../capabilities';
 import { useIdeasSession, useSnapshot } from '../session';
 import { remainingCards } from '../starter-model';
 import { useSkippedKeys } from '../starter-skipped';
@@ -48,6 +49,7 @@ import { FilterBar } from './FilterBar';
 import { IdeaList } from './IdeaList';
 import type { Anchor } from './ReactionButton';
 import { ReactionPopover } from './ReactionPopover';
+import { ReadOnlyNotice } from './ReadOnlyNotice';
 
 const FAB_HEIGHT = 56;
 const FAB_MARGIN = 16;
@@ -122,7 +124,8 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const restoreFocusTo = useRef<HostInstance | null>(null);
   const addControl = useRef<HostInstance | null>(null);
 
-  const { editable, partnerName, model } = snapshot;
+  const caps = useCapabilities();
+  const { partnerName, model } = snapshot;
   const tab = variant === 'tab';
 
   // The item stays hidden until the skipped set has been read, so it never flashes for a person who
@@ -167,17 +170,24 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
 
   const starterLeft = useMemo(
     () =>
-      editable && skippedKeys !== null && remainingCards(listIdeas(model), skippedKeys).length > 0,
-    [editable, skippedKeys, snapshot.version],
+      caps.canAdd &&
+      skippedKeys !== null &&
+      remainingCards(listIdeas(model), skippedKeys).length > 0,
+    [caps.canAdd, skippedKeys, snapshot.version],
   );
 
-  const addIdea = (): void => router.push('/idea/new');
-  const edit = (id: string): void => router.push(`/idea/${id}`);
+  const addIdea = (): void => {
+    if (caps.canAdd) router.push('/idea/new');
+  };
+  const edit = (id: string): void => {
+    if (caps.canEdit) router.push(`/idea/${id}`);
+  };
 
   // Ids whose delete write is still running: a second tap or action on the same card is ignored.
   const deleting = useRef(new Set<string>());
   const remove = (id: string): void => {
     const view = ideaView(session.snapshot().model, id);
+    if (!caps.canDelete) return;
     if (view === undefined || view.deleted || deleting.current.has(id)) return;
     const name = String(view.fields['name'] ?? '');
     deleting.current.add(id);
@@ -202,13 +212,14 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   };
 
   const react = (id: string, anchor: Anchor, origin: HostInstance | null): void => {
+    if (!caps.canReact) return;
     restoreFocusTo.current = origin;
     setPopover({ visible: true, anchor, id });
   };
 
   const choose = (value: Parameters<typeof setReaction>[3]): void => {
     const id = popover.id;
-    if (id === null) return;
+    if (id === null || !caps.canReact) return;
     void setReaction(session, overlay, id, value).then((out) => {
       if (out.kind !== 'ok') toast.show({ message: COPY.extra.reactionFailed });
     });
@@ -222,7 +233,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   ) : null;
 
   const addPlus =
-    tab && editable && Platform.OS === 'ios' ? (
+    tab && caps.canAdd && Platform.OS === 'ios' ? (
       <Pressable
         ref={addControl}
         testID="add-idea"
@@ -302,7 +313,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   );
 
   const fab =
-    tab && editable && Platform.OS !== 'ios' ? (
+    tab && caps.canAdd && Platform.OS !== 'ios' ? (
       <Pressable
         ref={addControl}
         testID="add-idea-fab"
@@ -335,7 +346,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     <EmptyState
       variant={list.state === 'no_results' ? 'no_results' : 'empty'}
       noResultsText={list.noResultsText ?? undefined}
-      editable={editable}
+      canAdd={caps.canAdd}
       onAdd={addIdea}
       onBrowseStarter={() => router.push('/starter')}
       onClear={list.clear}
@@ -350,11 +361,14 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
       <IdeaList
         rows={rows}
         loading={list.state === 'loading'}
-        editable={editable}
+        canEdit={caps.canEdit}
+        canReact={caps.canReact}
+        canDelete={caps.canDelete}
         partnerName={partnerName}
         captions={captions}
         bottomInset={fab === null ? 0 : FAB_HEIGHT + FAB_MARGIN}
         header={header}
+        banner={caps.notice === 'read_only' ? <ReadOnlyNotice /> : undefined}
         empty={empty}
         onEdit={edit}
         onDelete={remove}
@@ -363,7 +377,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
       />
       {fab}
       <ReactionPopover
-        visible={popover.visible}
+        visible={popover.visible && caps.canReact}
         anchor={popover.anchor}
         kind={popoverRow?.view.kind ?? 'eat'}
         current={popoverRow?.mine ?? null}

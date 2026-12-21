@@ -28,6 +28,7 @@ import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/TextField';
 import { useToast } from '../../ui/ToastHost';
+import { useCapabilities } from '../capabilities';
 import { COPY, ideasCount } from '../copy';
 import { NEW_LABEL_PREFIX, newLabelId } from '../form-model';
 import { attachLimit, labelCounts, planNewLabel, planRename } from '../label-ops';
@@ -158,7 +159,8 @@ export function LabelsPanel(p: LabelsPanelProps): ReactElement {
   const session = useIdeasSession();
   const snapshot = useSnapshot();
   const toast = useToast();
-  const { model, version, editable } = snapshot;
+  const { model, version } = snapshot;
+  const { canLabel } = useCapabilities();
   const labels = useMemo(() => listLabels(model), [version]);
   const counts = useMemo(() => labelCounts(model), [version]);
   const liveIds = useMemo(() => new Set(labels.map((l) => l.id)), [labels]);
@@ -390,13 +392,13 @@ export function LabelsPanel(p: LabelsPanelProps): ReactElement {
     </>
   );
 
-  const canEdit = editable;
+  const canEdit = canLabel;
   const rows: ReactElement[] = [];
   let index = 0;
   for (const label of labels) {
     const first = index === 0;
     index += 1;
-    if (editing === label.id) {
+    if (canEdit && editing === label.id) {
       rows.push(
         <View key={label.id} style={{ borderTopWidth: first ? 0 : 1, borderTopColor: colors.line }}>
           <NameEditor

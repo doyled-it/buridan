@@ -218,7 +218,7 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
           widthRef.current = e.nativeEvent.layout.width;
         }}
         accessibilityActions={
-          stack.editable
+          stack.canAdd
             ? [
                 { name: 'keep', label: COPY.keep },
                 { name: 'skip', label: COPY.skip },
@@ -266,7 +266,7 @@ export function StarterFooter({
         icon="check"
         label={COPY.keep}
         loading={stack.pending}
-        disabled={off || !stack.editable}
+        disabled={off || !stack.canAdd}
         minHeight={56}
         onPress={stack.keep}
       />

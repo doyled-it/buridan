@@ -25,10 +25,3 @@ export function FormFooter(p: { form: IdeaForm }): ReactElement {
     </>
   );
 }
-
-/** The read-only notice under the header. Nothing when the session can write. */
-export function ReadOnlyNotice(p: { form: IdeaForm }): ReactElement | null {
-  return p.form.readOnly ? (
-    <FormNotice text={COPY.extra.readOnly} testID="read-only-notice" />
-  ) : null;
-}

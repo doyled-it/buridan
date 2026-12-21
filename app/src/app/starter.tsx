@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import { useRouter } from 'expo-router';
-import { FormNotice, FormScreen } from '../ideas/components/FormScreen';
+import { FormScreen } from '../ideas/components/FormScreen';
+import { ReadOnlyNotice } from '../ideas/components/ReadOnlyNotice';
 import { StarterFooter, StarterStack } from '../ideas/components/StarterStack';
 import { COPY } from '../ideas/copy';
 import { useStarterStack } from '../ideas/use-starter-stack';
@@ -37,7 +38,7 @@ export default function StarterRoute(): ReactElement {
     <FormScreen
       title={COPY.starter.title}
       onClose={done}
-      notice={stack.editable ? undefined : <FormNotice text={COPY.extra.readOnly} />}
+      notice={stack.canAdd ? undefined : <ReadOnlyNotice />}
       footer={<StarterFooter stack={stack} onDone={done} />}
     >
       <StarterStack stack={stack} />

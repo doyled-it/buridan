@@ -19,12 +19,13 @@ import {
 import { Alert, BackHandler } from 'react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useToast } from '../ui/ToastHost';
+import { useCapabilities } from './capabilities';
 import { addedToast, COPY } from './copy';
 import { clearDraft, encodeRetry, getDraft, setDraft } from './draft-store';
 import { formReducer, isDirty, toSavePlan, validateForm } from './form-model';
 import type { FormAction, FormErrors, FormState } from './form-model';
 import { pendingSaves } from './pending-saves';
-import { useIdeasSession, useSnapshot } from './session';
+import { useIdeasSession } from './session';
 import type { IdeasSession, WriteOutcome } from './session';
 import { deleteIdea, saveIdea } from './write-flow';
 import type { SaveResult } from './write-flow';
@@ -77,7 +78,7 @@ export interface IdeaForm {
  */
 export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   const session = useIdeasSession();
-  const snapshot = useSnapshot();
+  const caps = useCapabilities();
   const router = useRouter();
   const navigation = useNavigation();
   const toast = useToast();
@@ -98,7 +99,9 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   const closed = useRef(false);
 
   const dirty = isDirty(state);
-  const readOnly = !snapshot.editable || readOnlyHit;
+  // The add form needs canAdd and the edit form canEdit; today both follow the same session state.
+  const mayWrite = state.mode === 'edit' ? caps.canEdit : caps.canAdd;
+  const readOnly = !mayWrite || readOnlyHit;
 
   // Latest values for the callbacks that outlive a render (the back button, the toast actions).
   const latest = useRef({ router, toast, navigation });

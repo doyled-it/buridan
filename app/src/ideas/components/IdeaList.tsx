@@ -12,8 +12,10 @@ export type IdeaListProps = {
   rows: IdeaRow[];
   /** True while the store reads; shows the skeleton in place of the rows and the empty element. */
   loading: boolean;
-  /** False renders the same cards with no swipe and no reaction buttons (a read-only copy). */
-  editable: boolean;
+  /** From `capabilities`. All false renders the same cards with no swipe and no reaction buttons. */
+  canEdit: boolean;
+  canReact: boolean;
+  canDelete: boolean;
   partnerName: string | null;
   /** Status lines by idea id, shown on the matching card (a save still being checked). */
   captions?: ReadonlyMap<string, string>;
@@ -35,7 +37,9 @@ type Actions = Pick<IdeaListProps, 'onEdit' | 'onDelete' | 'onReact' | 'onOverfl
 
 type RowProps = Actions & {
   row: IdeaRow;
-  editable: boolean;
+  canEdit: boolean;
+  canReact: boolean;
+  canDelete: boolean;
   partnerName: string | null;
   caption: string | undefined;
 };
@@ -47,7 +51,9 @@ type RowProps = Actions & {
 const Row = memo(
   function Row({
     row,
-    editable,
+    canEdit,
+    canReact,
+    canDelete,
     partnerName,
     caption,
     onEdit,
@@ -59,13 +65,15 @@ const Row = memo(
     return (
       <View style={{ marginBottom: theme.space[3] }}>
         <SwipeRow
-          enabled={editable}
+          enabled={canDelete}
           testID={`swipe-row-${row.id}`}
           onDelete={() => onDelete(row.id)}
         >
           <IdeaCard
             row={row}
-            editable={editable}
+            canEdit={canEdit}
+            canReact={canReact}
+            canDelete={canDelete}
             partnerName={partnerName}
             caption={caption}
             onEdit={onEdit}
@@ -80,7 +88,9 @@ const Row = memo(
   (a, b) =>
     a.row.stamp === b.row.stamp &&
     a.row.id === b.row.id &&
-    a.editable === b.editable &&
+    a.canEdit === b.canEdit &&
+    a.canReact === b.canReact &&
+    a.canDelete === b.canDelete &&
     a.partnerName === b.partnerName &&
     a.caption === b.caption,
 );
@@ -99,7 +109,9 @@ export const LIST_TUNING = { initialNumToRender: 12, windowSize: 7 } as const;
 export function IdeaList({
   rows,
   loading,
-  editable,
+  canEdit,
+  canReact,
+  canDelete,
   partnerName,
   captions,
   bottomInset = 0,
@@ -127,7 +139,9 @@ export function IdeaList({
     ({ item }: ListRenderItemInfo<IdeaRow>): ReactElement => (
       <Row
         row={item}
-        editable={editable}
+        canEdit={canEdit}
+        canReact={canReact}
+        canDelete={canDelete}
         partnerName={partnerName}
         caption={captions?.get(item.id)}
         onEdit={stableEdit}
@@ -136,7 +150,17 @@ export function IdeaList({
         onOverflow={stableOverflow}
       />
     ),
-    [editable, partnerName, captions, stableEdit, stableDelete, stableReact, stableOverflow],
+    [
+      canEdit,
+      canReact,
+      canDelete,
+      partnerName,
+      captions,
+      stableEdit,
+      stableDelete,
+      stableReact,
+      stableOverflow,
+    ],
   );
 
   const top = useMemo(

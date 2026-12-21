@@ -20,6 +20,8 @@ export type LinkNotesProps = {
   notesError?: string;
   onLink: (value: string) => void;
   onNotes: (value: string) => void;
+  /** The fields show their text and take no input. */
+  readOnly?: boolean;
 };
 
 export function LinkNotes(p: LinkNotesProps): ReactElement {
@@ -81,6 +83,7 @@ export function LinkNotes(p: LinkNotesProps): ReactElement {
                 p.onLink(value);
               }}
               error={p.linkError}
+              readOnly={p.readOnly}
               testID="link-input"
             />
             {tappable ? (
@@ -114,6 +117,7 @@ export function LinkNotes(p: LinkNotesProps): ReactElement {
             value={p.notes}
             onChangeText={p.onNotes}
             error={p.notesError}
+            readOnly={p.readOnly}
             multiline
             testID="notes-input"
           />

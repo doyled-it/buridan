@@ -5,8 +5,10 @@ import { ideaView } from '@buridan/core';
 import type { IdeaView } from '@buridan/core';
 import { ChangeKindPanel } from '../../ideas/components/ChangeKindPanel';
 import { FormFields } from '../../ideas/components/FormFields';
-import { FormFooter, ReadOnlyNotice } from '../../ideas/components/FormFooter';
+import { FormFooter } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
+import { ReadOnlyNotice } from '../../ideas/components/ReadOnlyNotice';
+import { useCapabilities } from '../../ideas/capabilities';
 import { COPY } from '../../ideas/copy';
 import { initialEdit } from '../../ideas/form-model';
 import { useSnapshot } from '../../ideas/session';
@@ -26,6 +28,10 @@ function focusNode(node: HostInstance | null): void {
 function EditForm(p: { view: IdeaView }): ReactElement {
   const theme = useTheme();
   const form = useIdeaForm(p.view.id, () => initialEdit(p.view));
+  const caps = useCapabilities();
+  // A copy that cannot write opens the idea as a view: no Save, Delete or Change kind at all. A
+  // session that turns read-only while the form is open keeps them, disabled, so nothing jumps.
+  const viewOnly = useRef(!caps.canEdit).current;
   const actions = useEditActions(form, p.view);
   const labelsRow = useLabelsRow(form);
   const headingRef = useRef<HostInstance>(null);
@@ -43,40 +49,48 @@ function EditForm(p: { view: IdeaView }): ReactElement {
     <FormScreen
       title={COPY.extra.editTitle}
       onClose={form.close}
-      notice={<ReadOnlyNotice form={form} />}
-      footer={<FormFooter form={form} />}
+      notice={form.readOnly ? <ReadOnlyNotice /> : null}
+      footer={viewOnly ? undefined : <FormFooter form={form} />}
     >
-      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} {...labelsRow} />
-      <View style={{ gap: theme.space[3], paddingTop: theme.space[6] }}>
-        {actions.panelOpen ? (
-          <ChangeKindPanel
-            kinds={actions.otherKinds}
-            chosen={actions.chosen}
-            busy={form.busy}
-            onChoose={actions.choose}
-            onConfirm={actions.confirm}
-            onCancel={actions.closePanel}
-            headingRef={headingRef}
-          />
-        ) : actions.locked ? null : (
+      <FormFields
+        state={form.state}
+        dispatch={form.dispatch}
+        errors={form.errors}
+        readOnly={form.readOnly}
+        {...labelsRow}
+      />
+      {viewOnly ? null : (
+        <View style={{ gap: theme.space[3], paddingTop: theme.space[6] }}>
+          {actions.panelOpen ? (
+            <ChangeKindPanel
+              kinds={actions.otherKinds}
+              chosen={actions.chosen}
+              busy={form.busy}
+              onChoose={actions.choose}
+              onConfirm={actions.confirm}
+              onCancel={actions.closePanel}
+              headingRef={headingRef}
+            />
+          ) : actions.locked ? null : (
+            <Button
+              label={COPY.form.changeKind}
+              variant="secondary"
+              disabled={form.readOnly || !caps.canDelete}
+              onPress={actions.openPanel}
+              buttonRef={toggleRef}
+              testID="change-kind"
+            />
+          )}
           <Button
-            label={COPY.form.changeKind}
-            variant="secondary"
-            disabled={form.readOnly}
-            onPress={actions.openPanel}
-            buttonRef={toggleRef}
-            testID="change-kind"
+            label={COPY.extra.deleteIdea}
+            icon="trash-2"
+            variant="destructive"
+            disabled={form.readOnly || !caps.canDelete}
+            onPress={actions.remove}
+            testID="delete-idea"
           />
-        )}
-        <Button
-          label={COPY.extra.deleteIdea}
-          icon="trash-2"
-          variant="destructive"
-          disabled={form.readOnly}
-          onPress={actions.remove}
-          testID="delete-idea"
-        />
-      </View>
+        </View>
+      )}
     </FormScreen>
   );
 }

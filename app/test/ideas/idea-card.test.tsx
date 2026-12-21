@@ -71,7 +71,9 @@ function card(
     <ThemeProvider scheme="light">
       <IdeaCard
         row={row}
-        editable={o.editable ?? true}
+        canEdit={o.editable ?? true}
+        canReact={o.editable ?? true}
+        canDelete={o.editable ?? true}
         partnerName={o.partnerName === undefined ? 'Alex' : o.partnerName}
         caption={o.caption}
         {...h}
