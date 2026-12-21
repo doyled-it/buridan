@@ -175,18 +175,21 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
     case 'confirm':
     case 'confirming':
     case 'paired':
-      // Task 19 draws these. The seam gets the view (name and model, never the code) and the clock.
-      body =
-        m.prompt === null ? null : (
-          <InvitePrompts
-            view={m.prompt.view}
-            shownAtMs={m.prompt.shownAtMs}
-            nowMs={m.nowMs}
-            onAnswered={m.onAnswered}
-          />
-        );
-      footer = m.screen === 'paired' ? null : cancelButton();
-      break;
+      // The prompts draw their own frame (their own title and pinned actions). They get the view
+      // (name and model, never the code), the clock and the way out.
+      return m.prompt === null ? (
+        <PairingFrame title={COPY.invite.title} onClose={m.cancel}>
+          {null}
+        </PairingFrame>
+      ) : (
+        <InvitePrompts
+          view={m.prompt.view}
+          shownAtMs={m.prompt.shownAtMs}
+          nowMs={m.nowMs}
+          onAnswered={m.onAnswered}
+          onCancel={m.cancel}
+        />
+      );
     default: {
       const never: never = m.screen;
       throw new Error(`unhandled invite screen: ${String(never)}`);

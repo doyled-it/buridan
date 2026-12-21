@@ -480,12 +480,13 @@ describe('invite route', () => {
     expect(count('startInviting')).toBe(before + 2);
   });
 
-  it('keeps a typed seam for the prompt states and renders nothing of its own for them', async () => {
+  it('hands the prompt states to the prompts, which draw their own frame and actions', async () => {
     await render(wrap());
     await emit({ kind: 'allow', name: 'Sam', model: 'Pixel 8' });
     expect(screen.getByTestId('prompt-stub')).toBeTruthy();
     expect(screen.queryByTestId('qr-tile', ANY)).toBeNull();
-    expect(screen.getByRole('button', { name: COPY.invite.cancel })).toBeTruthy();
+    // The route adds no Cancel of its own here: Allow and Don't allow (Task 19) are the actions.
+    expect(screen.queryByRole('button', { name: COPY.invite.cancel })).toBeNull();
   });
 
   it('after a prompt the holder never carries the old code back', async () => {

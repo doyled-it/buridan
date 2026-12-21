@@ -326,6 +326,14 @@ export const COPY = {
     peerFullTitle: 'Full text from the other phone',
     // Ends a name or model that was cut short.
     ellipsis: '\u2026',
+    // ---- the Allow and Yes/No prompts (Task 19, no mockup text for these) ----
+    // Spoken at the start and at 30 seconds, in place of the invite code's own announcements.
+    requestExpiresAnnounceStart: 'This request expires in 2 minutes',
+    requestExpiresAnnounce30: 'This request expires in 30 seconds',
+    answerAnnounceStart: 'Answer within 2 minutes',
+    answerAnnounce30: 'Answer within 30 seconds',
+    // The question when the other phone's model is unreadable (the design's line names the model).
+    confirmQuestionNoModel: (name: string) => `Does ${name}'s phone say this?`,
     // ---- scan and camera permission ----
     cameraPill: 'Camera on. No photos are taken.',
     permissionTitle: 'Camera',
