@@ -235,7 +235,8 @@ describe('PeerCard', () => {
     mockFontScale(1);
     await render(wrap(<PeerCard name={long} model="Pixel 9" onLongPress={onLongPress} />));
     const shown = screen.getByTestId('peer-name');
-    expect(shown.props.numberOfLines).toBe(1);
+    // Clipped by the sanitiser with an ellipsis, never by a line limit (the a11y audit forbids one).
+    expect(shown.props.numberOfLines).toBeUndefined();
     expect(String(shown.props.children).length).toBeLessThan(long.length);
     expect(screen.getByText('Pixel 9')).toBeTruthy();
     expect(screen.queryByTestId('peer-dialog')).toBeNull();
@@ -296,7 +297,7 @@ describe('PeerCard', () => {
     const width = (): number =>
       Object.assign({}, ...[screen.getByTestId('qr-tile').props.style].flat(5)).width;
     const before = width();
-    expect(screen.getByTestId('peer-name').props.numberOfLines).toBe(1);
+    expect(screen.getByTestId('peer-name').props.numberOfLines).toBeUndefined();
     await screen.unmount();
     mockFontScale(2);
     await render(wrap(tree));

@@ -1,8 +1,8 @@
 // The other phone's name and model on the Allow, Yes/No and paired screens (design 6.2 and 9). Both are
 // text the other phone chose, so they pass through `sanitisePeerText` before they are drawn: plain text,
 // no control or bidirectional characters, clipped for display. A long press opens the full cleaned
-// text in a modal dialog. At large text the lines wrap instead of clipping (the sanitiser already caps
-// the length, so the wrap is bounded).
+// text in a modal dialog. The lines always wrap and never clip with a line limit (the sanitiser already
+// caps the length at 40 and 60 code points, so the wrap is bounded, and the audit forbids `numberOfLines`).
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
-import { useLargeText, useTheme } from '../../theme/theme';
+import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
 import { PEER_FALLBACK, PEER_MODEL_MAX, sanitisePeerText, type PeerText } from '../peer-text';
@@ -36,7 +36,6 @@ export function PeerCard(p: {
   onLongPress?: () => void;
 }): ReactElement {
   const theme = useTheme();
-  const large = useLargeText();
   const win = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const cardRef = useRef<HostInstance>(null);
@@ -48,7 +47,6 @@ export function PeerCard(p: {
   // A model with nothing visible comes back as the name fallback, which is not a phone model, so the
   // line (and the accessible name's model part) is left out.
   const modelText = model !== null && model.full !== PEER_FALLBACK ? model : null;
-  const lines = large ? undefined : 1;
 
   useEffect(() => {
     if (open === wasOpen.current) return;
@@ -83,16 +81,11 @@ export function PeerCard(p: {
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <AppText
-          testID="peer-name"
-          numberOfLines={lines}
-          ellipsizeMode="tail"
-          style={{ fontFamily: fontFamilies.bodyBold }}
-        >
+        <AppText testID="peer-name" style={{ fontFamily: fontFamilies.bodyBold }}>
           {shown(name)}
         </AppText>
         {modelText === null ? null : (
-          <AppText testID="peer-model" tone="ink2" numberOfLines={lines} ellipsizeMode="tail">
+          <AppText testID="peer-model" tone="ink2">
             {shown(modelText)}
           </AppText>
         )}

@@ -38,9 +38,20 @@ export function QrTile(p: { holder: QrHolder; veiled: boolean; blank: boolean })
   const fade = useRef(new Animated.Value(p.veiled ? 1 : 0)).current;
 
   const { veiled } = p;
+  const entered = useRef(false);
   useEffect(() => {
+    const first = !entered.current;
+    entered.current = true;
     if (!veiled) {
       fade.setValue(0);
+      return;
+    }
+    // A tile that mounts already veiled starts at full fade: there is nothing to animate, and the
+    // reduced motion flag is not known yet on the first render.
+    if (first) return;
+    // Reduced motion: the veil is there at once. No timing runs, so nothing moves or fades.
+    if (reduced) {
+      fade.setValue(1);
       return;
     }
     const run = Animated.timing(fade, {
@@ -51,7 +62,7 @@ export function QrTile(p: { holder: QrHolder; veiled: boolean; blank: boolean })
     });
     run.start();
     return () => run.stop();
-  }, [veiled, fade]);
+  }, [veiled, reduced, fade]);
 
   const matrix = p.blank || p.veiled ? null : p.holder.matrix();
   // Keyed on the matrix object, so a countdown tick does not rebuild the path. A cleared holder gives a

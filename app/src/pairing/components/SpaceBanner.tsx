@@ -187,7 +187,7 @@ export function SpaceBanner(p: { readOnly?: boolean; plainLine?: boolean }): Rea
             <Icon name="triangle-alert" size={22} color={theme.colors.cut} />
           </View>
           <View style={{ flex: 1 }}>
-            <AppText style={{ color: theme.colors.cut }}>{failureText}</AppText>
+            <AppText>{failureText}</AppText>
           </View>
         </View>
       )}
