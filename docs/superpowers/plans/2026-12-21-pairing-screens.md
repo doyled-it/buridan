@@ -505,18 +505,18 @@ Joiner (route `pair/join`): pre-scan (only when the phone holds ideas) then perm
 - [ ] **Step 4:** Re-run. Expect PASS.
 - [ ] **Step 5:** `pnpm check`; commit `feat(app): show the ended space and let the person delete the copy`.
 
-### Task 29: Start a new list from an ended space (gated on root)
+### Task 29: Start a new list from an ended space
 
-**Tier:** Sonnet medium. **Review:** Opus 4.8 **high** (could lose the read-only copy). **Gate:** do not start until root records a decision on Appendix 4. The real runtime offers no way to pair again while keeping the ended copy (`pairing-session.ts:188` needs `mode === 'solo'`; `startNewList()` is only for lost-key boot states).
+**Tier:** Sonnet medium. **Review:** Opus 4.8 **high** (could lose the read-only copy). **Decision (owner, 2026-12-21):** option (a), see Decisions recorded. The real runtime offers no way to pair again while keeping the ended copy (`pairing-session.ts:188` needs `mode === 'solo'`; `startNewList()` is only for lost-key boot states).
 
-**Files:** depends on the decision: (a) Modify `app/src/runtime/app-session.ts` (a new additive operation that archives the ended copy as a solo "ideas from before" record the existing `soloCopy()` path reads) with its own tests in `app/test/runtime/`, or (b) only `app/src/pairing/components/EndedPanel.tsx` (Start a new list becomes confirm then `deleteThisCopy()` with the warning that the old copy is deleted, and Add all is unavailable).
+**Files:** Modify `app/src/runtime/app-session.ts` (a new additive operation that archives the ended copy as a solo "ideas from before" record the existing `soloCopy()` path reads) with its own tests in `app/test/runtime/`, and `app/src/pairing/components/EndedPanel.tsx`.
 
-**Interfaces:** (a) `AppSession.archiveEndedAndStartSolo(): Promise<void>`; (b) none new. Either way the button is named by outcome and confirmed.
+**Interfaces:** `AppSession.archiveEndedAndStartSolo(): Promise<void>`. The button is named by outcome and confirmed.
 
-- [ ] **Step 1: Tests.** (a) `the ended copy survives as the earlier ideas and mode becomes solo`; `Add all offers those ideas after the next pairing`; `a kill halfway leaves either the old state or the new, never neither`; (b) `the warning names that the old copy will be deleted`; both: `a double tap runs once`.
+- [ ] **Step 1: Tests.** `the ended copy survives as the earlier ideas and mode becomes solo`; `Add all offers those ideas after the next pairing`; `a kill halfway leaves either the old state or the new, never neither` (kill the process at every commit boundary of the operation; required); `no key or roster of the ended space survives in the new solo state`; `a double tap runs once`.
 - [ ] **Step 2:** Run the new test files. Expect FAIL.
-- [ ] **Step 3: Implement** per the recorded decision.
-- [ ] **Step 4:** Re-run plus `pnpm --filter @buridan/app exec jest test/runtime`. Expect PASS. If (a) touches nothing in core, no relay simulation is needed; if it does, re-run `pnpm --filter @buridan/relay test`.
+- [ ] **Step 3: Implement** the operation as one atomic `Store.commit` where the store allows it.
+- [ ] **Step 4:** Re-run plus `pnpm --filter @buridan/app exec jest test/runtime`. Expect PASS. If this touches nothing in core, no relay simulation is needed; if it does, re-run `pnpm --filter @buridan/relay test`.
 - [ ] **Step 5:** `pnpm check`; commit `feat(app): start a new list from an ended space`.
 
 ### Task 30: Your ideas from before and the Add all screen
@@ -547,7 +547,7 @@ Joiner (route `pair/join`): pre-scan (only when the phone holds ideas) then perm
 - [ ] **Step 4:** Re-run. Expect PASS.
 - [ ] **Step 5:** `pnpm check`; commit `feat(app): recovery screens for a lost or unreadable phone`.
 
-### Task 32: Screen-capture protection (optional, gated on root)
+### Task 32: Screen-capture protection (CLOSED: skipped in v0.1, owner and root 2026-12-21; do not build)
 
 **Tier:** Sonnet medium. **Review:** Opus 4.8 medium. **Gate:** only if root approves the dependency (design 9, owner approved it as optional). Installed by this task only: `pnpm --filter @buridan/app exec expo install expo-screen-capture` resolving to 58.0.6, pinned.
 
@@ -663,6 +663,22 @@ Joiner (route `pair/join`): pre-scan (only when the phone holds ideas) then perm
 12. `AppSessionPort` (`app/src/ideas/session.ts:15`) omits `leave`, `banner`, `soloCopy`, `endedCopy`, `status`, `unreachableSince`, `deleteThisCopy` and `startNewSpace`; the Us adapter (Task 3) covers them instead of widening the ideas adapter.
 13. The "start a new space" offer timing: design 7.2 (24 hours across 3 launches) versus the runtime (`app-session.ts:484`, `:1027`: any `cannot_reach`). Appendix 18.
 14. Us sheet "name (editable)" (design 6.4) has no runtime support (`app-session.ts:907`). Appendix 19.
+
+## Decisions recorded 2026-12-21
+
+The owner decided items 4 and 19 of the Appendix below (2026-12-21); root decided the rest. These bind the build and replace the recommendations where they differ.
+
+1. Runtime additions (`Launch.pairing`, `AppSession.notices()`): approved, but not added to PR #33 (its head is under the owner's phone test). Tasks 1 and 2 are the first tasks of `feat/pairing-screens`, each with an Opus 4.8 high review.
+2. Appendix 2 confirmed: the alarm-sheet memory is UI state only in `buridan-ui.db` through `openNamedDb`, excluded from backup.
+3. Appendix 4 (owner): option (a). Start a new list from an ended space archives the ended copy as the solo "your ideas from before" record and goes solo; Add all offers those ideas after the next pairing. Task 29 is ungated, high review, and its kill-halfway test is a must.
+4. Appendix 19 (owner): the Us sheet shows names read-only in v0.1. Renaming is deferred until after the two weeks of real use; no rename API is added.
+5. Appendix 18: the runtime rule stands (owner ruling: a banner only, never a lock, offer a new space). Design 7.2's 24-hour timing is superseded.
+6. Appendix 11: `expo-screen-capture` is skipped in v0.1. Task 32 is closed and not built.
+7. Appendix 10: Add all copies ideas only, with the design's "N are already on our list. Skip them?" offer, yes by default.
+8. Appendix 7: if `qr` or `expo-camera` needs a polyfill, a native config change or any extra dependency under Hermes, stop and ask root.
+9. Appendix 5: an explicit Deny or No behaves like expiry: a fresh QR plus the design's "Pairing did not finish. Nothing was shared." notice.
+10. Every other Appendix recommendation stands.
+11. Owner away from home: the LAN scan row (Mac and phone on one network) waits until they are back and does not block other tasks.
 
 ## Appendix: decisions and ambiguities for root
 
