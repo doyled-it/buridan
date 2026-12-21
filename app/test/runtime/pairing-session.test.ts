@@ -329,6 +329,54 @@ describe('what the screens see', () => {
     expect(inviterSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('cancel after a failed attempt clears the failed view and tells each subscriber once', async () => {
+    const t = await soloPhone();
+    const jn = fakeJoiner();
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    jn.seen.ui?.showStartOver('welcome_rejected', 'bad_mac');
+    expect(last(t.views).kind).toBe('failed');
+    const seen: PairingView[] = [];
+    // A late subscriber is replayed the failed view first.
+    t.pairing.subscribe((v) => seen.push(v));
+    expect(seen.map((v) => v.kind)).toEqual(['failed']);
+    t.pairing.cancel();
+    expect(seen.map((v) => v.kind)).toEqual(['failed', 'idle']);
+    expect(last(t.views)).toEqual({ kind: 'idle' });
+    // A route that opens now starts clean: nothing is replayed.
+    const reopened: PairingView[] = [];
+    t.pairing.subscribe((v) => reopened.push(v));
+    expect(reopened).toEqual([]);
+    // A second cancel changes nothing.
+    t.pairing.cancel();
+    expect(seen.map((v) => v.kind)).toEqual(['failed', 'idle']);
+  });
+
+  it('cancel with no attempt and an idle view notifies nobody', async () => {
+    const t = await soloPhone();
+    const seen: PairingView[] = [];
+    t.pairing.subscribe((v) => seen.push(v));
+    t.pairing.cancel();
+    expect(seen).toEqual([]);
+    expect(t.views).toEqual([]);
+  });
+
+  it('cancel after a paired view leaves it alone', async () => {
+    const t = await soloPhone();
+    const jn = fakeJoiner();
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    jn.seen.ui?.showConfirming('Sam');
+    jn.seen.ui?.showPaired('Sam');
+    await flush();
+    expect(last(t.views)).toEqual({ kind: 'paired', name: 'Sam', model: null });
+    const count = t.views.length;
+    t.pairing.cancel();
+    await flush();
+    expect(t.views).toHaveLength(count);
+    expect(last(t.views).kind).toBe('paired');
+  });
+
   it('a join attempt that failed is a notice on the QR, the pairing goes on', async () => {
     const t = await soloPhone();
     const inv = fakeInviter();

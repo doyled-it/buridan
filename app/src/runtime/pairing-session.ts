@@ -470,7 +470,11 @@ export function createPairingSession(p: {
 
   function cancel(): void {
     const a = attempt;
-    if (a === null) return;
+    if (a === null) {
+      // A failed attempt is already over; closing the route clears its view.
+      if (view.kind === 'failed') show({ kind: 'idle' });
+      return;
+    }
     finish(a);
     show({ kind: 'idle' });
   }
