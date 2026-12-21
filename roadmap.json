@@ -557,7 +557,7 @@
     {
       "id": "db-scrub",
       "title": "Scrub old keys from the phone database",
-      "detail": "After Start a new list, Leave or Wipe this copy, the old couple key and roster rows can stay in SQLite free pages and the WAL until the file is next compacted (SqlStore.dropSync and wipe skip VACUUM). Add a scrub in the core SqlStore and a clearEnded step, re-run the relay simulation, and check on the owner's Android phone that the old key bytes are gone from the file. Found in the app-runtime and pairing-screens final reviews; added by the owner 2026-12-21 as a v0.1 issue before the two weeks of real use. Touches key storage, so its review runs at high effort.",
+      "detail": "After Start a new list, Leave or Wipe this copy, the old couple key and roster rows can stay in SQLite free pages and the WAL until the file is next compacted (SqlStore.dropSync and wipe skip VACUUM). Add a scrub in the core SqlStore and a clearEnded step, re-run the relay simulation, and check on the owner's Android phone that the old key bytes are gone from the file. Found in the app-runtime and pairing-screens final reviews; added by the owner 2026-12-21 as a v0.1 issue before the two weeks of real use. Touches key storage, so its review runs at high effort. Gate S here is that Android phone check only, as app-runtime narrows it; there is no new screen.",
       "epic": "app",
       "release": "v0.1",
       "status": "to_do",
@@ -765,7 +765,7 @@
     {
       "id": "launch-site",
       "title": "Website, privacy policy and store listings",
-      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey; meet the Google Play product requirements in force from February 15, 2027 (memory under the P90 thresholds, R8 shrinking if DEX passes 10 MB; see docs/research/07-google-play-requirements.md); set the App Store id for the iOS update-needed link (Android uses market://details?id=com.doyledit.buridan).",
+      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey; meet the Google Play product requirements in force from February 15, 2027 (memory under the P90 thresholds, R8 shrinking if DEX passes 10 MB; see docs/research/07-google-play-requirements.md); set the numeric App Store ID for the app's update-needed link on iOS (the update notice built in pairing-screens) (Android uses market://details?id=com.doyledit.buridan).",
       "epic": "launch",
       "status": "to_do",
       "depends_on": [
