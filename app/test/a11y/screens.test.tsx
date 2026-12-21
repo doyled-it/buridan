@@ -3,8 +3,8 @@
 // motion on and off and on both platforms' touch minimums, and `auditTree` reads the result. The
 // helpers and their blind spots are described in ./helpers.ts.
 
-import { useEffect, type ReactElement } from 'react';
-import { AccessibilityInfo, Animated, Platform, View } from 'react-native';
+import type { ReactElement } from 'react';
+import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import ReactNative from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { LIMITS, STARTER_IDEAS, opKey } from '@buridan/core';
@@ -182,12 +182,21 @@ function wrap(env: Env, node: ReactElement): ReactElement {
   );
 }
 
+// The toast is raised by a press, as in the app. Raised on mount it would beat the reduced motion
+// flag, which the system answers a moment after the first render.
 function Shower(): ReactElement {
   const toast = useToast();
-  useEffect(() => {
-    toast.show({ message: 'Deleted Pho.', actionLabel: COPY.undo, onAction: () => undefined });
-  }, [toast]);
-  return <View />;
+  return (
+    <Pressable
+      testID="show-toast"
+      accessibilityRole="button"
+      accessibilityLabel="Show the toast"
+      style={{ minHeight: 56, minWidth: 56 }}
+      onPress={() =>
+        toast.show({ message: 'Deleted Pho.', actionLabel: COPY.undo, onAction: () => undefined })
+      }
+    />
+  );
 }
 
 type Scene = { name: string; run: (env: Env, visit: Visit) => Promise<void> };
@@ -393,7 +402,11 @@ const SCENES: Scene[] = [
   },
   {
     name: 'toast',
-    run: async (env, visit) => show(env, 'toast', visit, <Shower />, createFakeSession()),
+    run: async (env, visit) =>
+      show(env, 'toast', visit, <Shower />, createFakeSession(), async () => {
+        await fireEvent.press(screen.getByTestId('show-toast'));
+        expect(screen.getByTestId('toast')).toBeTruthy();
+      }),
   },
 ];
 
@@ -533,8 +546,18 @@ describe('ideas screens accessibility', () => {
   });
 
   it('with reduced motion on no component starts an Animated timing or spring', async () => {
-    const timing = jest.spyOn(Animated, 'timing');
-    const spring = jest.spyOn(Animated, 'spring');
+    // Recorded here, not read from `mock.calls`: the scene loop clears mocks between scenes.
+    const started: string[] = [];
+    const realTiming = Animated.timing;
+    const realSpring = Animated.spring;
+    jest.spyOn(Animated, 'timing').mockImplementation((...a) => {
+      started.push('timing');
+      return realTiming(...a);
+    });
+    jest.spyOn(Animated, 'spring').mockImplementation((...a) => {
+      started.push('spring');
+      return realSpring(...a);
+    });
     const envs = ALL_ENVS.filter((e) => e.reduced);
     let seen = 0;
     await eachEnv(envs, async (_env, scenes) => {
@@ -555,16 +578,54 @@ describe('ideas screens accessibility', () => {
       expect(screen.getAllByText(COPY.extra.delete).length).toBeGreaterThan(0);
       await view.unmount();
     });
-    expect(timing).not.toHaveBeenCalled();
-    expect(spring).not.toHaveBeenCalled();
+    expect(started).toEqual([]);
   }, 600_000);
 
-  // The starter card change is the one motion left out of the test above: under reduced motion
-  // StarterStack runs `Animated.timing` on a cross-fade (design 6.6 asks for a cross-fade), while this
-  // suite's rule is no timing or spring at all. Which one wins is the owner's call; see the task report.
-  it.todo(
-    'with reduced motion on a starter card change starts no Animated timing (cross-fade or instant swap?)',
-  );
+  // The starter card change is the one motion that stays under reduced motion, by design (6.6): the
+  // slide becomes a cross-fade. It must be opacity only: no transform on the card, one timing that
+  // drives the fade value (and nothing else), and no spring.
+  it('with reduced motion on a starter card change is an opacity-only cross-fade', async () => {
+    const timings: Array<{ value: { __getValue: () => number }; config: { toValue: number } }> = [];
+    const springs: unknown[] = [];
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+      timings.push({
+        value: value as unknown as { __getValue: () => number },
+        config: config as { toValue: number },
+      });
+      // Held still: no frame runs, so the fade stays at the value the card entered with.
+      return { start: () => undefined, stop: () => undefined, reset: () => undefined } as never;
+    });
+    jest.spyOn(Animated, 'spring').mockImplementation((...a) => {
+      springs.push(a);
+      return { start: () => undefined, stop: () => undefined, reset: () => undefined } as never;
+    });
+    await eachEnv([{ os: 'ios', scheme: 'light', scale: 1, reduced: true }], async (e) => {
+      const view = await renderWithSession(wrap(e, <StarterRoute />), createFakeSession());
+      await screen.findByTestId('starter-name');
+      const motion = (): Record<string, unknown> =>
+        StyleSheet.flatten(
+          screen.getByTestId('starter-card-motion').props.style as never,
+        ) as Record<string, unknown>;
+      const first = String(screen.getByTestId('starter-name').props.children);
+      expect(motion()).toMatchObject({ opacity: 1 });
+      expect(motion()['transform']).toBeUndefined();
+      // Opening the screen is not a card change.
+      expect(timings).toHaveLength(0);
+
+      await fireEvent.press(screen.getByTestId('starter-skip'));
+      await act(async () => {});
+      expect(String(screen.getByTestId('starter-name').props.children)).not.toBe(first);
+
+      // The new card enters at opacity 0 and the one timing fades the same value up to 1.
+      expect(motion()).toMatchObject({ opacity: 0 });
+      expect(motion()['transform']).toBeUndefined();
+      expect(timings).toHaveLength(1);
+      expect(timings[0]?.config.toValue).toBe(1);
+      expect(timings[0]?.value.__getValue()).toBe(0);
+      expect(springs).toEqual([]);
+      await view.unmount();
+    });
+  });
 
   it('every IconName used for an icon-only button has an accessibilityLabel', async () => {
     const used = new Map<string, Set<string>>();
