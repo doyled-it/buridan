@@ -12,6 +12,7 @@ import type { Launch } from '../../src/runtime/launch';
 import { RootShell, routeGuards } from '../../src/shell/RootShell';
 import Tonight from '../../src/app/(tabs)/tonight';
 import History from '../../src/app/(tabs)/history';
+import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { ThemeProvider } from '../../src/theme/theme';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { COPY } from '../../src/ideas/copy';
@@ -40,7 +41,7 @@ jest.mock('expo-router', () => {
   Stack.Screen = ({ name }: { name: string }) => R.createElement(T, null, `screen:${name}`);
   const Link = ({ href, children }: { href: string; children?: ReactNode }) =>
     R.createElement(T, { accessibilityRole: 'link', accessibilityHint: href }, children);
-  return { Stack, Link, useRouter: () => ({ push: jest.fn() }) };
+  return { Stack, Link, useRouter: () => ({ push: jest.fn() }), useFocusEffect: () => undefined };
 });
 
 jest.mock('expo-router/native-tabs', () => {
@@ -77,6 +78,8 @@ jest.mock('react-native-svg', () => {
     Ellipse: make('ellipse'),
     G: make('g'),
     Path: make('path'),
+    Circle: make('circle'),
+    Polyline: make('polyline'),
     Rect: make('rect'),
   };
 });
@@ -132,6 +135,7 @@ describe('the root layout', () => {
       'screen:starter',
       'screen:pair/invite',
       'screen:pair/join',
+      'screen:us',
     ]);
   });
 
@@ -146,6 +150,7 @@ describe('the root layout', () => {
       'screen:starter',
       'screen:pair/invite',
       'screen:pair/join',
+      'screen:us',
     ]);
     expect(screens('protected-false')).toEqual(['screen:onboarding']);
   });
@@ -219,21 +224,35 @@ describe('the Tonight and History placeholders', () => {
     else process.env.EXPO_PUBLIC_RUNTIME_CHECK = saved;
   });
 
+  // Tonight carries the avatars button, which reads the Us adapter.
   const themed = (route: ReactElement): ReactElement => (
-    <ThemeProvider scheme="light">{route}</ThemeProvider>
+    <UsProvider session={adaptUs(createFakeSession())}>
+      <ThemeProvider scheme="light">{route}</ThemeProvider>
+    </UsProvider>
   );
 
+  // Tonight also draws the avatars button's icon (one more svg).
   it.each([
-    ['Tonight', Tonight],
-    ['History', History],
+    ['Tonight', Tonight, 2],
+    ['History', History, 1],
   ])(
     'Tonight and History render the placeholder line and the Buri image (%s)',
-    async (_n, Route) => {
+    async (_n, Route, svgs) => {
       await render(themed(<Route />));
       expect(screen.getByText(COPY.extra.pickingLater)).toBeTruthy();
-      expect(screen.getAllByTestId('svg-root')).toHaveLength(1);
+      expect(screen.getAllByTestId('svg-root')).toHaveLength(svgs);
     },
   );
+
+  it('Tonight carries the avatars button and History does not', async () => {
+    await render(themed(<Tonight />));
+    expect(screen.getByRole('button', { name: 'Us' })).toBeTruthy();
+    await act(async () => {
+      screen.unmount();
+    });
+    await render(themed(<History />));
+    expect(screen.queryByRole('button', { name: 'Us' })).toBeNull();
+  });
 
   it('the runtime-check link renders only with the flag', async () => {
     // The flag is read while Tonight renders (Metro folds it away in a build), so setting it here

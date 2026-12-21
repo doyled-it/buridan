@@ -1,5 +1,5 @@
 // The providers and the guarded Stack under the session gate (ideas-screens design 3, 14.7). The
-// order is fixed: the ideas adapter and the pairing seam need the launch, the theme needs nothing,
+// order is fixed: the ideas adapter, the pairing seam and the Us adapter need the launch, the theme needs nothing,
 // the fonts gate needs the theme for its background, and the toast host needs fonts and theme for
 // its text.
 
@@ -9,6 +9,7 @@ import { Stack, useRouter } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
 import { joinIntent } from '../pairing/join-intent';
 import { AppPairingProvider } from '../pairing/pairing-port';
+import { AppUsProvider } from '../pairing/us-session';
 import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/theme';
@@ -81,6 +82,7 @@ function Routes(): ReactElement {
         <Stack.Screen name="starter" options={formScreenOptions} />
         <Stack.Screen name="pair/invite" options={pairScreenOptions} />
         <Stack.Screen name="pair/join" options={pairScreenOptions} />
+        <Stack.Screen name="us" options={formScreenOptions} />
       </Stack.Protected>
     </Stack>
   );
@@ -90,13 +92,15 @@ export function RootShell(): ReactElement {
   return (
     <AppIdeasSessionProvider>
       <AppPairingProvider>
-        <ThemeProvider>
-          <FontsGate>
-            <ToastHost>
-              <Routes />
-            </ToastHost>
-          </FontsGate>
-        </ThemeProvider>
+        <AppUsProvider>
+          <ThemeProvider>
+            <FontsGate>
+              <ToastHost>
+                <Routes />
+              </ToastHost>
+            </FontsGate>
+          </ThemeProvider>
+        </AppUsProvider>
       </AppPairingProvider>
     </AppIdeasSessionProvider>
   );

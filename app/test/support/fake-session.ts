@@ -71,6 +71,12 @@ export interface FakeSession extends AppSessionPort, UsPort {
   readonly writes: OpDraft[];
   /** Applies drafts as the other device (its own counters, no entry in `writes`) and notifies once. */
   partnerWrites(build: (w: DraftWriter) => OpDraft[]): void;
+  /**
+   * The clock without the bump `nowMs()` makes. The Us adapter reads the time on every snapshot, and a
+   * read must not move the stamps of the writes a test makes (a contract test compares two runs that
+   * differ in how many notifications they see).
+   */
+  peekNowMs(): bigint;
   setMode(mode: Mode, boot?: BootState): void;
   setBanner(banner: Banner): void;
   setStatus(status: SyncStatus): void;
@@ -207,6 +213,7 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       notify();
     },
     writes,
+    peekNowMs: () => now,
     partnerWrites(build) {
       for (const draft of build(new DraftWriter(partnerClock))) apply(PARTNER_DEVICE, draft);
       notify();

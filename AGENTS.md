@@ -165,6 +165,11 @@ between two equally good haystacks.
 - The runtime check route carries "Add 500 test ideas" and "Add 5000 test ideas" buttons for the list
   performance checks. They exist only in a build made with `EXPO_PUBLIC_RUNTIME_CHECK=1`, like the rest
   of that route.
+- The Us sheet (`app/src/app/us.tsx`, logic in `app/src/pairing/us-model.ts` and `use-us-sheet.ts`, drawing in
+  `components/UsSheet.tsx`) and the avatars button (`components/UsHeaderButton.tsx`, in the Ideas header and
+  the Tonight toolbar) read the `UsSession` adapter. `AppUsProvider` is mounted in `RootShell`. The button's
+  name is `COPY.extra.usNeedsAttention` while a notice or banner is active. The partner's name is drawn only
+  by `PeerCard`; there is no rename control. Rows open reserved paths (`US_ROUTES`).
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
 - The ideas screens' phone and simulator checks, with their results, are in

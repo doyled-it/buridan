@@ -362,6 +362,14 @@ export const COPY = {
     clockWrongNoMinutes: "Your phone's clock looks wrong. Sync is paused until it is fixed.",
     // ---- the Us sheet (no mockup) ----
     usTitle: 'Us',
+    // The avatars button's name while a notice or banner is active. The badge dot is never the only
+    // signal, so the words are in the name.
+    usNeedsAttention: 'Us, needs attention',
+    // The join row on the Us sheet: the same words as the first-launch button.
+    usJoin: IDEAS_COPY.firstLaunch.alreadyStarted,
+    usPartnerLabel: 'Partner',
+    // The row that opens the read-only copy of an ended list.
+    usEndedEntry: 'See the ended list',
     you: 'You',
     partner: PEER_FALLBACK_CAPITAL,
     thisPhone: 'This phone',

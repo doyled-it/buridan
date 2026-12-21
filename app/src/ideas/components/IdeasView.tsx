@@ -26,6 +26,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ideaView, listIdeas } from '@buridan/core';
 import { Icon } from '../../icons/Icon';
+import { UsHeaderButton } from '../../pairing/components/UsHeaderButton';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
@@ -123,6 +124,9 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const [popover, setPopover] = useState<PopoverState>({ visible: false, anchor: null, id: null });
   const restoreFocusTo = useRef<HostInstance | null>(null);
   const addControl = useRef<HostInstance | null>(null);
+  const usControl = useRef<HostInstance | null>(null);
+  // True from the avatars button's press until focus is given back to it when the Us sheet closes.
+  const usOpened = useRef(false);
 
   const caps = useCapabilities();
   const { partnerName, model } = snapshot;
@@ -132,7 +136,8 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   // has already been through the whole pack. It is read again when this screen takes focus back.
   const { keys: skippedKeys, refresh: refreshSkipped } = useSkippedKeys(snapshot.selfDeviceId);
 
-  // After a screen pushed over this one closes, focus goes back to the add control (Q6). The first
+  // After a screen pushed over this one closes, focus goes back to the add control, or to the avatars
+  // button when the Us sheet was opened from it (Q6). The first
   // focus is the screen opening, which is not a return.
   const opened = useRef(false);
   useFocusEffect(
@@ -142,7 +147,9 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
         return;
       }
       refreshSkipped();
-      const node = findNodeHandle(addControl.current);
+      const back = usOpened.current ? usControl.current : addControl.current;
+      usOpened.current = false;
+      const node = findNodeHandle(back);
       if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
     }, [refreshSkipped]),
   );
@@ -281,6 +288,12 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
               />
             ) : null}
             {addPlus}
+            <UsHeaderButton
+              buttonRef={usControl}
+              onOpen={() => {
+                usOpened.current = true;
+              }}
+            />
           </View>
         </View>
       ) : null}

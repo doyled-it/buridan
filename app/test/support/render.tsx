@@ -11,7 +11,8 @@ import type { FakeSession } from './fake-session';
  */
 export async function renderWithSession(ui: ReactElement, fake: FakeSession = createFakeSession()) {
   const session = adaptSession(fake);
-  const us = adaptUs(fake);
+  // The Us adapter reads the time on every snapshot; it reads the fake's clock without moving it.
+  const us = adaptUs(Object.create(fake, { nowMs: { value: fake.peekNowMs } }) as FakeSession);
   const result = await render(
     <IdeasSessionProvider session={session}>
       <UsProvider session={us}>{ui}</UsProvider>
