@@ -8,6 +8,11 @@ import { useJoin } from '../../pairing/use-join';
 // drawing in `JoinScreen`. Nothing about the code is in the route's params or state.
 export default function JoinRoute(): ReactElement {
   const router = useRouter();
-  const join = useJoin(() => router.back());
+  // "See our list": the route is a modal over the tabs; `dismissTo('/')` pops back to the tab bar and
+  // selects the Ideas tab (the `(tabs)/index` route).
+  const join = useJoin(
+    () => router.back(),
+    () => router.dismissTo('/'),
+  );
   return <JoinScreen join={join} />;
 }

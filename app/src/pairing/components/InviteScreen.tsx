@@ -4,14 +4,8 @@
 // At 200 percent text the headline and the instruction are hidden so the code, the countdown and
 // Cancel stay on screen (design 10).
 
-import { useEffect, useRef, type ReactElement } from 'react';
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  findNodeHandle,
-  View,
-  type HostInstance,
-} from 'react-native';
+import type { ReactElement } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { useLargeText, useTheme } from '../../theme/theme';
@@ -23,24 +17,12 @@ import { InviteNotice } from './InviteNotice';
 import { InvitePrompts } from './InvitePrompts';
 import { PairingFrame } from './PairingFrame';
 import { QrTile } from './QrTile';
-
-/** Moves screen reader focus to `ref` once, when `active` turns true. */
-function useFocusWhen(active: boolean): React.RefObject<HostInstance | null> {
-  const ref = useRef<HostInstance | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    const node = findNodeHandle(ref.current);
-    if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
-  }, [active]);
-  return ref;
-}
+import { StartOverMessage } from './StartOverMessage';
 
 export function InviteScreen(p: { invite: InviteModel }): ReactElement {
   const theme = useTheme();
   const large = useLargeText();
   const m = p.invite;
-  const failed = m.screen === 'startover' || m.screen === 'unavailable';
-  const messageRef = useFocusWhen(failed);
 
   const cancelButton = (label: string = COPY.invite.cancel): ReactElement => (
     <Button label={label} variant="quiet" onPress={m.cancel} testID="invite-cancel" />
@@ -147,22 +129,7 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
     }
     case 'startover':
     case 'unavailable':
-      body = (
-        <View
-          ref={messageRef}
-          accessible
-          style={{ alignSelf: 'stretch', gap: theme.space[3], paddingTop: theme.space[4] }}
-        >
-          <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-start' }}>
-            <View style={{ paddingTop: 2 }}>
-              <Icon name="triangle-alert" size={20} color={theme.colors.cut} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AppText>{m.failureText ?? ''}</AppText>
-            </View>
-          </View>
-        </View>
-      );
+      body = <StartOverMessage text={m.failureText ?? ''} />;
       footer =
         m.screen === 'startover' ? (
           <>

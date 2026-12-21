@@ -1,6 +1,6 @@
 // The joiner route's body (design 6.3). It draws the states of `useJoin`: a wait while the camera
 // permission is read, the pre-scan notice, the permission panel, the dark scanner, and the seam for the
-// states after a scan (Task 22). Every word is from COPY.
+// states after a scan (`JoinerStates`, Task 22). Every word is from COPY.
 
 import type { ReactElement } from 'react';
 import { ActivityIndicator, StatusBar, View } from 'react-native';
@@ -8,7 +8,7 @@ import { AppText } from '../../theme/AppText';
 import { useTheme } from '../../theme/theme';
 import { COPY } from '../copy';
 import type { JoinModel } from '../use-join';
-import { JoinStates } from './JoinStates';
+import { JoinerStates } from './JoinerStates';
 import { PairingFrame } from './PairingFrame';
 import { PermissionPanel } from './PermissionPanel';
 import { PrescanActions, PrescanPanel } from './PrescanPanel';
@@ -68,7 +68,7 @@ export function JoinScreen(p: { join: JoinModel }): ReactElement {
     case 'paired':
     case 'startover':
     case 'unavailable':
-      return <JoinStates screen={m.screen} onClose={m.close} />;
+      return <JoinerStates screen={m.screen} states={m.states} onClose={m.close} />;
     default: {
       const never: never = m.screen;
       throw new Error(`unhandled join screen: ${String(never)}`);

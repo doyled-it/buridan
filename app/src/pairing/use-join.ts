@@ -10,11 +10,18 @@
 //  - Leaving (Close, Not now, the scanner's close, unmount) calls the port's `cancel` once per mount.
 //  - A phone that is already paired when the route opens leaves at once. Becoming paired during the
 //    attempt (the success path) does not: the paired screen is the route's own.
+//  - The states after a scan (Task 22): Cancel while waiting or checking is `giveUp()` once per state.
+//    A failed attempt stays the session's current view (the session has no attempt left to cancel), so
+//    "Start over" remembers that failed view as dismissed and the screen falls back to the entry step
+//    (pre-scan or scan), with the pre-scan gate reset; it also calls `cancel()` so a new `startJoining`
+//    is possible. "See our list" asks the route to open the Ideas tab, once.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { listIdeas } from '@buridan/core';
 import { useSnapshot } from '../ideas/session';
+import type { PairingView } from '../runtime/pairing-session';
+import type { JoinStatesModel } from './components/JoinerStates';
 import { joinerScreen, type JoinerScreen } from './flow-model';
 import { usePairing, usePairingView } from './pairing-port';
 import { usePairingPermission } from './use-pairing-permission';
@@ -37,13 +44,25 @@ export type JoinModel = {
   readonly onCode: (bytes: Uint8Array) => void;
   /** Cancel the session (once) and leave the route. Used by Close, Not now and the scanner close. */
   readonly close: () => void;
+  /** What the waiting, check, paired and start-over states draw and do. */
+  readonly states: JoinStatesModel;
 };
 
-export function useJoin(onClose: () => void): JoinModel {
+const IDLE: PairingView = { kind: 'idle' };
+
+export function useJoin(onClose: () => void, onSeeList: () => void): JoinModel {
   const port = usePairing();
-  const view = usePairingView();
+  const rawView = usePairingView();
   const snapshot = useSnapshot();
   const permission = usePairingPermission();
+
+  // A failed view the person dismissed with "Start over" reads as `idle`: the session keeps showing
+  // it (a failure leaves no attempt for `cancel` to clear), a new failure is a new object.
+  const [dismissed, setDismissed] = useState<PairingView | null>(null);
+  const dismissedRef = useRef<PairingView | null>(null);
+  const viewRef = useRef<PairingView>(rawView);
+  viewRef.current = rawView;
+  const view = rawView === dismissed ? IDLE : rawView;
 
   const n = listIdeas(snapshot.model).length;
   const [prescanDone, setPrescanDone] = useState(false);
@@ -132,6 +151,65 @@ export function useJoin(onClose: () => void): JoinModel {
     onClose();
   }, [cancelOnce, onClose]);
 
+  // ---- the states after a scan ----
+
+  // The inviter's name is known from the check view on; a later failure names them in its sentence.
+  const [seenName, setSeenName] = useState<string | null>(null);
+  const nowName =
+    view.kind === 'check' ? view.inviterName : view.kind === 'paired' ? view.name : null;
+  if (nowName !== null && nowName !== seenName) setSeenName(nowName);
+  const peerName = nowName ?? seenName;
+
+  // Cancel while waiting or checking: one `giveUp()` per state, so a double tap sends one.
+  const giveUpRef = useRef<string | null>(null);
+  const [giveUpKind, setGiveUpKind] = useState<string | null>(null);
+  const giveUp = useCallback((): void => {
+    const kind = viewRef.current.kind;
+    if (giveUpRef.current === kind) return;
+    giveUpRef.current = kind;
+    setGiveUpKind(kind);
+    void port.giveUp().catch(() => undefined);
+  }, [port]);
+
+  const startOver = useCallback((): void => {
+    const current = viewRef.current;
+    if (current.kind !== 'failed' || dismissedRef.current === current) return;
+    dismissedRef.current = current;
+    setDismissed(current);
+    giveUpRef.current = null;
+    setGiveUpKind(null);
+    setSeenName(null);
+    setPrescanDone(false);
+    port.cancel();
+  }, [port]);
+
+  const seeListRef = useRef(false);
+  const [seeListPending, setSeeListPending] = useState(false);
+  const onSeeListRef = useRef(onSeeList);
+  onSeeListRef.current = onSeeList;
+  const seeList = useCallback((): void => {
+    if (seeListRef.current) return;
+    seeListRef.current = true;
+    setSeeListPending(true);
+    onSeeListRef.current();
+  }, []);
+
+  const states: JoinStatesModel = {
+    peerName,
+    peerModel: view.kind === 'paired' ? view.model : null,
+    failure:
+      view.kind === 'failed'
+        ? view.welcomeCode === undefined
+          ? { reason: view.reason }
+          : { reason: view.reason, welcomeCode: view.welcomeCode }
+        : null,
+    giveUp,
+    giveUpPending: giveUpKind !== null && giveUpKind === view.kind,
+    startOver,
+    seeList,
+    seeListPending,
+  };
+
   return {
     screen,
     n,
@@ -142,5 +220,6 @@ export function useJoin(onClose: () => void): JoinModel {
     openSettings: permission.openSettings,
     onCode,
     close,
+    states,
   };
 }

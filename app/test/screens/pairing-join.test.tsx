@@ -1,5 +1,5 @@
 // The joiner's route (Task 21): the pre-scan notice with the live idea count, the permission step, the
-// scanner hand-off and the exits. The states after a scan are Task 22's; here only their shared frame.
+// scanner hand-off and the exits. The states after a scan are Task 22's (pairing-joiner-states.test.tsx).
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
@@ -263,7 +263,7 @@ describe('the permission step and the scanner', () => {
     expect(count('cancel')).toBe(1);
   });
 
-  it('a valid code goes to startJoining once and the states after it show the shared frame', async () => {
+  it('a valid code goes to startJoining once and the waiting state shows after it', async () => {
     mockPerm = perm('granted');
     const bytes = encodeQr({
       relayId: 0,
@@ -282,7 +282,7 @@ describe('the permission step and the scanner', () => {
     });
     expect(screen.queryByTestId('scanner')).toBeNull();
     expect(screen.getByTestId('pairing-close')).toBeTruthy();
-    expect(screen.getByTestId('join-states')).toBeTruthy();
+    expect(screen.getByText(COPY.check.waiting)).toBeTruthy();
   });
 });
 

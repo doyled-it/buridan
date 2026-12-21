@@ -29,9 +29,8 @@ import { peerName } from '../peer-display';
 import { usePairing } from '../pairing-port';
 import { AllowPrompt } from './AllowPrompt';
 import { ConfirmPrompt } from './ConfirmPrompt';
+import { PairedBody } from './PairedBody';
 import { PairingFrame } from './PairingFrame';
-import { PeerCard } from './PeerCard';
-import { PromptHeading } from './PromptParts';
 
 /** How a prompt ended without Allow or Yes: Don't allow, No, or the screen's own 2:00 timer. */
 export type InviteAnswer = 'deny' | 'no' | 'timeout';
@@ -144,7 +143,6 @@ function Confirming(p: { onCancel: () => void }): ReactElement {
 }
 
 function Paired(p: { name: string; model: string | null; onDone: () => void }): ReactElement {
-  const theme = useTheme();
   const name = peerName(p.name).text;
   return (
     <PairingFrame
@@ -152,16 +150,12 @@ function Paired(p: { name: string; model: string | null; onDone: () => void }): 
       onClose={p.onDone}
       footer={<Button label={COPY.paired.seeList} onPress={p.onDone} testID="paired-done" />}
     >
-      <View style={{ alignSelf: 'stretch', gap: theme.space[3] }}>
-        <PromptHeading text={COPY.paired.heading(name)} testID="paired-heading" />
-        <View style={{ gap: theme.space[1] }}>
-          <AppText variant="small" tone="ink2">
-            {COPY.paired.theirPhone}
-          </AppText>
-          <PeerCard name={p.name} model={p.model} />
-        </View>
-        <AppText tone="ink2">{COPY.paired.onItsWay(name)}</AppText>
-      </View>
+      <PairedBody
+        heading={COPY.paired.heading(name)}
+        name={p.name}
+        model={p.model}
+        line={COPY.paired.onItsWay(name)}
+      />
     </PairingFrame>
   );
 }
