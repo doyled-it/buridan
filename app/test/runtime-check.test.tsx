@@ -5,6 +5,9 @@ import type { Launch } from '../src/runtime/launch';
 import { LaunchProvider } from '../src/runtime/session-context';
 import { NodeSqlDb } from './runtime/session-fixtures';
 
+declare const __dirname: string;
+const path = jest.requireActual<{ join(...p: string[]): string }>('path');
+
 const FULL_ID = '0123456789abcdef0123456789abcdef';
 
 function fakeLaunch(over: Partial<Record<keyof AppSession, unknown>> = {}) {
@@ -99,6 +102,79 @@ describe('the runtime check screen', () => {
     await fireEvent.press(button('Add test idea'));
     await waitFor(() => expect(session.write).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText('Test idea added')).toBeTruthy());
+  });
+
+  it('the test-idea buttons render only when the flag is set', async () => {
+    // The screen is the flag's whole gate: Metro hides runtime-check.tsx without the flag, so the
+    // buttons are in the route tree and the bundle only in a flagged build.
+    const { launch } = fakeLaunch();
+    await show(launch);
+    expect(button('Add 500 test ideas')).toBeTruthy();
+    expect(button('Add 5000 test ideas')).toBeTruthy();
+
+    const file = path.join(__dirname, '..', 'src', 'app', 'runtime-check.tsx');
+    const blockedWith = (flag: string | undefined) => {
+      const saved = process.env.EXPO_PUBLIC_RUNTIME_CHECK;
+      if (flag === undefined) delete process.env.EXPO_PUBLIC_RUNTIME_CHECK;
+      else process.env.EXPO_PUBLIC_RUNTIME_CHECK = flag;
+      try {
+        let list: RegExp[] = [];
+        jest.isolateModules(() => {
+          const cfg = jest.requireActual<{ resolver: { blockList: RegExp | RegExp[] } }>(
+            '../metro.config.js',
+          );
+          list = Array.isArray(cfg.resolver.blockList)
+            ? cfg.resolver.blockList
+            : [cfg.resolver.blockList];
+        });
+        return list.some((re) => re.test(file));
+      } finally {
+        if (saved === undefined) delete process.env.EXPO_PUBLIC_RUNTIME_CHECK;
+        else process.env.EXPO_PUBLIC_RUNTIME_CHECK = saved;
+      }
+    };
+    expect(blockedWith(undefined)).toBe(true);
+    expect(blockedWith('1')).toBe(false);
+  });
+
+  it('Add 500 writes 500 ideaCreate drafts and shows progress', async () => {
+    const ideaCreate = jest.fn((_now: number, kind: string, fields: Record<string, unknown>) => ({
+      kind,
+      fields,
+    }));
+    const write = jest.fn(async () => ({ ok: true, counter: 1n }));
+    const { launch } = fakeLaunch({ drafts: () => ({ ideaCreate }), write });
+    await show(launch);
+
+    await fireEvent.press(button('Add 500 test ideas'));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(500));
+    await waitFor(() => expect(screen.getByText('Added 500 test ideas')).toBeTruthy());
+    expect(ideaCreate).toHaveBeenCalledTimes(500);
+
+    const calls = ideaCreate.mock.calls;
+    const names = new Set(calls.map((c) => c[2]['name']));
+    expect(names.size).toBe(500);
+    expect(calls[0]?.[2]['name']).toBe('Test idea 0002');
+    expect(new Set(calls.map((c) => c[1]))).toEqual(new Set(['eat', 'do', 'watch', 'chore']));
+    expect(new Set(calls.map((c) => c[2]['timeOfDay'])).size).toBe(4);
+  });
+
+  it('Add 500 stops at the first failed chunk and shows the error code', async () => {
+    let n = 0;
+    const write = jest.fn(async () =>
+      ++n === 30 ? { ok: false, reason: 'not_started' } : { ok: true, counter: 1n },
+    );
+    const { launch } = fakeLaunch({
+      drafts: () => ({ ideaCreate: jest.fn(() => ({ draft: true })) }),
+      write,
+    });
+    await show(launch);
+    await fireEvent.press(button('Add 500 test ideas'));
+    await waitFor(() =>
+      expect(screen.getByText('Test ideas stopped after 29 of 500: not_started')).toBeTruthy(),
+    );
+    expect(write).toHaveBeenCalledTimes(30);
+    expect(screen.queryByText('Added 500 test ideas')).toBeNull();
   });
 
   it('offers to create the identity on a first launch and shows no id', async () => {

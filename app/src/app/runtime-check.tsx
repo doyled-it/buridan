@@ -3,11 +3,12 @@
 // blockList (metro.config.js) hides this file, so it is in neither the route tree nor the bundle.
 // Plain text and plain buttons; it is not a screen of the product.
 import { createDeviceKeys } from '@buridan/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text } from 'react-native';
 import { useLaunch } from '../runtime/session-context';
 import {
   SCRATCH_DB_NAME,
+  addTestIdeas,
   readKillTestReport,
   runAtomicityTest,
   runColdStartTest,
@@ -45,6 +46,8 @@ export default function RuntimeCheck() {
   const [results, setResults] = useState<string[]>([]);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [ideaCount, setIdeaCount] = useState(0);
+  const [progress, setProgress] = useState<string | null>(null);
+  const bulkBusy = useRef(false);
 
   const say = useCallback((line: string) => setResults((r) => [...r, line]), []);
 
@@ -85,6 +88,30 @@ export default function RuntimeCheck() {
     };
   }
 
+  /** Bulk test ideas: chunks of 25, a progress line, stops and names the code at the first failure. */
+  function bulkAdd(count: number): () => void {
+    return act(async () => {
+      if (bulkBusy.current) return;
+      bulkBusy.current = true;
+      try {
+        const r = await addTestIdeas({
+          session,
+          count,
+          firstNameNumber: session.model().ideas.size + 1,
+          onProgress: (written, total) => setProgress(`Adding test ideas: ${written} of ${total}`),
+        });
+        setProgress(null);
+        say(
+          r.ok
+            ? `Added ${r.written} test ideas`
+            : `Test ideas stopped after ${r.written} of ${count}: ${r.code}`,
+        );
+      } finally {
+        bulkBusy.current = false;
+      }
+    });
+  }
+
   const boot = session.boot;
   const deviceId = session.self().deviceId.slice(0, 8);
 
@@ -117,6 +144,10 @@ export default function RuntimeCheck() {
           say(r.ok ? 'Test idea added' : `Test idea not added: ${r.reason}`);
         })}
       />
+
+      <Button label="Add 500 test ideas" onPress={bulkAdd(500)} />
+      <Button label="Add 5000 test ideas" onPress={bulkAdd(5000)} />
+      {progress === null ? null : <Text accessibilityLiveRegion="polite">{progress}</Text>}
 
       <Button
         label="Run store atomicity test"
