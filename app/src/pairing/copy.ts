@@ -321,6 +321,11 @@ export const COPY = {
     expiresAnnounce30: 'Expires in 30 seconds',
     starting: 'Getting your code ready',
     close: 'Close',
+    // ---- the other phone's name and model (PeerCard) ----
+    peerLongPressHint: 'Press and hold to read the full text',
+    peerFullTitle: 'Full text from the other phone',
+    // Ends a name or model that was cut short.
+    ellipsis: '\u2026',
     // ---- scan and camera permission ----
     cameraPill: 'Camera on. No photos are taken.',
     permissionTitle: 'Camera',
