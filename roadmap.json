@@ -1042,6 +1042,12 @@
       "title": "Three app issues built, waiting on the phone",
       "author": "claude",
       "text": "app-runtime (#33), ideas-screens (#35) and pairing-screens (#37, stacked) are built and reviewed with CI green; each waits on the owner's Android phone run and the iOS simulator. The owner approved the new pairing wording and added db-scrub, a v0.1 issue that clears old key traces from the phone database before the two weeks of real use."
+    },
+    {
+      "date": "Dec 21",
+      "title": "Token rules",
+      "author": "claude",
+      "text": "The owner set two token rules, recorded under orchestration.rules: a fresh Sonnet lead for each issue, closed when the issue is done, and a cap of two Opus 4.8 review rounds per task or final review (three for security, credential and privacy work)."
     }
   ],
   "agreed_by": "the owner",
@@ -1084,6 +1090,18 @@
       "parallel_epics": 2,
       "answered_by": "the owner",
       "answered_on": "2026-12-11"
-    }
+    },
+    "rules": [
+      {
+        "rule": "Fresh lead per issue: start a new Sonnet lead session for each issue and close it when that issue is done. Never re-brief one lead with issue after issue. Durable state stays in the roadmap and report files, so the next lead starts from those.",
+        "answered_by": "the owner",
+        "answered_on": "2026-12-21"
+      },
+      {
+        "rule": "Review cap: each task, and the final whole-feature review, gets its first Opus 4.8 review and at most one Opus 4.8 re-review of its fixes. Later rounds on the same task or final review go to Sonnet, or Haiku for a one-file fix. Security, credential and privacy work may take a third Opus 4.8 round (owner clarified 2026-12-21: per task, not per issue).",
+        "answered_by": "the owner",
+        "answered_on": "2026-12-21"
+      }
+    ]
   }
 }
