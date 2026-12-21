@@ -324,6 +324,10 @@ export const COPY = {
     // ---- scan and camera permission ----
     cameraPill: 'Camera on. No photos are taken.',
     permissionTitle: 'Camera',
+    // The OS permission prompt text. `app/app.json` carries the same literal (it cannot import
+    // this file); `app/test/pairing/camera-config.test.ts` asserts the two match.
+    cameraUsage:
+      "Buridan uses the camera only to read the code on your partner's phone. It does not take or keep photos.",
     permissionDenied:
       'The camera is off for Buridan, so it cannot read the code. Nothing is lost. You can turn it on in Settings.',
     permissionSettings:

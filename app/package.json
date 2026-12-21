@@ -15,6 +15,7 @@
   "dependencies": {
     "@buridan/core": "workspace:*",
     "expo": "~58.1.2",
+    "expo-camera": "58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-device": "~58.0.5",

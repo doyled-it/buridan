@@ -7,7 +7,19 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "plugins": ["expo-router", "./plugins/with-no-backup.js", "./plugins/with-dev-network.js"],
+    "plugins": [
+      "expo-router",
+      "./plugins/with-no-backup.js",
+      "./plugins/with-dev-network.js",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Buridan uses the camera only to read the code on your partner's phone. It does not take or keep photos.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
     "ios": {
       "bundleIdentifier": "com.doyledit.buridan"
     },
