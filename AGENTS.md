@@ -107,15 +107,18 @@ between two equally good haystacks.
 
 ## Build output and disk
 
-- Check free disk (`df -h ~`) before a native build. Under 20 GB, stop and tell the
-  owner instead of building.
-- Keep at most the latest build per variant in a `.scratch/` folder. Delete a build when
-  its task finishes or a newer build supersedes it. Once a build is done, keep only the
-  APK or app and its logs, not the scratch home or workspace copy.
-- Workers delete their own build output before reporting done, except the latest build
-  the owner still has to check, which they name in the report.
+- Native builds write to a `.scratch/` folder (any `.scratch/` folder is git-ignored).
+  Check free disk before a native build: if the Avail column of `df -h ~` is under
+  20 GB, stop and tell the owner instead of building.
+- Keep at most the latest build per variant. A newer build of the same variant
+  supersedes the old one, so delete the old one. When a build is done, delete its scratch
+  home and workspace copy and keep only the APK or app and its logs.
+- Workers (the agents a lead dispatches) delete their scratch home and workspace copies
+  before reporting done. The latest build the owner still has to check stays, and the
+  report names its path.
 - Never keep credentials (Expo token, google-services.json, signing keys) in a build
-  scratch folder. Keep them outside the repo in one private, git-ignored location with
-  mode 600, and pass them to scripts by path or environment variable.
+  scratch folder. Keep them in one private location outside the repo, with mode 600, and
+  pass them to scripts by path or environment variable.
 - Delete the simulator devices and emulator images you create once their test round is
-  done, and run `xcrun simctl delete unavailable`.
+  done, by UDID with `xcrun simctl delete <UDID>`. Run `xcrun simctl delete unavailable`
+  only when no other session is using simulators.
