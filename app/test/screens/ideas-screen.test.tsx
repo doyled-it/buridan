@@ -249,6 +249,21 @@ describe('the Ideas tab', () => {
     expect(cards()).toBe(1);
   });
 
+  it('two rapid delete actions on one card write one delete and one toast with the name', async () => {
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await add(fake, 'eat', { name: 'Thai takeout' });
+    await openIdeas(fake);
+    const card = screen.getByRole('button', { name: /Thai takeout/ });
+    const before = fake.writes.length;
+    await act(async () => {
+      card.props.onAccessibilityAction({ nativeEvent: { actionName: 'delete' } });
+      card.props.onAccessibilityAction({ nativeEvent: { actionName: 'delete' } });
+    });
+    expect(fake.writes.slice(before).filter((d) => d.type === OP.IDEA_DELETE)).toHaveLength(1);
+    expect(screen.getAllByText('Deleted Thai takeout.')).toHaveLength(1);
+    expect(screen.queryByText('Deleted .')).toBeNull();
+  });
+
   it('a label removed by the partner while selected as a filter clears that filter', async () => {
     const fake = createFakeSession({ partnerName: 'Alex' });
     const created = await fake.write(fake.drafts().labelCreate(Number(fake.nowMs()), 'Rainy day'));
@@ -420,6 +435,14 @@ describe('saves that may not have landed', () => {
     expect(mockPush).toHaveBeenLastCalledWith('/idea/new');
     expect(pendingSaves.takeRetry()).toBe('Thai takeout, extra spicy');
     expect(pendingSaves.takeRetry()).toBeNull();
+  });
+
+  it('the Checking status row shows on the Ideas tab and not on the search tab', async () => {
+    setPlatform('ios', '26.1');
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    await renderWithSession(app(<Search />), fake);
+    await act(async () => pendingSaves.add(opKey(SELF_DEVICE, 1), 'Pho', 'Pho'));
+    expect(screen.queryByText(COPY.unconfirmedTitle)).toBeNull();
   });
 
   it('a solo save that is not there is missing at once', async () => {

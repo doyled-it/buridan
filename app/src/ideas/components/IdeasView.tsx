@@ -153,10 +153,11 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     for (const id of pending.keys()) map.set(id, COPY.unconfirmedTitle);
     return map;
   }, [pending]);
+  // The status rows live on the Ideas tab only: that tab runs the watcher that settles them.
   const orphans = useMemo(
-    () => [...pending.values()].filter((p) => ideaView(model, p.ideaId) === undefined),
+    () => (tab ? [...pending.values()].filter((p) => ideaView(model, p.ideaId) === undefined) : []),
     // The model is mutated in place by sync; the snapshot version is what changes.
-    [pending, snapshot.version],
+    [tab, pending, snapshot.version],
   );
 
   const starterLeft = useMemo(
@@ -167,9 +168,15 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const addIdea = (): void => router.push('/idea/new');
   const edit = (id: string): void => router.push(`/idea/${id}`);
 
+  // Ids whose delete write is still running: a second tap or action on the same card is ignored.
+  const deleting = useRef(new Set<string>());
   const remove = (id: string): void => {
-    const name = String(ideaView(session.snapshot().model, id)?.fields['name'] ?? '');
+    const view = ideaView(session.snapshot().model, id);
+    if (view === undefined || view.deleted || deleting.current.has(id)) return;
+    const name = String(view.fields['name'] ?? '');
+    deleting.current.add(id);
     void deleteIdea(session, id).then((out) => {
+      deleting.current.delete(id);
       if (out.kind !== 'ok' && out.kind !== 'maybe_saved') {
         toast.show({ message: COPY.saveFailed });
         return;
