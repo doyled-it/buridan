@@ -9,6 +9,7 @@ import { FormScreen } from '../../ideas/components/FormScreen';
 import { initialCreate } from '../../ideas/form-model';
 import { pendingSaves } from '../../ideas/pending-saves';
 import { useIdeaForm } from '../../ideas/use-idea-form';
+import { useLabelsRow } from '../../ideas/use-labels-row';
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -28,6 +29,7 @@ export default function NewIdea(): ReactElement {
     if (retry !== null) return stateFromRetry(retry, base);
     return initialCreate({ ...base, initialName: first(params.initialName) });
   });
+  const labelsRow = useLabelsRow(form);
   return (
     <FormScreen
       title={COPY.form.newTitle}
@@ -35,7 +37,7 @@ export default function NewIdea(): ReactElement {
       notice={<ReadOnlyNotice form={form} />}
       footer={<FormFooter form={form} />}
     >
-      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} />
+      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} {...labelsRow} />
     </FormScreen>
   );
 }

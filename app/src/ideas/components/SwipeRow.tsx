@@ -51,6 +51,8 @@ export type SwipeRowProps = {
   onDelete: () => void;
   /** False renders the children alone: no responder, no hidden button. */
   enabled: boolean;
+  /** The revealed button's words. Defaults to "Delete" (the Labels sheet says "Remove"). */
+  actionLabel?: string;
   testID?: string;
 };
 
@@ -59,7 +61,13 @@ export type SwipeRowProps = {
  * accessibility actions. Only a mostly horizontal drag past a few points is captured, so a vertical drag
  * still scrolls the list. Under reduced motion the row jumps to its open or closed place.
  */
-export function SwipeRow({ children, onDelete, enabled, testID }: SwipeRowProps): ReactElement {
+export function SwipeRow({
+  children,
+  onDelete,
+  enabled,
+  actionLabel,
+  testID,
+}: SwipeRowProps): ReactElement {
   const theme = useTheme();
   const reduced = useReducedMotion();
   const x = useRef(new Animated.Value(0)).current;
@@ -148,7 +156,7 @@ export function SwipeRow({ children, onDelete, enabled, testID }: SwipeRowProps)
       >
         <Button
           variant="destructive"
-          label={COPY.extra.delete}
+          label={actionLabel ?? COPY.extra.delete}
           onPress={() => {
             settle(false);
             onDelete();

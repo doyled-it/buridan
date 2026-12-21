@@ -32,6 +32,8 @@ import type { SaveResult } from './write-flow';
 type SaveFailure = Extract<SaveResult, { status: 'failed' }>;
 
 export interface IdeaForm {
+  /** The key the draft is stored under: 'new', or the idea id of an edit. */
+  draftKey: string;
   state: FormState;
   dispatch: Dispatch<FormAction>;
   /** What to show next to each field: the checks once the person has tried to save, and a field a write named. */
@@ -297,6 +299,7 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   }
 
   return {
+    draftKey: key,
     state,
     dispatch,
     errors,

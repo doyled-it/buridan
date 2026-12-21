@@ -7,8 +7,10 @@ import type { IdeasSession } from '../../src/ideas/session';
 import {
   changeKind,
   confirmSaved,
+  createLabel,
   deleteIdea,
   removeLabel,
+  renameLabel,
   restoreIdea,
   saveIdea,
   setReaction,
@@ -883,5 +885,31 @@ describe('confirmSaved', () => {
     t.fire();
     await expect(p).resolves.toBe('missing');
     expect(listeners).toBe(0);
+  });
+});
+
+describe('createLabel and renameLabel', () => {
+  it('createLabel sends labelCreate and the counter gives the new id', async () => {
+    const { fake, s } = setup();
+    const out = await createLabel(s, 'Rainy day');
+    expect(out).toMatchObject({ kind: 'ok' });
+    expect(fake.writes.map((d) => d.type)).toEqual([OP.LABEL_CREATE]);
+    const id = out.kind === 'ok' ? s.ideaIdFor(out.counter) : '';
+    expect(listLabels(fake.model()).find((l) => l.id === id)?.name).toBe('Rainy day');
+  });
+
+  it('renameLabel sends labelEdit with the name, starter labels included', async () => {
+    const { fake, s } = setup();
+    expect(await renameLabel(s, 'std:alcohol', 'Booze')).toMatchObject({ kind: 'ok' });
+    expect(fake.writes[0]?.type).toBe(OP.LABEL_EDIT);
+    expect(fake.writes[0]?.payload).toEqual({ label: 'std:alcohol', name: 'Booze' });
+    expect(listLabels(fake.model()).some((l) => l.name === 'Booze')).toBe(true);
+  });
+
+  it('a name the data model rejects is invalid_draft with nothing written', async () => {
+    const { fake, s } = setup();
+    expect(await createLabel(s, 'x'.repeat(41))).toEqual({ kind: 'invalid_draft' });
+    expect(await renameLabel(s, 'nope', 'Fine')).toEqual({ kind: 'invalid_draft' });
+    expect(fake.writes).toHaveLength(0);
   });
 });

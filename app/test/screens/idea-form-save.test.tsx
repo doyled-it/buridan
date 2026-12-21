@@ -15,6 +15,7 @@ import { resetCardModelCache } from '../../src/ideas/components/IdeaCard';
 import { COPY, deletedToast } from '../../src/ideas/copy';
 import { clearDraft, getDraft } from '../../src/ideas/draft-store';
 import { initialCreate, initialEdit } from '../../src/ideas/form-model';
+import { labelPick } from '../../src/ideas/label-pick';
 import { pendingSaves } from '../../src/ideas/pending-saves';
 import { useEditActions } from '../../src/ideas/use-edit-actions';
 import type { EditActions } from '../../src/ideas/use-edit-actions';
@@ -54,6 +55,7 @@ beforeEach(() => {
   mockFontScale(1);
   mockParams.current = {};
   clearDraft('new');
+  labelPick.begin('none', []);
   ideasQuery.set('');
   ideasLabelFilter.set([]);
   resetCardModelCache();
@@ -306,9 +308,53 @@ describe('saving a new idea', () => {
     expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it('the labels row stays hidden until the label picker exists', async () => {
+  it('the labels row shows the labels as words and Edit labels opens the picker with the form labels', async () => {
     await openNew();
-    expect(screen.queryByText(COPY.form.sections.labels)).toBeNull();
+    expect(screen.getByText(COPY.form.sections.labels)).toBeTruthy();
+    expect(screen.getByTestId('labels-summary').props.children).toBe(COPY.extra.noLabels);
+    await fireEvent.press(screen.getByRole('button', { name: COPY.extra.editLabels }));
+    expect(mockPush).toHaveBeenCalledWith('/labels?mode=attach');
+    expect(labelPick.owner()).toBe('new');
+    expect(labelPick.get()).toEqual([]);
+    // The picker's choices come back into the form, a new label as a placeholder.
+    await act(async () => labelPick.set(['std:alcohol', 'new:Rainy day']));
+    expect(screen.getByTestId('labels-summary').props.children).toBe('Alcohol, Rainy day');
+    expect(getDraft('new')?.labels).toEqual(['std:alcohol', 'new:Rainy day']);
+  });
+
+  it('a picker answer for another form does not touch this one', async () => {
+    await openNew();
+    await act(async () => labelPick.begin('some-other-idea', ['std:alcohol']));
+    expect(screen.getByTestId('labels-summary').props.children).toBe(COPY.extra.noLabels);
+  });
+
+  it('Edit labels is disabled when the copy is read-only', async () => {
+    await openNew(createFakeSession({ mode: 'readonly' }));
+    expect(
+      screen.getByRole('button', { name: COPY.extra.editLabels, disabled: true }),
+    ).toBeTruthy();
+  });
+
+  it('a saved idea whose label attach fails closes with the partial toast', async () => {
+    const { fake } = await openNew();
+    await typeName('Thai takeout');
+    await fireEvent.press(screen.getByRole('button', { name: COPY.extra.editLabels }));
+    await act(async () => labelPick.set(['std:alcohol']));
+    fake.scriptWhere(isType(OP.LABEL_ADD), { ok: false, reason: 'not_started' });
+    await fireEvent.press(saveButton(false));
+    expect(types(fake)).toEqual([OP.IDEA_CREATE, OP.LABEL_ADD]);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(COPY.extra.labelNotAdded('Alcohol'))).toBeTruthy();
+    expect(screen.queryByText(COPY.saveFailed)).toBeNull();
+  });
+
+  it('a new label made in the picker is created when the form saves', async () => {
+    const { fake } = await openNew();
+    await typeName('Board games');
+    await act(async () => labelPick.begin('new', ['new:Rainy day']));
+    await fireEvent.press(saveButton(false));
+    expect(types(fake)).toEqual([OP.LABEL_CREATE, OP.IDEA_CREATE, OP.LABEL_ADD]);
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
 });
 

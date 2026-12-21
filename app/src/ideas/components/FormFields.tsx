@@ -4,8 +4,8 @@
 // drawn (design 14.1). Save, discard and delete live in the route and FormScreen; link and notes are
 // one collapsed row (LinkNotes).
 
-import { useState, type ReactElement, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useState, type ReactElement, type ReactNode, type Ref } from 'react';
+import { View, type HostInstance } from 'react-native';
 import { FIELD_SPECS, LIMITS } from '@buridan/core';
 import type { FieldName, FieldValue, Kind } from '@buridan/core';
 import { AppText } from '../../theme/AppText';
@@ -19,12 +19,6 @@ import { displayValue, KIND_LABEL } from '../display';
 import { displayedValue, visibleFields } from '../form-model';
 import type { FormAction, FormErrors, FormState } from '../form-model';
 import { LinkNotes } from './LinkNotes';
-
-// The labels row opens the label picker, which is Task 27. Until that picker exists the row is not
-// drawn at all (a row that does nothing is not shipped). The form keeps `state.labels` untouched, so
-// a draft and a save carry whatever labels the state already holds. Task 27 sets this to true and
-// passes `labelsSummary` and `onOpenLabels`.
-const LABEL_PICKER_READY: boolean = false;
 
 const KIND_ORDER: readonly Kind[] = ['eat', 'do', 'watch', 'chore'];
 // Chips are at least this tall on both platforms (design 7, Q8), above the 44 pt iOS minimum.
@@ -172,10 +166,14 @@ export type FormFieldsProps = {
   state: FormState;
   dispatch: (a: FormAction) => void;
   errors: FormErrors;
-  /** The labels on the idea as words, for the labels row (shown once the picker exists). */
+  /** The labels on the idea as words, for the labels row. */
   labelsSummary?: string;
-  /** Opens the label picker (Task 27). */
+  /** Opens the label picker. The labels row is drawn only when this is given. */
   onOpenLabels?: () => void;
+  /** The Edit labels button's node, so focus can come back to it when the picker closes. */
+  labelsButtonRef?: Ref<HostInstance>;
+  /** The labels cannot change (a read-only copy). */
+  labelsDisabled?: boolean;
 };
 
 export function FormFields({
@@ -184,6 +182,8 @@ export function FormFields({
   errors,
   labelsSummary,
   onOpenLabels,
+  labelsButtonRef,
+  labelsDisabled = false,
 }: FormFieldsProps): ReactElement {
   const theme = useTheme();
   const { colors } = theme;
@@ -264,14 +264,18 @@ export function FormFields({
         ),
       )}
 
-      {LABEL_PICKER_READY && onOpenLabels !== undefined ? (
+      {onOpenLabels !== undefined ? (
         <View style={{ gap: theme.space[2] }}>
           <FieldHeading>{COPY.form.sections.labels}</FieldHeading>
-          <AppText tone="ink2">{labelsSummary ?? ''}</AppText>
+          <AppText tone="ink2" testID="labels-summary">
+            {labelsSummary ?? COPY.extra.noLabels}
+          </AppText>
           <Button
-            label={COPY.extra.edit}
+            label={COPY.extra.editLabels}
             variant="secondary"
+            disabled={labelsDisabled}
             onPress={onOpenLabels}
+            buttonRef={labelsButtonRef}
             testID="labels-edit"
           />
         </View>

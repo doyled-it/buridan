@@ -12,6 +12,7 @@ import { initialEdit } from '../../ideas/form-model';
 import { useSnapshot } from '../../ideas/session';
 import { useEditActions } from '../../ideas/use-edit-actions';
 import { useIdeaForm } from '../../ideas/use-idea-form';
+import { useLabelsRow } from '../../ideas/use-labels-row';
 import { AppText } from '../../theme/AppText';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
@@ -26,6 +27,7 @@ function EditForm(p: { view: IdeaView }): ReactElement {
   const theme = useTheme();
   const form = useIdeaForm(p.view.id, () => initialEdit(p.view));
   const actions = useEditActions(form, p.view);
+  const labelsRow = useLabelsRow(form);
   const headingRef = useRef<HostInstance>(null);
   const toggleRef = useRef<HostInstance>(null);
   const wasOpen = useRef(false);
@@ -44,7 +46,7 @@ function EditForm(p: { view: IdeaView }): ReactElement {
       notice={<ReadOnlyNotice form={form} />}
       footer={<FormFooter form={form} />}
     >
-      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} />
+      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} {...labelsRow} />
       <View style={{ gap: theme.space[3], paddingTop: theme.space[6] }}>
         {actions.panelOpen ? (
           <ChangeKindPanel

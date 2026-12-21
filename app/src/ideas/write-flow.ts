@@ -323,6 +323,15 @@ export function removeLabel(s: IdeasSession, id: string): Promise<WriteOutcome> 
   return singleWrite(s, (w, now) => w.labelEdit(now, id, { removed: true }));
 }
 
+/** Creates a label. The new label's id is `s.ideaIdFor(counter)` of an ok outcome. */
+export function createLabel(s: IdeasSession, name: string): Promise<WriteOutcome> {
+  return singleWrite(s, (w, now) => w.labelCreate(now, name));
+}
+
+export function renameLabel(s: IdeasSession, id: string, name: string): Promise<WriteOutcome> {
+  return singleWrite(s, (w, now) => w.labelEdit(now, id, { name }));
+}
+
 // -- reactions ----------------------------------------------------------------------------------
 
 // The newest reaction write per overlay and idea. An older write that finishes while a newer one

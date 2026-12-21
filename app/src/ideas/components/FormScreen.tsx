@@ -52,6 +52,8 @@ export function FormNotice(p: { text: string; testID?: string }): ReactElement {
 export function FormScreen(p: {
   title: string;
   onClose: () => void;
+  /** The close button's words; with this set the button has no icon ("Done" on the labels sheet). */
+  closeLabel?: string;
   children: ReactNode;
   /** Shown under the header, above the fields (the read-only notice). */
   notice?: ReactNode;
@@ -84,8 +86,8 @@ export function FormScreen(p: {
             </AppText>
           </View>
           <Button
-            label={COPY.extra.closeForm}
-            icon="x"
+            label={p.closeLabel ?? COPY.extra.closeForm}
+            icon={p.closeLabel === undefined ? 'x' : undefined}
             variant="quiet"
             onPress={p.onClose}
             testID="form-close"

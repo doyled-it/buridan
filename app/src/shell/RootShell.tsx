@@ -45,10 +45,14 @@ const formScreenOptions: ComponentProps<typeof Stack.Screen>['options'] =
       }
     : { presentation: 'card', headerShown: false };
 
+// The labels sheet: the same sheet as the form on iOS (it opens over the Ideas tab or over the form),
+// a full-screen card on Android. It draws its own header with Done.
+const labelsScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = formScreenOptions;
+
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot);
   // Only routes that exist are declared; a screen for a missing file would warn. Each later task
-  // adds its own `Stack.Screen` inside the main group: `labels` (Task 27) and `starter` (Task 28).
+  // adds its own `Stack.Screen` inside the main group: `starter` (Task 28).
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={guards.onboarding}>
@@ -58,6 +62,7 @@ function Routes(): ReactElement {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="idea/new" options={formScreenOptions} />
         <Stack.Screen name="idea/[id]" options={formScreenOptions} />
+        <Stack.Screen name="labels" options={labelsScreenOptions} />
       </Stack.Protected>
     </Stack>
   );
