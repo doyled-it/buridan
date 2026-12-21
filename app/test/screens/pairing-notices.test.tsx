@@ -327,7 +327,7 @@ describe('the alarm sheet', () => {
   });
 
   it('Leave this list opens the Leave dialog', async () => {
-    // Task 27 draws the dialog; until then the seam is `leaveRequested` on the Us sheet.
+    // The seam is `leaveRequested` on the Us sheet; the Leave dialog (Task 27) reads it.
     const fake = pairedFake('Sam');
     fake.setNotices([equivocation]);
     function Harness(): ReactElement {

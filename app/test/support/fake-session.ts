@@ -88,6 +88,13 @@ export interface FakeSession extends AppSessionPort, UsPort {
   setSoloCopy(model: ModelState | null): void;
   /** What the next `leave()` returns (and every later one, until changed). Default `{ ok: true }`. */
   leaveResult(outcome: LeaveOutcome): void;
+  /**
+   * What a successful `leave()` does, as the real session does: the copy turns read-only, ended by
+   * this phone, and the partner's reactions are removed from it. Off by default.
+   */
+  endOnLeave(on: boolean): void;
+  /** The next `leave()` waits until the returned function is called (a send in flight). */
+  holdLeave(): () => void;
   /** What the next `startNewSpace()` does: reject with this reason (and every later one, until reset with null). */
   failStartNewSpace(reason: 'network' | 'refused' | 'not_available' | null): void;
   /** Names of `leave`, `deleteThisCopy`, `startNewSpace` and `retrySync` calls, in order. */
@@ -100,7 +107,7 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   const slot: Slot = o.slot ?? 0;
   const selfName = o.selfName ?? 'Sam';
   const partnerName = o.partnerName ?? null;
-  const model: ModelState = createState();
+  let model: ModelState = createState();
   const roster: Roster = (device) =>
     device === SELF_DEVICE ? slot : device === PARTNER_DEVICE ? ((1 - slot) as Slot) : undefined;
   const selfClock = new HlcClock(0n);
@@ -118,6 +125,8 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let ended: EndedCopy | null = null;
   let soloCopy: ModelState | null = null;
   let leaving: LeaveOutcome = { ok: true };
+  let endsOnLeave = false;
+  let leaveGate: Promise<void> | null = null;
   let newSpaceFailure: 'network' | 'refused' | 'not_available' | null = null;
   const calls: string[] = [];
 
@@ -174,9 +183,24 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     unreachableSince: () => unreachableSince,
     endedCopy: () => ended,
     soloCopy: () => soloCopy,
-    leave() {
+    async leave() {
       calls.push('leave');
-      return Promise.resolve(leaving);
+      const gate = leaveGate;
+      leaveGate = null;
+      if (gate !== null) await gate;
+      if (leaving.ok && endsOnLeave) {
+        // What the real session does: keep only this phone's reactions in the copy, then turn read-only.
+        const keep = `|${slot}`;
+        const reactions: ModelState['reactions'] = new Map();
+        // eslint-disable-next-line no-restricted-syntax
+        for (const [key, value] of model.reactions)
+          if (key.endsWith(keep)) reactions.set(key, value);
+        model = { ...model, reactions };
+        ended = { model, endedAtMs: now, by: 'self' };
+        mode = 'readonly';
+        notify();
+      }
+      return leaving;
     },
     deleteThisCopy() {
       calls.push('deleteThisCopy');
@@ -258,6 +282,16 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     leaveResult(outcome) {
       leaving = outcome;
+    },
+    endOnLeave(on) {
+      endsOnLeave = on;
+    },
+    holdLeave() {
+      let release: () => void = () => undefined;
+      leaveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
     },
     failStartNewSpace(reason) {
       newSpaceFailure = reason;

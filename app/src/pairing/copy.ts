@@ -406,6 +406,12 @@ export const COPY = {
     leaveDeleteBody:
       'This removes the list from this phone and sends the end to your partner. It cannot be undone.',
     leaveFailed: 'Could not leave. Check your connection and try again.',
+    // The relay answered and said no, so a retry needs a minute, not a better connection (composed).
+    leaveRefused:
+      'The relay turned this down, so you have not left. Your list is unchanged. Try again in a minute.',
+    // The progress line while the signed leave is out, and what is announced once it is done (composed).
+    leaving: 'Leaving the list',
+    leftDone: 'You left the shared list. You now have a read-only copy.',
     deleteCopyTitle: 'Delete this copy?',
     deleteCopyBody:
       'This wipes the list from this phone and returns it to the start. It cannot be undone.',

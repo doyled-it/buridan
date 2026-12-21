@@ -3,7 +3,7 @@
 // mode. The partner's name is drawn by `PeerCard`, which sanitises it; there is no control to change
 // either name (rename is deferred). Notices are listed as `NoticeBanner`s with their actions, and the
 // loud ones open the `AlarmSheet` once (Task 26). "Leave this list" from either goes through the sheet's
-// `open('leave')`, the same seam as the row.
+// `open('leave')`, the same seam as the row, and opens the `LeaveDialog` (Task 27) over this sheet.
 
 import { useCallback, useEffect, useRef, type ReactElement, type RefObject } from 'react';
 import {
@@ -28,6 +28,7 @@ import { noticeDetails, useNoticeActions } from '../use-notice-actions';
 import type { UsModel, UsRowKind } from '../us-model';
 import type { UsSheet as UsSheetState } from '../use-us-sheet';
 import { AlarmSheet } from './AlarmSheet';
+import { LeaveDialog } from './LeaveDialog';
 import { NoticeBanner } from './NoticeBanner';
 import { PeerCard } from './PeerCard';
 
@@ -138,6 +139,7 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
   const { model } = sheet;
   const titleRef = useRef<HostInstance>(null);
   const alarmTextRef = useRef<HostInstance>(null);
+  const leaveRowRef = useRef<HostInstance>(null);
   const alarm = useAlarmSheet(model.notices);
   const open = sheet.open;
   const leave = useCallback(() => open('leave'), [open]);
@@ -147,6 +149,19 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
     const node = findNodeHandle(titleRef.current);
     if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
   }, []);
+
+  // Only a paired phone can leave: if the space ends under an open question, the question goes with it.
+  const asking = sheet.leaveRequested && model.mode === 'paired';
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (asking === wasAsking.current) return;
+    wasAsking.current = asking;
+    if (asking) return;
+    // Focus goes back to the Leave row when the question closes (Q6). After a send the row is gone
+    // (the copy is read-only), so it lands on the sheet's title instead.
+    const node = findNodeHandle(leaveRowRef.current ?? titleRef.current);
+    if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
+  }, [asking]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.bg }} edges={['top', 'bottom']}>
@@ -189,6 +204,7 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
               label={ROW[row].label()}
               variant={ROW[row].variant}
               icon={ROW[row].icon}
+              buttonRef={row === 'leave' ? leaveRowRef : undefined}
               onPress={() => sheet.open(row)}
             />
           ))}
@@ -207,6 +223,15 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
           }}
         />
       )}
+      {asking ? (
+        <LeaveDialog
+          partnerName={model.partnerName}
+          running={sheet.leave.running}
+          failure={sheet.leave.failure}
+          onConfirm={sheet.leave.confirm}
+          onCancel={sheet.dismissLeave}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
