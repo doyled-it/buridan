@@ -89,6 +89,9 @@ export const COPY = {
     nameTooLong: 'Use a shorter name',
     joiningLater: 'Joining arrives in a later update',
     startFailed: 'Could not start the list. Try again.',
+    edit: 'Edit',
+    delete: 'Delete',
+    reactToIdea: 'React to this idea',
     labelExists: (name: string) => `A label called ${name} already exists`,
     readOnly: 'This copy is read-only.',
     labelNotAdded: (name: string) =>
@@ -102,6 +105,14 @@ export const COPY = {
     labelLimit: `An idea can have ${LIMITS.labelsPerIdea} labels`,
   },
 } as const;
+
+export function addedBy(partner: string): string {
+  return `${partner} added this`;
+}
+
+export function yourReaction(label: string): string {
+  return `Your reaction: ${label.toLowerCase()}`;
+}
 
 export function added(name: string): string {
   return `Added ${name}. Undo`;
