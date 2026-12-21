@@ -1,0 +1,210 @@
+# Pairing screens: phone and simulator checks
+
+Task 35 of the pairing-screens plan. This file lists every check that only a real build
+can prove, where each one runs, and what came of it. Merge criteria are the rows marked
+"merge" for the owner's GrapheneOS phone and the iOS simulator (gate S, owner,
+2026-12-14). Rows marked "owed" need a real iPhone or a second real phone and are not
+merge criteria. Keychain access groups, App Groups and APNs are out of scope for this
+issue.
+
+On 2026-12-21 the owner is away from home: no USB and no shared network with the Mac.
+Rows that need the Mac's local network (the phone scanning a code shown by the simulator,
+or either build talking to the scratch relay from the phone) read "pending until the owner
+is home". They are still merge rows. Nothing else waits on them.
+
+## The builds
+
+Three builds, all from commit 3e2dee0 on `feat/pairing-screens`, made with
+`app/scripts/android-build.sh` and `app/scripts/ios-sim-run.sh` (arm64, R8 minification and
+resource shrinking on for the APKs; output folders under `app/.scratch/`, which is
+git-ignored). Real pairing only works in a `--dev-relay` build, because the production
+relay table is empty. The dev builds carry the Mac's LAN URL (the scratch relay on port
+8787), passed only through the environment of the build. It is not in any committed file.
+If the Mac's address changes before the phone check, the dev builds must be rebuilt.
+
+- The product build has no `--dev-relay`. It must say "Pairing is not available in this
+  build" and hold no cleartext exception.
+- The dev-relay Android build is the one shipped to the phone for every pairing row.
+- The dev-relay iOS simulator app is the inviter side of direction A.
+
+| Build | Path | Size | SHA-256 |
+|---|---|---|---|
+| Android product APK (no dev relay) | `app/.scratch/pairing-product/buridan.apk` | 41,029,030 bytes | `69040f5329bbe7f76572168ace9c7d5a65fc6fb4488a2d3f260e90a6e323e07d` |
+| Android dev-relay APK | `app/.scratch/pairing-dev/buridan.apk` | 41,029,074 bytes | `324c366f992797c6f432048cabc98fd0da72397b62b34a6df365ab0e1f57cdfa` |
+| iOS simulator app (dev relay) | `app/.scratch/pairing-ios/dd/Build/Products/Release-iphonesimulator/Buridan.app` | 48 MB | not recorded |
+
+What was checked on the builds themselves, with no phone:
+
+- Permissions (`aapt dump permissions`): both APKs hold `android.permission.CAMERA` and no
+  `RECORD_AUDIO`. Compared with the ideas flagless APK, the only new permissions are
+  `CAMERA` and `ACCESS_NETWORK_STATE`. The iOS app has `NSCameraUsageDescription` and no
+  `NSMicrophoneUsageDescription`.
+- Product build: `verify-backup.mjs` ran inside the build script and passed (backup rules
+  present, no cleartext exception), and the script's check of the built manifest passed. The
+  strings "Pairing is not available in this build", "Waiting for the other phone",
+  "Pairing did not finish" and "Show a new code" are in `assets/index.android.bundle`. The
+  runtime check route is not in it. Neither the Mac's LAN address nor port 8787 appears in
+  the product bundle or in any file of the product APK, and no `BURIDAN_DEV_RELAY` key does
+  either.
+- Dev-relay build: `verify-backup.mjs --dev` passed, `usesCleartextTraffic` is true in the
+  built manifest, and the bundle carries the relay URL (so the dev APK is private to the
+  owner's phone).
+- Size of the camera library: the product APK is 41,029,030 bytes against 33,813,117 for
+  the ideas flagless APK, a growth of 7,215,913 bytes (21 percent). The two largest new
+  files are `lib/arm64-v8a/libbarhopper_v3.so` (4,946,720 bytes, the bundled barcode
+  scanner) and about 2.2 MB more `classes.dex`. R8 and shrinking were on for both. The
+  bundled scanner needs no Google service, which is what the GrapheneOS row checks.
+- iOS: the app installed on an iPhone 17 Pro (iOS 26.5) simulator and launched to the
+  first-launch screen ("Never argue about what to do again."). Screenshot:
+  `app/.scratch/pairing-ios-launch.png`. The full command list is in
+  `.superpowers/sdd/pairing-plan/task-35-report.md`.
+
+## How to read the table
+
+- Where it runs: Android phone (the owner's GrapheneOS phone, no emulator is installed),
+  iOS simulator, or a real iPhone or second real phone.
+- Merge or owed: "merge" counts toward merging. "owed" needs a real iPhone or two real
+  phones and stays open after merge. "informational" is recorded and not a criterion.
+- Result: "pending" until someone has done it, then "pass", "fail" with a note, or
+  "informational". "pending until the owner is home" marks a merge row that needs the
+  Mac's local network. "owed" marks a real-device row.
+- Date and evidence stay empty until the check runs, except where this file's builds
+  section already proved part of a row. Evidence is a path under `app/.scratch/` or a short
+  note. Do not put screenshots of the owner's phone in the repository.
+
+## How a two-phone pairing test is staged with one Android phone and one simulator
+
+The simulator has no camera, so the scan is always done by the Android phone.
+
+1. Start the scratch relay on the Mac as one command, never deployed: `env -i
+   HOME=<scratch> WRANGLER_SEND_METRICS=false PATH=... wrangler dev --local --persist-to
+   <scratch> --ip 0.0.0.0 --port 8787` (print HOME first). It listens on the Mac's LAN
+   address that the dev builds were made with. Never run `wrangler deploy` or `wrangler
+   login`, and never write an account id, route, secret or token into a file.
+2. Direction A (merge): the simulator is the inviter and shows the code on the Mac screen.
+   The Android phone, on the same network, scans it with its camera. Tap Allow and then Yes
+   on the simulator, and read "Paired with" on the phone. State "direction A" in the
+   evidence column.
+3. Direction B (the phone shows the code, a second phone scans) is owed on two real phones.
+4. Backup if glare on the Mac screen defeats the scan: a saved image of the code shown full
+   screen on the Mac. Take the code text only from a scratch run, never commit it, and
+   delete the image afterwards.
+5. When done, stop the relay and confirm the port is free (`lsof -nP -iTCP:8787`).
+
+## Checklist
+
+| Check | Where it runs | Merge or owed | Result | Date | Evidence |
+|---|---|---|---|---|---|
+| Release APK (R8 on) opens every pairing screen once: invite, expired, prescan, scan, allow, confirm, check, paired, startover, Us, banner, ended, earlier, recovery | Android phone | merge | pending until the owner is home | | dev-relay APK; most screens need the scratch relay |
+| Product build says "Pairing is not available in this build" and holds no cleartext exception | Android phone | merge | pending | | Bundle string present and cleartext absent (build time, verify-backup ok); the screen itself not yet seen on the phone |
+| Scan and pair, direction A: simulator inviter, phone scanner, Allow, Yes, both lists in sync | Android phone | merge | pending until the owner is home | | |
+| Scan and pair, direction A (inviter side) | iOS simulator | merge | pending until the owner is home | | App installed and launched on iPhone 17 Pro, iOS 26.5 |
+| Scan and pair, direction B: phone shows the code, a second phone scans | two real phones | owed | owed | | |
+| The scanner works with no Google service on GrapheneOS (no Play services) | Android phone | merge | pending | | APK holds the bundled scanner (`libbarhopper_v3.so`) |
+| Camera permission: allow, deny, deny with "Don't ask again" then Open Settings; the microphone is never asked | Android phone | merge | pending | | No `RECORD_AUDIO` in the manifest |
+| Code expires and regenerates; Allow expires; No on the confirm | Android phone | merge | pending until the owner is home | | |
+| Code expires and regenerates; Allow expires; No on the confirm | iOS simulator | merge | pending until the owner is home | | |
+| First launch to paired in under a minute (timed) | Android phone | merge | pending until the owner is home | | |
+| First launch to paired in under a minute (timed) | iOS simulator | informational | pending until the owner is home | | |
+| First launch to paired in under a minute (timed) | two real phones | owed | owed | | |
+| Joiner with ideas: prescan wording, then Add all, resume after a kill, duplicates skipped | Android phone | merge | pending until the owner is home | | |
+| Joiner with ideas: prescan wording (scanning is on the phone only) | iOS simulator | merge | pending | | |
+| Leave from the Us sheet, read-only copy, partner's reactions absent | Android phone | merge | pending until the owner is home | | |
+| Leave from the Us sheet, read-only copy, partner's reactions absent | iOS simulator | merge | pending until the owner is home | | |
+| Tombstone cases against the scratch relay: delete the space in the relay store, then read-only only with a real leave; unverifiable keeps editing | Android phone | merge | pending until the owner is home | | |
+| Tombstone cases against the scratch relay (same) | iOS simulator | merge | pending until the owner is home | | |
+| Cannot reach since the date: stop the relay, wait, banner and Try again; start a new space after the offer | Android phone | merge | pending until the owner is home | | |
+| Cannot reach since the date (same) | iOS simulator | merge | pending until the owner is home | | |
+| Light and dark match the mockups (`p-invite`, `p-prescan`, `p-scan`, `p-allow`, `p-check`, `p-confirm`, `p-paired`, `p-startover`, `p-readonly`) | Android phone | merge | pending | | |
+| Light and dark match the mockups (same nine, except `p-scan`, which needs a camera) | iOS simulator | merge | pending | | |
+| 200 percent text on invite, allow, confirm, scan, prescan, Us (system font scale) | Android phone | merge | pending | | |
+| 200 percent text on invite, allow, confirm, prescan, Us (Dynamic Type) | iOS simulator | merge | pending | | |
+| TalkBack through the pairing once | Android phone | merge | pending | | |
+| VoiceOver spoken pass | real iPhone | owed | owed | | |
+| VoiceOver: Accessibility Inspector audit only | iOS simulator | informational | pending | | |
+| App size and R8 effect of the camera library recorded (release APK size before and after) | Android phone | merge | pass | 2026-12-21 | 33,813,117 to 41,029,030 bytes (plus 7,215,913); see the builds section |
+| Screen-capture protection (only if Task 32 ships; the plan closed Task 32, so none) | any | n/a | not shipped | | |
+| Keychain access groups, App Groups, APNs, real-device iOS backup flag | real iPhone | owed, not a merge criterion | owed | | |
+
+## Device checks carried from earlier tasks
+
+These came up in review of Tasks 6 to 34 and could not be proven in Jest. Each names the
+task that parked it.
+
+| Check | Where it runs | Merge or owed | Result | Date | Evidence |
+|---|---|---|---|---|---|
+| Hermes runs the `qr` library with its own small text encoder: the invite tile draws and scans (Task 6) | Android phone | merge | pending until the owner is home | | |
+| ML Kit scan works offline on GrapheneOS, no Play services (Task 16) | Android phone | merge | pending | | Same row as the scanner check above |
+| "Add all": the cost of one write on the phone, so the progress line is honest (Tasks 13 and 30) | Android phone | merge | pending until the owner is home | | Note milliseconds per idea for 5, 50 and 200 ideas |
+| "Add all": the progress count is read by TalkBack, or the line must be focused to hear it (Task 30) | Android phone | merge | pending | | |
+| Hung Allow or Yes: if the relay stops answering after the tap, the prompt shows a failed state and not a spinner until the two minutes end (Task 19) | Android phone | merge | pending until the owner is home | | |
+| iOS inactive timing: the code disappears when the app goes inactive and the countdown restarts on return | iOS simulator | merge | pending until the owner is home | | |
+| Android: the code disappears when the app goes to the background and returns fresh | Android phone | merge | pending until the owner is home | | |
+| First-launch "My partner already started one" pushes to `pair/join` and the scanner opens (Task 23) | Android phone | merge | pending | | |
+| First-launch "My partner already started one" (same) | iOS simulator | merge | pending | | |
+| "See our list" from the paired screen returns to the list with `router.dismissTo('/')` (Task 22) | Android phone | merge | pending until the owner is home | | |
+| "See our list" (same) | iOS simulator | merge | pending until the owner is home | | |
+| "Show a new code" and "Try again": cancel, then start again against the real session gives a fresh code, not a stale failed view (Task 18) | Android phone | merge | pending until the owner is home | | |
+| Kill test on a real WAL: kill the app in the middle of Add all and in the middle of pairing, relaunch, nothing lost or doubled (Task 29) | Android phone | merge | pending until the owner is home | | |
+| Delete this copy from the ended screen pops back to onboarding from the stacked modal (Task 28) | Android phone | merge | pending until the owner is home | | |
+| Delete this copy (same) | iOS simulator | merge | pending until the owner is home | | |
+| Recovery screens: after Close there is no way back to the recovery screen until relaunch; record whether that is acceptable or an Us sheet row is wanted (Task 31, owner decision) | Android phone | merge | pending | | |
+| Accessibility device rows: TalkBack and VoiceOver focus order, real 200 percent scaling, camera preview, live reduce-motion toggle (Task 33) | Android phone | merge | pending | | |
+| Accessibility device rows: VoiceOver spoken order, live reduce-motion toggle (Task 33) | real iPhone | owed | owed | | |
+
+## Manual script for the end-to-end flow
+
+Run it on the dev-relay build with a fresh install. The scratch relay must be running (see
+the staging section). The owner's partner role is played by the simulator. Each step lists
+what you should see. Stop and note the step if anything differs.
+
+1. Fresh install. Delete the app if it is already there, then install the build and open it.
+   The first screen asks for your name. "My partner already started one" is below the main
+   button. As a first check, install the product build once and open the invite from the
+   Us sheet: it says "Pairing is not available in this build" and nothing else happens.
+2. Invite from the Us sheet. Do onboarding with a name, add two or three ideas, then open
+   the Us sheet (the avatars button in the Ideas header) and start an invite. A code appears
+   with "Expires in" and a countdown, and Cancel. The code is a drawing, not a picture, and
+   the countdown does not announce itself every second.
+3. Expiry and a new code. Leave the code alone until the countdown ends. The code is
+   veiled and "Show a new code" appears. Tap it and a fresh code replaces the veil.
+4. Scan and Allow. On the other phone choose "My partner already started one". If it holds
+   ideas, it first shows the notice that its ideas stay on this phone as a read-only copy.
+   Allow the camera, point it at the code. The inviter shows Allow and Don't allow with the
+   other phone's name and a two minute timer. Tap Allow.
+5. The Yes/No look at the other phone. Both phones show a short check of the other phone
+   (a confirmation, not a code to type). Tap No once: the inviter shows a new code and a
+   line "Pairing did not finish. Nothing was shared." Scan again, Allow, then tap Yes.
+6. Paired and the list syncing. Both phones show "Paired" and a "See our list" button.
+   Tap it: the list opens and an idea added on one phone reaches the other.
+7. Add all with a few earlier ideas. On the joiner, open "your ideas from before". Tap Add
+   all. The progress line counts up. Ideas already on the shared list are skipped. Kill the
+   app halfway and reopen: the button reads "Add the remaining N" and finishes without
+   duplicates.
+8. A kill and relaunch mid-flow. Start a new invite, scan it, and kill the inviter at
+   Allow. On relaunch the inviter resumes at the Allow prompt with a fresh timer. Kill the
+   joiner while it waits: on relaunch it shows the start-over screen, never a stale code.
+9. Leave and the read-only copy on the partner. From the Us sheet on one phone choose
+   Leave and confirm the dialog that names the outcome. That phone returns to a solo list.
+   The other phone shows the space ended: its list stays readable, add and edit are gone,
+   there is a notice with the way to start a new list, and the partner's reactions are not
+   shown.
+10. Stop the relay and see the unreachable banner. Pair again, then stop the relay. After
+    the first failed attempt the Us sheet and the list show the plain cannot-reach line
+    with Try again. Wait, tap Try again, and the date in "cannot reach your space since" is
+    when the trouble began. Offer "start a new space" appears and works. Restart the relay
+    and Try again: the banner clears.
+11. A notice, by clock skew. On one phone, set the clock a day ahead. The next sync shows
+    a notice with the alarm wording and a way to fix it. Set the clock back and the notice
+    clears. The notice and the alarm sheet read well in dark mode.
+12. Delete a copy. On an ended copy choose "Delete this copy" and confirm. The app returns
+    to the first-launch screen (onboarding) and the old ideas are gone. Start a new list
+    from an ended space as a second path and confirm the dialog says which things are not
+    carried over.
+13. Repeat steps 2 to 9 with the system font at its largest setting (Android) or the
+    largest Dynamic Type size (iOS), then once in dark mode, with TalkBack or VoiceOver on.
+    Nothing clips, buttons stay reachable, and the code tile is announced as a code without
+    reading its contents.
+
+Real-phone items that this script cannot prove (a second real phone for direction B, the
+keychain and App Group behaviour, push, and the VoiceOver spoken pass) stay in the owed rows.
