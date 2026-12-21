@@ -464,5 +464,37 @@ export const COPY = {
     // ---- recovery ----
     recoveryTitle: 'Something is missing',
     recoveryKeysGone: 'The keys for the old list are gone, so only your partner can end it.',
+    // Task 31 (no mockup; owner to approve). The keys do not match the database that is stored here.
+    recoveryMismatch:
+      'The keys on this phone do not match the list stored on it. This can happen after a phone is restored from a backup.',
+    // The reinstall boot: the keys are still here, so the old list can be left properly first.
+    recoveryKeysHere:
+      'The keys for the old list are still on this phone, so you can leave it before you start a new one.',
+    recoveryCanLook:
+      'You can still look through the ideas saved on this phone. They are read-only.',
+    // Unreadable keys: often temporary (a locked phone, a busy keychain), so Try again comes first.
+    recoveryUnreadableTitle: "Cannot read this phone's keys",
+    recoveryUnreadableBody:
+      'Buridan could not read the keys it keeps on this phone. This is often temporary. Unlock your phone and try again. Your ideas are still here.',
+    recoveryUnreadableStuck:
+      'It still did not work. You can keep trying, or start a new list. A new list deletes the old copy on this phone, and it cannot be recovered.',
+    recoveryChecking: 'Checking the keys again',
+    recoveryStillUnreadable: 'Still cannot read the keys. Try again.',
+    recoveryReadable: 'The keys are readable again',
+    // "Start a new list" (the wipe): the question names the outcome.
+    recoveryStartTitle: 'Start a new list?',
+    recoveryStartBody:
+      "The old copy on this phone is deleted and cannot be recovered. Your partner's phone is not changed. You start again with an empty list on this phone.",
+    recoveryStartConfirm: 'Delete the old copy and start a new list',
+    recoveryStartFailed: 'Could not finish starting a new list. Try again.',
+    recoveryStartDone: 'The old copy is deleted. You can start your new list.',
+    // "Leave the old list, then start a new one": the question names both outcomes.
+    recoveryLeaveTitle: 'Leave the old list?',
+    recoveryLeaveBody:
+      'This ends the old shared list for both of you. Your partner keeps a read-only copy on their phone. The keys for the old list on this phone are deleted and cannot be recovered. Then you start a new list.',
+    recoveryLeaveConfirm: 'Leave the old list and delete its keys',
+    recoveryLeaving: 'Leaving the old list',
+    recoveryLeaveFailed:
+      'Could not leave the old list, and nothing was changed on this phone. Check your connection and try again, or start a new list without leaving.',
   },
 };

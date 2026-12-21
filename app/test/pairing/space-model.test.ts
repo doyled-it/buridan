@@ -27,6 +27,8 @@ function snap(over: Partial<UsSnapshot> = {}): UsSnapshot {
     ended: null,
     earlierIdeaCount: 0,
     nowMs: NOW,
+    keysRetryFailures: 0,
+    oldListRecorded: false,
     ...over,
   };
 }

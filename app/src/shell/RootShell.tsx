@@ -3,22 +3,35 @@
 // the fonts gate needs the theme for its background, and the toast host needs fonts and theme for
 // its text.
 
-import { useEffect, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
 import { joinIntent } from '../pairing/join-intent';
 import { AppPairingProvider } from '../pairing/pairing-port';
-import { AppUsProvider } from '../pairing/us-session';
+import { recoveryBoot } from '../pairing/recovery-model';
+import { AppUsProvider, useUsSnapshot } from '../pairing/us-session';
 import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/theme';
 import { ToastHost } from '../ui/ToastHost';
 
-/** Which Stack groups are reachable. Pure, so a test reads the values without a navigator. */
-export function routeGuards(boot: BootState): { onboarding: boolean; main: boolean } {
-  const onboarding = needsOnboarding(boot);
-  return { onboarding, main: !onboarding };
+/**
+ * Which Stack groups are reachable. Pure, so a test reads the values without a navigator.
+ *
+ * `recovery` is the recovery route (pairing-screens Task 31): reachable only in the boots that lost or
+ * cannot read their keys (`recoveryBoot`). For `keys_present_db_empty` it needs `oldListRecorded` (a reinstall;
+ * without it the boot is an interrupted first setup, which is onboarding's), and then it is the only screen:
+ * the onboarding group steps aside and there is no main group (the database is empty). For the other three
+ * boots the main group stays reachable, because it holds the read-only copy of the person's ideas.
+ */
+export function routeGuards(
+  boot: BootState,
+  oldListRecorded = false,
+): { onboarding: boolean; main: boolean; recovery: boolean } {
+  const recovery = recoveryBoot(boot, oldListRecorded);
+  const onboarding = needsOnboarding(boot) && !recovery;
+  return { onboarding, main: !needsOnboarding(boot), recovery };
 }
 
 /**
@@ -61,8 +74,20 @@ const pairScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = {
 };
 
 function Routes(): ReactElement {
-  const guards = routeGuards(useSnapshot().boot);
+  const guards = routeGuards(useSnapshot().boot, useUsSnapshot().oldListRecorded);
   const router = useRouter();
+  // A phone that boots into recovery with a read-only list behind it opens on the list; take the person to
+  // the recovery screen once per recovery state (it has Close back to the list). With no list behind it
+  // (the reinstall boot) the recovery route is the only one there is.
+  const openedRecovery = useRef(false);
+  const toRecovery = guards.recovery && guards.main;
+  useEffect(() => {
+    if (!guards.recovery) openedRecovery.current = false;
+    else if (toRecovery && !openedRecovery.current) {
+      openedRecovery.current = true;
+      router.push('/recovery');
+    }
+  }, [guards.recovery, toRecovery, router]);
   // The onboarding "join" button saved the name and left a wish. Once the guard shows the main group,
   // take it (once, whatever the re-renders) and open the join route over the tabs.
   useEffect(() => {
@@ -85,6 +110,9 @@ function Routes(): ReactElement {
         <Stack.Screen name="us" options={formScreenOptions} />
         <Stack.Screen name="ended" options={pairScreenOptions} />
         <Stack.Screen name="earlier" options={pairScreenOptions} />
+      </Stack.Protected>
+      <Stack.Protected guard={guards.recovery}>
+        <Stack.Screen name="recovery" />
       </Stack.Protected>
     </Stack>
   );

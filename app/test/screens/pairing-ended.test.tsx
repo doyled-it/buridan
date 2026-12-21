@@ -289,7 +289,7 @@ describe('Delete this copy', () => {
     // The session is back at first launch, which is what the root shell's guard sends to onboarding;
     // the screen itself navigates nowhere (the guard removes the whole main group).
     expect(fake.boot).toBe('first_launch');
-    expect(routeGuards(fake.boot)).toEqual({ onboarding: true, main: false });
+    expect(routeGuards(fake.boot)).toEqual({ onboarding: true, main: false, recovery: false });
     expect(screen.queryByTestId('delete-dialog')).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();

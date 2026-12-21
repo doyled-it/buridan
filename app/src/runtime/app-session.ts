@@ -88,6 +88,12 @@ export interface AppSession {
   /** `keys_unreadable`: read the vault again. */
   retryKeys(): Promise<void>;
   keysRetryFailures(): number;
+  /**
+   * True when the vault still holds the couple id of a space this phone was in (`last-couple`). With
+   * keys present and an empty database it is what tells a reinstall (leave the old list first) from an
+   * interrupted first setup. Read-only; changes arrive through `subscribe`.
+   */
+  oldListRecorded(): boolean;
   /** The drafts builder over the session's clock. Call it per use; it follows a writer switch. */
   drafts(): DraftWriter;
 
@@ -1110,6 +1116,8 @@ export async function createControlledAppSession(p: {
     },
 
     keysRetryFailures: () => failures,
+
+    oldListRecorded: () => lastCouple !== null,
 
     status: () => client?.status() ?? 'offline',
     partner: () => partnerInfo,

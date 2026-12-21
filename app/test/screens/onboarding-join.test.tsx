@@ -201,7 +201,8 @@ describe('the main shell consumes the join wish', () => {
     });
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('protected-true')).toHaveTextContent(/screen:\(tabs\)/);
-    expect(screen.getByTestId('protected-false')).toHaveTextContent('screen:onboarding');
+    // The onboarding group and the recovery group are both closed in a normal boot.
+    expect(screen.getAllByTestId('protected-false')[0]).toHaveTextContent('screen:onboarding');
   });
 
   it('a take that returns false never pushes', async () => {

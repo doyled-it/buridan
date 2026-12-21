@@ -138,3 +138,51 @@ describe('adaptUs', () => {
     });
   });
 });
+
+describe('adaptUs recovery seams (Task 31)', () => {
+  it('the snapshot carries the failed tries and whether the old list is recorded', () => {
+    const fake = createFakeSession({ boot: 'keys_unreadable', mode: 'lost' });
+    const us = adaptUs(fake);
+    expect(us.snapshot().keysRetryFailures).toBe(0);
+    expect(us.snapshot().oldListRecorded).toBe(false);
+    fake.setKeysRetryFailures(2);
+    fake.setOldListRecorded(true);
+    expect(us.snapshot().keysRetryFailures).toBe(2);
+    expect(us.snapshot().oldListRecorded).toBe(true);
+  });
+
+  it('retryKeys counts a failure and never rejects', async () => {
+    const fake = createFakeSession({ boot: 'keys_unreadable', mode: 'lost' });
+    const us = adaptUs(fake);
+    await us.retryKeys();
+    expect(us.snapshot().keysRetryFailures).toBe(1);
+    fake.retryKeys = () => Promise.reject(new Error('boom'));
+    await expect(us.retryKeys()).resolves.toBeUndefined();
+  });
+
+  it('startFreshList wipes through startNewList, not the archive, and reports a failure as a result', async () => {
+    const fake = createFakeSession({ boot: 'lost_keys', mode: 'lost' });
+    const us = adaptUs(fake);
+    fake.failWipeStart(true);
+    expect(await us.startFreshList()).toEqual({ ok: false });
+    expect(fake.boot).toBe('lost_keys');
+    fake.failWipeStart(false);
+    expect(await us.startFreshList()).toEqual({ ok: true });
+    expect(fake.boot).toBe('first_launch');
+    expect(fake.calls).toEqual(['wipeStartNewList', 'wipeStartNewList']);
+  });
+
+  it('leaveOldThenStartNew passes the result through and a rejection is a failure', async () => {
+    const fake = createFakeSession({
+      boot: 'keys_present_db_empty',
+      mode: 'solo',
+      oldListRecorded: true,
+    });
+    const us = adaptUs(fake);
+    fake.leaveOldResult({ ok: false });
+    expect(await us.leaveOldThenStartNew()).toEqual({ ok: false });
+    expect(fake.boot).toBe('keys_present_db_empty');
+    fake.leaveOldThenStartNew = () => Promise.reject(new Error('boom'));
+    expect(await us.leaveOldThenStartNew()).toEqual({ ok: false });
+  });
+});

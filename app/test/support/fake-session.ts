@@ -25,6 +25,8 @@ export interface FakeOptions {
   slot?: Slot;
   partnerName?: string;
   selfName?: string;
+  /** A `last-couple` is recorded (the keys-present boot can leave the old list). Default false. */
+  oldListRecorded?: boolean;
 }
 
 /**
@@ -112,9 +114,31 @@ export interface FakeSession extends AppSessionPort, UsPort {
   startNewListResult(result: StartNewListResult): void;
   /** The next `archiveEndedAndStartSolo()` waits until the returned function is called. */
   holdStartNewList(): () => void;
+  // ---- the recovery boots (pairing-screens Task 31) ----
+  setOldListRecorded(on: boolean): void;
+  setKeysRetryFailures(n: number): void;
+  /**
+   * What `retryKeys()` does (every call, until changed): `unreadable` (the default) counts one more
+   * failure and stays on `keys_unreadable`; `readable` goes to a normal, solo boot with no failures.
+   */
+  retryKeysResult(result: 'unreadable' | 'readable'): void;
+  /** The next `retryKeys()` waits until the returned function is called. */
+  holdRetryKeys(): () => void;
+  /**
+   * What `leaveOldThenStartNew()` returns (every call, until changed). `{ ok: true }` wipes as the real
+   * session does (first launch); `{ ok: false }` changes nothing.
+   */
+  leaveOldResult(result: { ok: boolean }): void;
+  /** The next `leaveOldThenStartNew()` waits until the returned function is called. */
+  holdLeaveOld(): () => void;
+  /** Every `startNewList()` (the wipe) rejects, until reset with false. A success wipes to first launch. */
+  failWipeStart(on: boolean): void;
+  /** The next `startNewList()` waits until the returned function is called. */
+  holdWipeStart(): () => void;
   /**
    * Names of `leave`, `deleteThisCopy`, `startNewList` (a call of `archiveEndedAndStartSolo`),
-   * `startNewSpace` and `retrySync` calls, in order.
+   * `startNewSpace` and `retrySync` calls, in order. The recovery calls are `retryKeys`,
+   * `leaveOldThenStartNew` and `wipeStartNewList` (a call of `startNewList`, the wipe).
    */
   readonly calls: string[];
 }
@@ -150,11 +174,41 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let deleteGate: Promise<void> | null = null;
   let newListResult: StartNewListResult = { ok: true };
   let newListGate: Promise<void> | null = null;
+  let oldListRecorded = o.oldListRecorded ?? false;
+  let keysFailures = 0;
+  let retryOutcome: 'unreadable' | 'readable' = 'unreadable';
+  let retryGate: Promise<void> | null = null;
+  let leaveOldOutcome: { ok: boolean } = { ok: true };
+  let leaveOldGate: Promise<void> | null = null;
+  let wipeStartFails = false;
+  let wipeStartGate: Promise<void> | null = null;
   const calls: string[] = [];
 
   const notify = (): void => {
     for (const l of [...listeners]) l();
   };
+
+  /** What the real wipe does: nothing is left and the boot state is first launch. */
+  function wipeToFirstLaunch(): void {
+    model = createState();
+    ended = null;
+    soloCopy = null;
+    oldListRecorded = false;
+    keysFailures = 0;
+    mode = 'solo';
+    boot = 'first_launch';
+    notify();
+  }
+
+  function holdOf(set: (gate: Promise<void>) => void): () => void {
+    let release: () => void = () => undefined;
+    set(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    return release;
+  }
 
   function apply(device: string, draft: OpDraft): number {
     const counter = (counters.get(device) ?? 0) + 1;
@@ -254,6 +308,38 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       soloCopy = null;
       mode = 'solo';
       notify();
+    },
+    oldListRecorded: () => oldListRecorded,
+    keysRetryFailures: () => keysFailures,
+    async retryKeys() {
+      calls.push('retryKeys');
+      const gate = retryGate;
+      retryGate = null;
+      if (gate !== null) await gate;
+      if (boot !== 'keys_unreadable') return;
+      if (retryOutcome === 'readable') {
+        keysFailures = 0;
+        mode = 'solo';
+        boot = 'normal';
+      } else keysFailures += 1;
+      notify();
+    },
+    async leaveOldThenStartNew() {
+      calls.push('leaveOldThenStartNew');
+      const gate = leaveOldGate;
+      leaveOldGate = null;
+      if (gate !== null) await gate;
+      if (boot !== 'keys_present_db_empty' || !oldListRecorded) return { ok: false };
+      if (leaveOldOutcome.ok) wipeToFirstLaunch();
+      return leaveOldOutcome;
+    },
+    async startNewList() {
+      calls.push('wipeStartNewList');
+      const gate = wipeStartGate;
+      wipeStartGate = null;
+      if (gate !== null) await gate;
+      if (wipeStartFails) throw new Error('not_available');
+      wipeToFirstLaunch();
     },
     startNewSpace() {
       calls.push('startNewSpace');
@@ -365,6 +451,35 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       });
       return release;
     },
+    setOldListRecorded(on) {
+      oldListRecorded = on;
+      notify();
+    },
+    setKeysRetryFailures(n) {
+      keysFailures = n;
+      notify();
+    },
+    retryKeysResult(result) {
+      retryOutcome = result;
+    },
+    holdRetryKeys: () =>
+      holdOf((g) => {
+        retryGate = g;
+      }),
+    leaveOldResult(result) {
+      leaveOldOutcome = result;
+    },
+    holdLeaveOld: () =>
+      holdOf((g) => {
+        leaveOldGate = g;
+      }),
+    failWipeStart(on) {
+      wipeStartFails = on;
+    },
+    holdWipeStart: () =>
+      holdOf((g) => {
+        wipeStartGate = g;
+      }),
     calls,
   };
 }

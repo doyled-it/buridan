@@ -565,6 +565,22 @@ describe('identity actions', () => {
       }
     });
 
+    it('oldListRecorded says whether last-couple is in the vault, and is false after the wipe', async () => {
+      const fx = await setup();
+      const s = await sessionOf(fx, DEV_CONFIG);
+      expect(s.boot).toBe('keys_present_db_empty');
+      expect(s.oldListRecorded()).toBe(true);
+      await s.startNewList();
+      expect(s.boot).toBe('first_launch');
+      expect(s.oldListRecorded()).toBe(false);
+
+      const bare = makeFixture();
+      await seedIdentity(bare, { inDb: false });
+      const interrupted = await sessionOf(bare, DEV_CONFIG);
+      expect(interrupted.boot).toBe('keys_present_db_empty');
+      expect(interrupted.oldListRecorded()).toBe(false);
+    });
+
     it('is not offered without last-couple or without a relay', async () => {
       const fx = makeFixture();
       await seedIdentity(fx, { inDb: false });

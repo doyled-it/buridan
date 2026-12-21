@@ -35,6 +35,11 @@ export type UsPort = Pick<
   | 'startNewSpace'
   | 'retrySync'
   | 'archiveEndedAndStartSolo'
+  | 'startNewList'
+  | 'leaveOldThenStartNew'
+  | 'retryKeys'
+  | 'keysRetryFailures'
+  | 'oldListRecorded'
   | 'subscribe'
 >;
 
@@ -57,6 +62,10 @@ export interface UsSnapshot {
   /** Live (not deleted) ideas in the joiner's old copy; 0 for anyone else. */
   earlierIdeaCount: number;
   nowMs: number;
+  /** Failed tries to read the keys since this launch (`keys_unreadable`). */
+  keysRetryFailures: number;
+  /** A `last-couple` is recorded: the keys-present boot can leave the old list first. */
+  oldListRecorded: boolean;
 }
 
 export interface UsSession {
@@ -71,6 +80,19 @@ export interface UsSession {
    * copy and `failed` for anything else (the ended copy is then untouched). Never rejects.
    */
   startNewList(): Promise<StartNewListResult>;
+  /** `keys_unreadable`: reads the vault again. Never rejects; the result is the next snapshot's boot and failure count. */
+  retryKeys(): Promise<void>;
+  /**
+   * Keys present, database empty, old list recorded: tells the relay this phone leaves it, then wipes and
+   * starts over. `{ ok: false }` means nothing was wiped. Never rejects.
+   */
+  leaveOldThenStartNew(): Promise<{ ok: boolean }>;
+  /**
+   * The recovery boots' "Start a new list": wipes the database and the keys and goes to first launch (not
+   * `startNewList`, which archives an ended copy). `{ ok: false }` means the wipe did not finish; the
+   * session is left as it is. Never rejects.
+   */
+  startFreshList(): Promise<{ ok: boolean }>;
   /** Asks the sync client to connect now. Never rejects. */
   retrySync(): Promise<void>;
   /**
@@ -133,6 +155,8 @@ export function adaptUs(app: UsPort): UsSession {
           : { model: endedCopy.model, endedAtMs: Number(endedCopy.endedAtMs), by: endedCopy.by },
       earlierIdeaCount: earlier === null ? 0 : listIdeas(earlier).length,
       nowMs,
+      keysRetryFailures: app.keysRetryFailures(),
+      oldListRecorded: app.oldListRecorded(),
     };
   }
 
@@ -159,6 +183,17 @@ export function adaptUs(app: UsPort): UsSession {
         }),
       );
     },
+    retryKeys: () => app.retryKeys().then(undefined, () => undefined),
+    leaveOldThenStartNew: () =>
+      app.leaveOldThenStartNew().then(
+        (r) => ({ ok: r.ok }),
+        () => ({ ok: false }),
+      ),
+    startFreshList: () =>
+      app.startNewList().then(
+        () => ({ ok: true }),
+        () => ({ ok: false }),
+      ),
     retrySync: () => app.retrySync(),
     dismissNotice(key) {
       dismissed.add(key);
