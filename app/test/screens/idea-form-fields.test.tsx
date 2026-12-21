@@ -225,4 +225,14 @@ describe('FormFields', () => {
       }
     }
   });
+
+  it('each field name is a heading a screen reader reaches, not hidden from accessibility', async () => {
+    await open('eat');
+    await fireEvent.press(radio('Cook at home'));
+    for (const label of ['Kind', 'How', 'Cost', 'Cuisine, optional', 'Cook time', 'Cook effort']) {
+      const heading = screen.getByRole('header', { name: label });
+      expect(heading.props.accessibilityElementsHidden).toBeUndefined();
+      expect(heading.props.importantForAccessibility).toBeUndefined();
+    }
+  });
 });

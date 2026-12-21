@@ -23,15 +23,16 @@ const CHIP_HEIGHT = 48;
 // Show the count once the name is within this many code points of the limit, and always past it.
 const COUNT_FROM = LIMITS.name - 20;
 
+const FIELD_LABELS: Partial<Record<FieldName, string>> = {
+  ...COPY.extra.fieldLabel,
+  how: COPY.form.sections.how,
+  cost: COPY.form.sections.cost,
+  cuisine: COPY.form.sections.cuisine,
+};
+
 /** The label of a field, from COPY. Enum groups and text fields use the same words. */
 export function fieldLabel(field: FieldName): string {
-  const sections: Partial<Record<FieldName, string>> = {
-    how: COPY.form.sections.how,
-    cost: COPY.form.sections.cost,
-    cuisine: COPY.form.sections.cuisine,
-  };
-  const extra: Partial<Record<FieldName, string>> = COPY.extra.fieldLabel;
-  return sections[field] ?? extra[field] ?? field;
+  return FIELD_LABELS[field] ?? field;
 }
 
 function addLabel(field: FieldName): string {
@@ -43,13 +44,13 @@ function codePointCount(text: string): number {
 }
 
 function FieldHeading(p: { children: string }): ReactElement {
-  // The group carries the name for a screen reader, so the visible heading is not read twice.
+  // The group container is not an accessibility element (that would hide its chips), so VoiceOver
+  // and TalkBack never read its label. This heading is what announces the field name, before the chips.
   return (
     <AppText
       variant="small"
       style={{ fontFamily: fontFamilies.bodyBold }}
-      accessibilityElementsHidden
-      importantForAccessibility="no"
+      accessibilityRole="header"
     >
       {p.children}
     </AppText>
