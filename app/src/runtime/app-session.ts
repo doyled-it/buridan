@@ -44,6 +44,7 @@ import type {
   SyncFrame,
   SyncStatus,
   SyncTransport,
+  SyncUiNotice,
   WriteResult,
 } from '@buridan/core';
 import { classifyNow, hexOf, openStore } from './boot';
@@ -95,6 +96,12 @@ export interface AppSession {
   leave(): Promise<{ ok: true } | { ok: false; reason: 'network' | 'refused' }>;
   /** The platform clock, for screens that show "since" and "ended on" dates. */
   nowMs(): bigint;
+  /**
+   * The sync client's current notices (closed codes, a public device id for the codes that name
+   * one, the relay's time for `clock_skew`). A copy, so a screen cannot change the client's state.
+   * Empty when solo, read-only or without a client. Changes arrive through `subscribe`.
+   */
+  notices(): readonly SyncUiNotice[];
   /** The one banner the screens show. The unproven ones come from a tombstone that did not verify. */
   banner(): Banner;
   /** When the relay first refused the handshake in the current streak, or null. */
@@ -479,6 +486,12 @@ export async function createControlledAppSession(p: {
     } finally {
       checking = false;
     }
+  }
+
+  function noticesNow(): readonly SyncUiNotice[] {
+    const c = client;
+    if (mode !== 'paired' || c === null) return [];
+    return c.notices().map((n) => ({ ...n }));
   }
 
   function bannerNow(): Banner {
@@ -997,6 +1010,7 @@ export async function createControlledAppSession(p: {
         ? null
         : { model: endedModel, endedAtMs: ended.atMs, by: ended.by },
     nowMs: () => platform.clock.now(),
+    notices: noticesNow,
     banner: bannerNow,
     unreachableSince: () => (mode === 'paired' ? unreachableSinceMs : null),
 
