@@ -16,6 +16,8 @@ export type ChipProps = {
   icon?: IconName;
   disabled?: boolean;
   dashed?: boolean;
+  /** Raises the touch height above the platform hit size (a filter row asks for 48 on every platform). */
+  minHeight?: number;
   testID?: string;
 };
 
@@ -31,6 +33,7 @@ export function Chip({
   icon,
   disabled = false,
   dashed = false,
+  minHeight,
   testID,
 }: ChipProps): ReactElement {
   const theme = useTheme();
@@ -87,7 +90,7 @@ export function Chip({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.space[2],
-    minHeight: theme.hit,
+    minHeight: Math.max(theme.hit, minHeight ?? 0),
     paddingHorizontal: 14,
     paddingVertical: theme.space[1],
     borderRadius: Platform.OS === 'ios' ? theme.radius.full : theme.radius.chip,

@@ -106,6 +106,12 @@ export const COPY = {
     linkTooLong: 'Use a shorter link',
     fieldTooLong: 'Use something shorter',
     labelLimit: `An idea can have ${LIMITS.labelsPerIdea} labels`,
+    addIdea: 'Add an idea',
+    allKinds: 'All',
+    kindFilter: 'Kind',
+    labelsFilter: 'Labels',
+    labelsFilterSelected: (n: number) => `Labels, ${n} selected`,
+    loadingIdeas: 'Loading your ideas',
   },
 } as const;
 

@@ -18,6 +18,8 @@ export type ButtonProps = {
   loading?: boolean;
   /** Called instead of `onPress` while disabled, so a screen can say why (for example "Give it a name"). */
   onDisabledPress?: () => void;
+  /** Raises the touch height above the platform hit size. */
+  minHeight?: number;
   testID?: string;
 };
 
@@ -33,6 +35,7 @@ export function Button({
   disabled = false,
   loading = false,
   onDisabledPress,
+  minHeight,
   testID,
 }: ButtonProps): ReactElement {
   const theme = useTheme();
@@ -65,7 +68,7 @@ export function Button({
     alignItems: 'center',
     justifyContent: 'center',
     gap: theme.space[3],
-    minHeight: variant === 'primary' ? primaryHeight : theme.hit,
+    minHeight: Math.max(variant === 'primary' ? primaryHeight : theme.hit, minHeight ?? 0),
     paddingHorizontal: theme.space[5],
     paddingVertical: theme.space[2],
     borderRadius: theme.radius.full,
