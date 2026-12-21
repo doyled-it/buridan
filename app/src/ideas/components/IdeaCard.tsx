@@ -257,7 +257,12 @@ function IdeaCardImpl({
   );
 }
 
-/** Re-renders only when what the card shows changes: the row stamp, editable or the partner name (text size is a hook). */
+/**
+ * Re-renders only when what the card shows changes: the row stamp, editable or the partner name
+ * (text size is a hook). The four callbacks are deliberately NOT compared, so a parent must pass
+ * stable handlers (every one takes the idea id so a single function can serve every row);
+ * a fresh closure over changing state would otherwise be called stale.
+ */
 export const IdeaCard = memo(
   IdeaCardImpl,
   (a, b) =>
