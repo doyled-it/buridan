@@ -42,6 +42,7 @@ export function PairingFrame(p: {
         />
       </View>
       <ScrollView
+        testID="pairing-body"
         contentContainerStyle={{
           flexGrow: 1,
           alignItems: 'center',

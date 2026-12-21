@@ -73,6 +73,7 @@ function Routes(): ReactElement {
         <Stack.Screen name="labels" options={labelsScreenOptions} />
         <Stack.Screen name="starter" options={formScreenOptions} />
         <Stack.Screen name="pair/invite" options={pairScreenOptions} />
+        <Stack.Screen name="pair/join" options={pairScreenOptions} />
       </Stack.Protected>
     </Stack>
   );
