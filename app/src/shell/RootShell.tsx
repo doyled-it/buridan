@@ -51,8 +51,7 @@ const labelsScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = form
 
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot);
-  // Only routes that exist are declared; a screen for a missing file would warn. Each later task
-  // adds its own `Stack.Screen` inside the main group: `starter` (Task 28).
+  // Only routes that exist are declared; a screen for a missing file would warn.
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={guards.onboarding}>
@@ -63,6 +62,7 @@ function Routes(): ReactElement {
         <Stack.Screen name="idea/new" options={formScreenOptions} />
         <Stack.Screen name="idea/[id]" options={formScreenOptions} />
         <Stack.Screen name="labels" options={labelsScreenOptions} />
+        <Stack.Screen name="starter" options={formScreenOptions} />
       </Stack.Protected>
     </Stack>
   );

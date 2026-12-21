@@ -38,6 +38,7 @@ import type { ReactionOverlay } from '../reaction-model';
 import { hasSystemSearchTab } from '../search-tab';
 import { useIdeasSession, useSnapshot } from '../session';
 import { remainingCards } from '../starter-model';
+import { useSkippedKeys } from '../starter-skipped';
 import { useIdeasList } from '../use-ideas-list';
 import { usePendingSaves } from '../use-pending-saves';
 import { deleteIdea, restoreIdea, setReaction } from '../write-flow';
@@ -48,7 +49,6 @@ import { IdeaList } from './IdeaList';
 import type { Anchor } from './ReactionButton';
 import { ReactionPopover } from './ReactionPopover';
 
-const NO_STARTED = new Set<string>();
 const FAB_HEIGHT = 56;
 const FAB_MARGIN = 16;
 
@@ -125,6 +125,10 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const { editable, partnerName, model } = snapshot;
   const tab = variant === 'tab';
 
+  // The item stays hidden until the skipped set has been read, so it never flashes for a person who
+  // has already been through the whole pack. It is read again when this screen takes focus back.
+  const { keys: skippedKeys, refresh: refreshSkipped } = useSkippedKeys(snapshot.selfDeviceId);
+
   // After a screen pushed over this one closes, focus goes back to the add control (Q6). The first
   // focus is the screen opening, which is not a return.
   const opened = useRef(false);
@@ -134,9 +138,10 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
         opened.current = true;
         return;
       }
+      refreshSkipped();
       const node = findNodeHandle(addControl.current);
       if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
-    }, []),
+    }, [refreshSkipped]),
   );
 
   // The optimistic reaction shows at once; the stamp changes with it so only that card re-renders.
@@ -161,8 +166,9 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   );
 
   const starterLeft = useMemo(
-    () => editable && remainingCards(listIdeas(model), NO_STARTED).length > 0,
-    [editable, snapshot.version],
+    () =>
+      editable && skippedKeys !== null && remainingCards(listIdeas(model), skippedKeys).length > 0,
+    [editable, skippedKeys, snapshot.version],
   );
 
   const addIdea = (): void => router.push('/idea/new');

@@ -123,6 +123,7 @@ describe('the root layout', () => {
       'screen:idea/new',
       'screen:idea/[id]',
       'screen:labels',
+      'screen:starter',
     ]);
   });
 
@@ -134,6 +135,7 @@ describe('the root layout', () => {
       'screen:idea/new',
       'screen:idea/[id]',
       'screen:labels',
+      'screen:starter',
     ]);
     expect(screens('protected-false')).toEqual(['screen:onboarding']);
   });

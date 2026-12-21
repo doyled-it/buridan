@@ -13,7 +13,7 @@ import type { IdeaRow } from '../derive';
 import { reactionButton } from '../reaction-model';
 import { measureAnchor, ReactionButton, type Anchor } from './ReactionButton';
 
-const KIND_ICON: Record<Kind, IconName> = {
+export const KIND_ICON: Record<Kind, IconName> = {
   eat: 'utensils-crossed',
   do: 'footprints',
   watch: 'clapperboard',

@@ -151,6 +151,12 @@ export const COPY = {
     ideaNotFound: 'That idea is not here any more.',
     addGenre: 'Add genre',
     nameCount: (n: number, max: number) => `${n} of ${max}`,
+    addedIdeas: (n: number) => `Added ${n === 1 ? '1 idea' : `${n} ideas`}`,
+    starterCard: (position: number, total: number) => `Card ${position} of ${total}`,
+    starterKept: (name: string) => `Kept ${name}`,
+    starterSkipped: (name: string) => `Skipped ${name}`,
+    starterBack: (name: string) => `Back to ${name}`,
+    starterLoading: 'Loading the starter ideas',
     fieldLabel: {
       cookTime: 'Cook time',
       cookEffort: 'Cook effort',
