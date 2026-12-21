@@ -92,6 +92,9 @@ export const COPY = {
     edit: 'Edit',
     delete: 'Delete',
     reactToIdea: 'React to this idea',
+    reactionCleared: 'Reaction cleared',
+    reactionMenu: 'Reactions',
+    closeReactionMenu: 'Close reactions',
     labelExists: (name: string) => `A label called ${name} already exists`,
     readOnly: 'This copy is read-only.',
     labelNotAdded: (name: string) =>
@@ -108,6 +111,10 @@ export const COPY = {
 
 export function addedBy(partner: string): string {
   return `${partner} added this`;
+}
+
+export function reactionSelected(label: string): string {
+  return `${label} selected`;
 }
 
 export function yourReaction(label: string): string {
