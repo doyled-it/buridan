@@ -17,14 +17,14 @@ resource shrinking on), both with the scratch output folder `app/.scratch/`:
 - The flagless build, made without the variable. It is the product build. The runtime check
   route and its buttons are not in its bundle. Use it for every other row.
 
-Built on 2026-12-20 from the commit that adds the test-idea buttons, with
+Rebuilt on 2026-12-20 from commit 59618f9 (the head after the final review fixes; the first pair, built earlier, opened on the Tonight tab after onboarding and is superseded), with
 `app/scripts/android-build.sh` and `app/scripts/ios-sim-run.sh` (output folders under
 `app/.scratch/`, which is git-ignored):
 
 | Build | Path | Size | SHA-256 |
 |---|---|---|---|
-| Android flagged APK | `app/.scratch/flagged/buridan.apk` | 33,837,273 bytes | `7a4e034022df19acf3d912187290f4c7e0bd548149540b2bc5c128943d0c2157` |
-| Android flagless APK | `app/.scratch/flagless/buridan.apk` | 33,812,949 bytes | `b1305e4e30621b2fccc3776c543e990d9d0d9aeaa06d11d63a601e647fc461d7` |
+| Android flagged APK | `app/.scratch/flagged/buridan.apk` | 33,837,421 bytes | `056ec6c2b96cedd4305a9478aafb867e2cc1246f16a55af7b14674eef810419b` |
+| Android flagless APK | `app/.scratch/flagless/buridan.apk` | 33,813,117 bytes | `93acf56e15fde625879d0e2f00e9df39b65555735746c4434cac1923282ba90d` |
 | iOS simulator app (flagged) | `app/.scratch/ios/dd/Build/Products/Release-iphonesimulator/Buridan.app` | 45 MB | not recorded |
 
 Bundle search: the strings "Add 500 test ideas", "Add 5000 test ideas" and "runtime-check"
