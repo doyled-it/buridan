@@ -1,11 +1,13 @@
 // The providers and the guarded Stack under the session gate (ideas-screens design 3, 14.7). The
-// order is fixed: the ideas adapter needs the launch, the theme needs nothing, the fonts gate needs
-// the theme for its background, and the toast host needs fonts and theme for its text.
+// order is fixed: the ideas adapter and the pairing seam need the launch, the theme needs nothing,
+// the fonts gate needs the theme for its background, and the toast host needs fonts and theme for
+// its text.
 
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
+import { AppPairingProvider } from '../pairing/pairing-port';
 import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/theme';
@@ -49,6 +51,13 @@ const formScreenOptions: ComponentProps<typeof Stack.Screen>['options'] =
 // a full-screen card on Android. It draws its own header with Done.
 const labelsScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = formScreenOptions;
 
+// The pairing routes are full-screen modals on both platforms (they show or scan a code and draw their
+// own header), and the camera and QR screens must never sit in a sheet that can be dragged half open.
+const pairScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = {
+  presentation: 'fullScreenModal',
+  headerShown: false,
+};
+
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot);
   // Only routes that exist are declared; a screen for a missing file would warn.
@@ -63,6 +72,7 @@ function Routes(): ReactElement {
         <Stack.Screen name="idea/[id]" options={formScreenOptions} />
         <Stack.Screen name="labels" options={labelsScreenOptions} />
         <Stack.Screen name="starter" options={formScreenOptions} />
+        <Stack.Screen name="pair/invite" options={pairScreenOptions} />
       </Stack.Protected>
     </Stack>
   );
@@ -71,13 +81,15 @@ function Routes(): ReactElement {
 export function RootShell(): ReactElement {
   return (
     <AppIdeasSessionProvider>
-      <ThemeProvider>
-        <FontsGate>
-          <ToastHost>
-            <Routes />
-          </ToastHost>
-        </FontsGate>
-      </ThemeProvider>
+      <AppPairingProvider>
+        <ThemeProvider>
+          <FontsGate>
+            <ToastHost>
+              <Routes />
+            </ToastHost>
+          </FontsGate>
+        </ThemeProvider>
+      </AppPairingProvider>
     </AppIdeasSessionProvider>
   );
 }

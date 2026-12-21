@@ -15,6 +15,7 @@ import History from '../../src/app/(tabs)/history';
 import { ThemeProvider } from '../../src/theme/theme';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { COPY } from '../../src/ideas/copy';
+import { createFakePairing } from '../support/fake-pairing';
 import { createFakeSession } from '../support/fake-session';
 
 let mockFontsReady = true;
@@ -82,7 +83,12 @@ jest.mock('react-native-svg', () => {
 
 function launchFor(boot: BootState): Launch {
   const session = createFakeSession({ boot });
-  return { session, platform: {}, openNamedDb: async () => ({}) } as unknown as Launch;
+  return {
+    session,
+    pairing: createFakePairing(),
+    platform: {},
+    openNamedDb: async () => ({}),
+  } as unknown as Launch;
 }
 
 function shell(boot: BootState): ReactElement {
@@ -124,6 +130,7 @@ describe('the root layout', () => {
       'screen:idea/[id]',
       'screen:labels',
       'screen:starter',
+      'screen:pair/invite',
     ]);
   });
 
@@ -136,6 +143,7 @@ describe('the root layout', () => {
       'screen:idea/[id]',
       'screen:labels',
       'screen:starter',
+      'screen:pair/invite',
     ]);
     expect(screens('protected-false')).toEqual(['screen:onboarding']);
   });
