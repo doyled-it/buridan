@@ -112,6 +112,7 @@ export const COPY = {
     labelsFilter: 'Labels',
     labelsFilterSelected: (n: number) => `Labels, ${n} selected`,
     loadingIdeas: 'Loading your ideas',
+    closeRow: 'Hide the delete button',
   },
 } as const;
 
