@@ -2,13 +2,14 @@
 // design 6.4). It holds no form state: the route owns the text and passes it in. A link is tappable
 // only when it is an http or https address, and it opens in the system browser. Nothing is fetched.
 
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
+import { announce } from '../../ui/feedback';
 import { TextField } from '../../ui/TextField';
 import { COPY } from '../copy';
 import { isWebLink } from '../form-model';
@@ -31,12 +32,29 @@ export function LinkNotes(p: LinkNotesProps): ReactElement {
   // is never hidden; an error on either field opens it too, so the message is next to its cause.
   const [open, setOpen] = useState(p.link !== '' || p.notes !== '');
   const [openFailed, setOpenFailed] = useState(false);
-  const shown = open || p.linkError !== undefined || p.notesError !== undefined;
+  // Counts failures, so a second failure in a row is announced again even though `openFailed` never
+  // looked false in between (a failed press clears it and fails in the same batch).
+  const [failures, setFailures] = useState(0);
+  // An error on either field holds the row open. The toggle says so (disabled, still expanded) and
+  // the open state follows, so the fields do not fold away the moment the error clears.
+  const forced = p.linkError !== undefined || p.notesError !== undefined;
+  const shown = open || forced;
+  useEffect(() => {
+    if (forced) setOpen(true);
+  }, [forced]);
+  // iOS ignores `accessibilityLiveRegion`, so a failed open is also announced by hand (Android reads
+  // the live region; `announce` does nothing there, so nothing is said twice). Same as FormNotice.
+  useEffect(() => {
+    if (failures > 0) announce(COPY.extra.linkOpenFailed);
+  }, [failures]);
   const tappable = isWebLink(p.link) && p.linkError === undefined;
 
   const openLink = (): void => {
     setOpenFailed(false);
-    const fail = (): void => setOpenFailed(true);
+    const fail = (): void => {
+      setOpenFailed(true);
+      setFailures((n) => n + 1);
+    };
     try {
       void Linking.openURL(p.link.trim()).then(undefined, fail);
     } catch {
@@ -50,9 +68,11 @@ export function LinkNotes(p: LinkNotesProps): ReactElement {
         testID="link-notes-row"
         accessibilityRole="button"
         accessibilityLabel={COPY.extra.addLinkNotes}
-        accessibilityState={{ expanded: shown }}
+        accessibilityState={{ expanded: shown, disabled: forced }}
+        disabled={forced}
         onPress={() => setOpen(!shown)}
         style={({ pressed }) => ({
+          opacity: forced ? 0.55 : 1,
           minHeight: theme.hit,
           flexDirection: 'row',
           alignItems: 'center',
