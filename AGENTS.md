@@ -131,3 +131,42 @@ between two equally good haystacks.
   then `python core/vectors-check/verify.py --check core/test/vectors/sync-1a.json`.
   It runs in CI in its own workflow (`.github/workflows/vectors-check.yml`),
   outside `pnpm check`.
+- Ideas screens (`app/src/ideas/`): pure logic modules (`derive.ts`, `card-model.ts`, `form-model.ts`,
+  `label-ops.ts`, `starter-model.ts`, `reaction-model.ts`, `write-flow.ts`, `capabilities.ts`, `name.ts`,
+  `display.ts`), small module stores (`query-store.ts`, `draft-store.ts`, `pending-saves.ts`,
+  `skipped-store.ts`, `starter-skipped.ts`), `use-*.ts` hooks that join them to React, and `components/`.
+  Routes in `app/src/app/` (`(tabs)/`, `idea/`, `labels.tsx`, `starter.tsx`, `onboarding.tsx`) stay thin.
+- Screens read an `IdeasSession` (`app/src/ideas/session.ts`), never the `AppSession`. The adapter wraps
+  the real session, bumps its own `version` on every notification, caches one `Snapshot` per version
+  (never compare model identity), folds the session's write results into `WriteOutcome` and turns
+  `bigint` counters and `nowMs` into numbers. `editable` is true only for `solo` or `paired` with
+  `boot === 'normal'`; `readonly` and `lost` render a read-only list and notice. `AppSessionPort` is the
+  slice of `AppSession` the adapter needs, and what the test fake implements.
+- `app/src/ideas/copy.ts` is the only source of screen text. Strings the design does not specify live
+  under `COPY.extra`. Do not put a literal user-facing string in a component.
+- Theme colours and icons are generated, never hand-edited. `node app/scripts/gen-theme.mjs` rewrites
+  `app/src/theme/colors.generated.ts` from `docs/design/src/tokens/`; `node app/scripts/gen-icons.mjs`
+  rewrites `app/src/icons/icon-data.ts` from the vendored Lucide SVGs. Both run with `--check` inside
+  `lint`, so a stale file fails `pnpm check`. To add an icon, add its Lucide name to `ICON_NAMES` in
+  `gen-icons.mjs` (the SVG must exist in `docs/design/src/icons/`), rerun it (this extends `IconName`)
+  and commit the result.
+- Test a screen with `app/test/support/fake-session.ts` (`createFakeSession`): a real `DraftWriter`
+  and `applyOp`, a two-device roster, `script` and `scriptWhere` for failed or unconfirmed writes,
+  `partnerWrites` for the other phone, `setMode` for read-only. Render through `renderWithSession` in `app/test/support/render.tsx`
+  (`text-scale.ts` sets the font scale). No relay, store or mock of the model.
+- `app/test/hygiene.test.ts` scans every `.ts` and `.tsx` file under `app/src` and `core/src` (not tests)
+  and fails on an em dash or an emoji.
+- Screens read the partner's reaction only through `reactionView(state, idea, viewer)`, which yields
+  `mine` and `bothLove` and nothing else; the badge "You both love this" is the only partner signal.
+  ESLint bans `reactionsForDrawing` and the raw `.reactions` map in `app/**` (the one allowed read is
+  `stripOtherReactions` in `app/src/runtime/app-session.ts`, with a disable comment), and
+  `app/test/contract/ideas-contract.test.tsx` fails if a screen touches `reactionsForDrawing` or if a
+  source scan finds `.reactions` under `app/src`.
+- The runtime check route carries "Add 500 test ideas" and "Add 5000 test ideas" buttons for the list
+  performance checks. They exist only in a build made with `EXPO_PUBLIC_RUNTIME_CHECK=1`, like the rest
+  of that route.
+- `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
+  and Jest; keep it that way when adding tooling config.
+- The ideas screens' phone and simulator checks, with their results, are in
+  `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
+  form, fonts or the release build.
