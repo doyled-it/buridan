@@ -8,6 +8,7 @@
 
 import type { StartOverReason, SyncNoticeCode } from '@buridan/core';
 import { COPY as IDEAS_COPY } from '../ideas/copy';
+import { PEER_FALLBACK } from './peer-text';
 
 /** What the notice copy needs. `partner` is null when the named device is not on the roster. */
 export type NoticeArgs = {
@@ -29,6 +30,15 @@ export type NoticeCopy = {
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
+/** The stand-in name with a capital, for the start of a sentence ("Your partner ..."). */
+export const PEER_FALLBACK_CAPITAL = PEER_FALLBACK.charAt(0).toUpperCase() + PEER_FALLBACK.slice(1);
+
+/** "your partner's phone": the phone of a partner whose name is not known here. */
+const partnerPhone = (partner: string | null, capital: boolean): string => {
+  if (partner !== null) return `${partner}'s phone`;
+  return `${capital ? PEER_FALLBACK_CAPITAL : PEER_FALLBACK}'s phone`;
+};
+
 /** "Sam's phone", or "an unknown phone" for a device that is not on the roster. */
 const phoneOf = (partner: string | null, capital = false): string => {
   if (partner !== null) return `${partner}'s phone`;
@@ -41,6 +51,12 @@ const SECOND_PARTY_ALARM =
   'A second phone tried to join while you were pairing. If you did not plan this, stop and start over. Nothing was shared yet.';
 const INTERNAL_ERROR = 'Something went wrong inside Buridan. Your list is safe.';
 const UNPROVEN_END = 'The relay says the space was ended but could not prove it.';
+const CLOCK_MAY_BE_WRONG = "your phone's clock may be wrong";
+// Labels used in more than one place: one definition each.
+const START_NEW_LIST = 'Start a new list';
+const DELETE_THIS_COPY = 'Delete this copy';
+const NOT_THIS_PHONE = 'Not this phone? Start over';
+const LEAVE_THIS_LIST = 'Leave this list';
 
 // One entry per code of the closed set (design 7.1), plus the driver's `internal_error`. Typed as
 // a Record so a code added to core fails the typecheck until it has words.
@@ -67,10 +83,10 @@ const NOTICES: Record<SyncNoticeCode | 'internal_error', NoticeCopy> = {
   space_deleted: { body: () => null, actions: () => [], alarm: false },
   equivocation: {
     body: (a) => {
-      const who = a.partner ?? 'the other person';
-      return `${phoneOf(a.partner, true)} sent two different changes with the same number. This usually happens after ${who} restored a backup or moved to a new phone. Ask ${who}. If ${who} did not, leave this list and start a new one.`;
+      const who = a.partner ?? PEER_FALLBACK;
+      return `${partnerPhone(a.partner, true)} sent two different changes with the same number. This usually happens after ${who} restored a backup or moved to a new phone. Ask ${who}. If ${who} did not, leave this list and start a new one.`;
     },
-    actions: (a) => [`Ask ${a.partner ?? 'your partner'} first`, 'Leave this list'],
+    actions: (a) => [`Ask ${a.partner ?? PEER_FALLBACK} first`, LEAVE_THIS_LIST],
     alarm: true,
   },
   bad_item: {
@@ -80,7 +96,7 @@ const NOTICES: Record<SyncNoticeCode | 'internal_error', NoticeCopy> = {
   },
   // Not shown unless it lasts over an hour (7.1).
   gap: {
-    body: (a) => `Some of ${a.partner ?? 'your partner'}'s changes have not arrived yet.`,
+    body: (a) => `Some of ${a.partner ?? PEER_FALLBACK}'s changes have not arrived yet.`,
     actions: () => [],
     alarm: false,
   },
@@ -106,8 +122,8 @@ const NOTICES: Record<SyncNoticeCode | 'internal_error', NoticeCopy> = {
   },
   delivery_stalled: {
     body: (a) => {
-      const who = a.partner ?? 'Your partner';
-      return `${who} is not receiving your latest changes. Check that ${phoneOf(a.partner)} is online.`;
+      const who = a.partner ?? PEER_FALLBACK_CAPITAL;
+      return `${who} is not receiving your latest changes. Check that ${partnerPhone(a.partner, false)} is online.`;
     },
     actions: () => [],
     alarm: false,
@@ -243,10 +259,10 @@ export const COPY = {
   us: {
     invite: 'Invite your partner',
     join: 'Join a list',
-    startOver: 'Not this phone? Start over',
-    leave: 'Leave this list',
+    startOver: NOT_THIS_PHONE,
+    leave: LEAVE_THIS_LIST,
     earlier: 'Your ideas from before',
-    deleteCopy: 'Delete this copy',
+    deleteCopy: DELETE_THIS_COPY,
     status: { live: 'Live', catching_up: 'Catching up', offline: 'Offline' },
     partnerLastSent: (name: string, ago: string) => `${name}'s phone last sent a change ${ago}`,
   },
@@ -261,7 +277,9 @@ export const COPY = {
   // The unverifiable tombstone (design 7.2): the copy stays editable, the words say why.
   tombstone: {
     unprovenEnd: UNPROVEN_END,
-    unprovenEndClock: `${UNPROVEN_END} The end date is in the future, so your phone's clock may be wrong.`,
+    // The design's fragment for a tombstone dated in the future (7.2). The full sentence is
+    // composed, not specified, so it sits in `extra.unprovenEndClock`.
+    clockMayBeWrong: CLOCK_MAY_BE_WRONG,
   },
   unreachable: {
     since: (date: string) => `Cannot reach your space since ${date}.`,
@@ -276,8 +294,8 @@ export const COPY = {
     // The read-only copy after a verified tombstone (design 6.5, p-readonly).
     partnerEnded: (name: string, date: string, count: number) =>
       `${name} ended the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
-    startNewList: 'Start a new list',
-    deleteCopy: 'Delete this copy',
+    startNewList: START_NEW_LIST,
+    deleteCopy: DELETE_THIS_COPY,
     addAllToNew: 'Add all to the new list',
   },
   earlier: {
@@ -292,7 +310,7 @@ export const COPY = {
     body: (partnerName: string) =>
       `Something is missing on this phone. Your partner's list is safe. Start a new list, or ask ${partnerName} to leave and pair again.`,
     leaveOldThenNew: 'Leave the old list, then start a new one',
-    startNewList: 'Start a new list',
+    startNewList: START_NEW_LIST,
   },
   extra: {
     // ---- invite (p-invite mockup) ----
@@ -314,7 +332,7 @@ export const COPY = {
     checkWillLook: (inviterName: string) =>
       `${inviterName} will look at this screen and tap Yes. Keep it open.`,
     checkNothingShared: (inviterName: string) => `Nothing is shared until ${inviterName} taps Yes.`,
-    notThisPhone: 'Not this phone? Start over',
+    notThisPhone: NOT_THIS_PHONE,
     // The joiner's side of the same screen: the partner's list arrives, nothing is sent.
     onItsWayJoiner: (name: string) =>
       `${name}'s list is on its way to your phone. You can keep using Buridan while it arrives.`,
@@ -322,11 +340,11 @@ export const COPY = {
     // The inviter's own `aborted` (the joiner's is `startOver.reasons.aborted`).
     inviterAborted: 'The pairing was stopped. Nothing was shared.',
     // Stands in for a name when the screen does not know the other person's yet.
-    yourPartner: 'your partner',
+    yourPartner: PEER_FALLBACK,
     // ---- the Us sheet (no mockup) ----
     usTitle: 'Us',
     you: 'You',
-    partner: 'Your partner',
+    partner: PEER_FALLBACK_CAPITAL,
     thisPhone: 'This phone',
     statusConnecting: 'Connecting',
     noNotices: 'Everything is working.',
@@ -334,7 +352,9 @@ export const COPY = {
     keepWaiting: 'Keep waiting',
     dismiss: 'OK',
     // ---- unreachable ----
-    startNewSpace: 'Start a new list',
+    startNewSpace: START_NEW_LIST,
+    // The 7.2 sentence for a tombstone that is dated in the future (composed, owner to approve).
+    unprovenEndClock: `${UNPROVEN_END} The end date is in the future, so ${CLOCK_MAY_BE_WRONG}.`,
     // ---- leave and delete ----
     leaveTitle: 'Leave this list?',
     leaveBody: (name: string) =>

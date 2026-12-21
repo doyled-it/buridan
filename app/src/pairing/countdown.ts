@@ -32,14 +32,18 @@ export function formatClock(ms: number): string {
  * Which announcement, if any, is due now. It returns one value per call and never both:
  * `start` comes first, once; `thirty` follows on a later call, once, when 30 s or less remain.
  * A deadline already under 30 s at first render therefore gives `start` now and `thirty` on the
- * next call, after the caller has set `startDone`. The function does not change `state`.
+ * next call, after the caller has set `startDone`. A deadline that has passed gives null. The
+ * function does not change `state`.
  */
 export function announcement(
   deadlineMs: number,
   nowMs: number,
   state: AnnouncementState,
 ): Announcement {
+  const left = remainingMs(deadlineMs, nowMs);
+  // Nothing to announce for a deadline that has already passed.
+  if (left === 0) return null;
   if (!state.startDone) return 'start';
-  if (!state.thirtyDone && remainingMs(deadlineMs, nowMs) <= THIRTY_SECONDS_MS) return 'thirty';
+  if (!state.thirtyDone && left <= THIRTY_SECONDS_MS) return 'thirty';
   return null;
 }

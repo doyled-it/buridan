@@ -36,6 +36,13 @@ describe('countdown model', () => {
     expect(announcement(deadline, 1000, { startDone: true, thirtyDone: false })).toBeNull();
   });
 
+  it('announcement gives nothing once the deadline has passed', () => {
+    const deadline = 120000;
+    expect(announcement(deadline, 120000, NONE)).toBeNull();
+    expect(announcement(deadline, 200000, NONE)).toBeNull();
+    expect(announcement(deadline, 200000, { startDone: true, thirtyDone: false })).toBeNull();
+  });
+
   it('announcement gives thirty when 30 s or less remain, once', () => {
     const deadline = 120000;
     const started = { startDone: true, thirtyDone: false };

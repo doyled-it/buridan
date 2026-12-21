@@ -1,5 +1,10 @@
 import type { StartOverReason, SyncNoticeCode } from '@buridan/core';
 import { COPY } from '../../src/pairing/copy';
+import { PEER_FALLBACK } from '../../src/pairing/peer-text';
+
+declare const __dirname: string;
+const path = jest.requireActual<{ join(...p: string[]): string }>('path');
+const fs = jest.requireActual<{ readFileSync(p: string, e: 'utf8'): string }>('fs');
 
 // A Record over the closed set, so a code added to core makes this file fail to typecheck until
 // the copy (and this table) names it.
@@ -123,8 +128,48 @@ describe('pairing COPY', () => {
     expect(COPY.notices.bad_item.body(args)).toBe(
       'One change from an unknown phone was ignored because it did not check out.',
     );
-    expect(COPY.notices.equivocation.body(args)).toMatch(/^An unknown phone sent two different/);
     expect(COPY.notices.clock_skew.body(args)).toContain('about 1 minute)');
+  });
+
+  it('delivery_stalled and equivocation read as your partner when the device is unknown', () => {
+    const args = { partner: null, minutes: 1, date: 'Dec 3' };
+    expect(COPY.notices.delivery_stalled.body(args)).toBe(
+      "Your partner is not receiving your latest changes. Check that your partner's phone is online.",
+    );
+    expect(COPY.notices.equivocation.body(args)).toBe(
+      "Your partner's phone sent two different changes with the same number. This usually happens after your partner restored a backup or moved to a new phone. Ask your partner. If your partner did not, leave this list and start a new one.",
+    );
+    expect(COPY.notices.equivocation.actions(args)).toEqual([
+      'Ask your partner first',
+      'Leave this list',
+    ]);
+    for (const text of [
+      COPY.notices.delivery_stalled.body(args) as string,
+      COPY.notices.equivocation.body(args) as string,
+    ]) {
+      expect(text).not.toMatch(/unknown/i);
+      expect(text).not.toMatch(/the other person/i);
+    }
+  });
+
+  it('the copy file defines each repeated label once', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../src/pairing/copy.ts'), 'utf8');
+    for (const literal of [
+      'Start a new list',
+      'Delete this copy',
+      'Not this phone? Start over',
+      'Leave this list',
+      'your partner',
+    ]) {
+      const count = source.split(`'${literal}'`).length - 1;
+      expect([literal, count <= 1]).toEqual([literal, true]);
+    }
+    expect(COPY.recovery.startNewList).toBe(COPY.ended.startNewList);
+    expect(COPY.extra.startNewSpace).toBe(COPY.ended.startNewList);
+    expect(COPY.us.deleteCopy).toBe(COPY.ended.deleteCopy);
+    expect(COPY.extra.notThisPhone).toBe(COPY.us.startOver);
+    expect(COPY.extra.yourPartner).toBe(PEER_FALLBACK);
+    expect(COPY.extra.partner).toBe('Your partner');
   });
 
   it('copy functions never place a name inside a longer sentence without the name argument', () => {
@@ -163,7 +208,7 @@ describe('pairing COPY', () => {
     everyString(COPY, 'COPY', all);
     expect(all.length).toBeGreaterThan(100);
     for (const { path, text } of all) {
-      expect([path, text.includes('—')]).toEqual([path, false]);
+      expect([path, text.includes('\u2014')]).toEqual([path, false]);
       expect([path, /\p{Extended_Pictographic}/u.test(text)]).toEqual([path, false]);
     }
   });
@@ -181,8 +226,12 @@ describe('pairing COPY', () => {
     expect(COPY.tombstone.unprovenEnd).toBe(
       'The relay says the space was ended but could not prove it.',
     );
-    expect(COPY.tombstone.unprovenEndClock).toContain("your phone's clock may be wrong");
-    expect(COPY.tombstone.unprovenEndClock).toContain(COPY.tombstone.unprovenEnd);
+    // The design's fragment stays in the group; the sentence the design does not give is under extra.
+    expect(COPY.tombstone.clockMayBeWrong).toBe("your phone's clock may be wrong");
+    expect('unprovenEndClock' in COPY.tombstone).toBe(false);
+    expect(COPY.extra.unprovenEndClock).toBe(
+      "The relay says the space was ended but could not prove it. The end date is in the future, so your phone's clock may be wrong.",
+    );
     expect(COPY.unreachable.since('Dec 3')).toBe('Cannot reach your space since Dec 3.');
   });
 
