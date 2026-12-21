@@ -21,7 +21,7 @@ import { fontFamilies } from '../../theme/fonts';
 import { useLargeText, useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
-import { PEER_MODEL_MAX, sanitisePeerText, type PeerText } from '../peer-text';
+import { PEER_FALLBACK, PEER_MODEL_MAX, sanitisePeerText, type PeerText } from '../peer-text';
 
 function shown(t: PeerText): string {
   return t.clipped ? `${t.text}${COPY.extra.ellipsis}` : t.text;
@@ -45,8 +45,9 @@ export function PeerCard(p: {
 
   const name = sanitisePeerText(p.name);
   const model = p.model === null ? null : sanitisePeerText(p.model, PEER_MODEL_MAX);
-  // An all-invisible model has nothing to show, so it is left out rather than shown as the fallback.
-  const modelText = model !== null && p.model !== null && model.text !== '' ? model : null;
+  // A model with nothing visible comes back as the name fallback, which is not a phone model, so the
+  // line (and the accessible name's model part) is left out.
+  const modelText = model !== null && model.full !== PEER_FALLBACK ? model : null;
   const lines = large ? undefined : 1;
 
   useEffect(() => {

@@ -108,6 +108,16 @@ describe('QrTile', () => {
     expect(paths()).toHaveLength(0);
   });
 
+  it('a re-render after clear draws no path', async () => {
+    const holder = liveHolder();
+    const tree = wrap(<QrTile holder={holder} veiled={false} blank={false} />);
+    const r = await render(tree);
+    expect(paths()).toHaveLength(1);
+    holder.clear();
+    await r.rerender(wrap(<QrTile holder={holder} veiled={false} blank={false} />));
+    expect(paths()).toHaveLength(0);
+  });
+
   it('the veil is a cross-fade when motion is reduced', async () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
     const holder = liveHolder();
@@ -255,6 +265,15 @@ describe('PeerCard', () => {
     await render(wrap(<PeerCard name={'\u202e\u200b'} model={null} />));
     expect(screen.getByText(PEER_FALLBACK)).toBeTruthy();
     expect(screen.queryByTestId('peer-model')).toBeNull();
+  });
+
+  it('omits a model that is only invisible characters, in the line and the label', async () => {
+    await render(wrap(<PeerCard name="Sam" model={'\u202e\u200b\u0007'} />));
+    expect(screen.queryByTestId('peer-model')).toBeNull();
+    expect(screen.getByTestId('peer-card').props.accessibilityLabel).toBe('Sam');
+    await fireEvent(screen.getByTestId('peer-card'), 'longPress');
+    expect(screen.queryByTestId('peer-dialog-model')).toBeNull();
+    expect(screen.queryByText(PEER_FALLBACK)).toBeNull();
   });
 
   it('the card is one named element with a long press hint', async () => {

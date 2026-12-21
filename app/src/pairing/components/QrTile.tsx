@@ -5,7 +5,7 @@
 // `blank` (the app is inactive or the screen is hidden) draws nothing at all, and `veiled` covers a used
 // or expired code and draws nothing under the veil either.
 
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { Animated, Easing, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors } from '../../theme/colors.generated';
@@ -54,6 +54,9 @@ export function QrTile(p: { holder: QrHolder; veiled: boolean; blank: boolean })
   }, [veiled, fade]);
 
   const matrix = p.blank || p.veiled ? null : p.holder.matrix();
+  // Keyed on the matrix object, so a countdown tick does not rebuild the path. A cleared holder gives a
+  // null matrix, which gives no path, and a new `set` gives a new object.
+  const d = useMemo(() => (matrix === null ? '' : qrPath(matrix)), [matrix]);
   const label = p.veiled ? COPY.invite.codeExpired : COPY.invite.qrLabel;
   const hidden = p.blank
     ? ({
@@ -85,7 +88,7 @@ export function QrTile(p: { holder: QrHolder; veiled: boolean; blank: boolean })
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <Path testID="qr-path" d={qrPath(matrix)} fill={INK} />
+          <Path testID="qr-path" d={d} fill={INK} />
         </Svg>
       )}
       {p.veiled ? (
