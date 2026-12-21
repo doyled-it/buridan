@@ -116,6 +116,22 @@ export const COPY = {
     addIdeaShort: 'Add idea',
     addAgain: 'Add again',
     clearSearch: 'Clear search',
+    editTitle: 'Edit idea',
+    closeForm: 'Close',
+    ideaNotFound: 'That idea is not here any more.',
+    addGenre: 'Add genre',
+    nameCount: (n: number, max: number) => `${n} of ${max}`,
+    fieldLabel: {
+      cookTime: 'Cook time',
+      cookEffort: 'Cook effort',
+      energy: 'Energy',
+      timeNeeded: 'Time needed',
+      place: 'Place',
+      format: 'Format',
+      length: 'Length',
+      genre: 'Genre, optional',
+      choreEffort: 'Effort',
+    },
   },
 } as const;
 

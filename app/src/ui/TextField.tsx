@@ -19,6 +19,11 @@ export type TextFieldProps = {
   error?: string;
   hint?: string;
   multiline?: boolean;
+  /**
+   * With `multiline`: a one-line-high input that wraps and grows with its text (a name), where Return
+   * dismisses the keyboard instead of adding a line.
+   */
+  compact?: boolean;
   /** Limit in code points (not UTF-16 units). Input past it is trimmed and not taken. */
   maxCodePoints?: number;
   onFocus?: TextInputProps['onFocus'];
@@ -74,6 +79,8 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
         value={p.value}
         onChangeText={(t) => p.onChangeText(clampCodePoints(t, p.maxCodePoints))}
         multiline={p.multiline}
+        submitBehavior={p.multiline === true && p.compact === true ? 'blurAndSubmit' : undefined}
+        returnKeyType={p.multiline === true && p.compact === true ? 'done' : undefined}
         autoFocus={p.autoFocus}
         accessibilityLabel={p.label}
         accessibilityHint={note}
@@ -84,7 +91,7 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
         }}
         onBlur={() => setFocused(false)}
         style={{
-          minHeight: p.multiline === true ? 120 : 52,
+          minHeight: p.multiline === true && p.compact !== true ? 120 : 52,
           paddingHorizontal: 14,
           paddingVertical: theme.space[3],
           borderRadius: theme.radius.field,

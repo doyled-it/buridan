@@ -2,8 +2,8 @@
 // order is fixed: the ideas adapter needs the launch, the theme needs nothing, the fonts gate needs
 // the theme for its background, and the toast host needs fonts and theme for its text.
 
-import type { ReactElement, ReactNode } from 'react';
-import { View } from 'react-native';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { Platform, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
 import type { BootState } from '../runtime/app-session';
@@ -30,11 +30,25 @@ function FontsGate({ children }: { children: ReactNode }): ReactElement {
   return <>{children}</>;
 }
 
+// The add and edit form: a sheet on iOS that opens at 75 percent and drags up to full height, and a
+// full-screen card on Android. Both draw their own header, so the native one stays off. Option names
+// are the ones in expo-router's native stack types (`presentation`, `sheetAllowedDetents`, ...).
+const formScreenOptions: ComponentProps<typeof Stack.Screen>['options'] =
+  Platform.OS === 'ios'
+    ? {
+        presentation: 'formSheet',
+        sheetAllowedDetents: [0.75, 1],
+        sheetInitialDetentIndex: 0,
+        sheetGrabberVisible: true,
+        sheetExpandsWhenScrolledToEdge: true,
+        headerShown: false,
+      }
+    : { presentation: 'card', headerShown: false };
+
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot);
   // Only routes that exist are declared; a screen for a missing file would warn. Each later task
-  // adds its own `Stack.Screen` inside the main group: `idea/new`, `idea/[id]` (Tasks 25, 26),
-  // `labels` (Task 27) and `starter` (Task 28).
+  // adds its own `Stack.Screen` inside the main group: `labels` (Task 27) and `starter` (Task 28).
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={guards.onboarding}>
@@ -42,6 +56,8 @@ function Routes(): ReactElement {
       </Stack.Protected>
       <Stack.Protected guard={guards.main}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="idea/new" options={formScreenOptions} />
+        <Stack.Screen name="idea/[id]" options={formScreenOptions} />
       </Stack.Protected>
     </Stack>
   );

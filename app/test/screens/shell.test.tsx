@@ -118,13 +118,21 @@ describe('the root layout', () => {
     await render(shell('first_launch'));
     expect(screen.getAllByTestId(/^protected-/)).toHaveLength(2);
     expect(screens('protected-true')).toEqual(['screen:onboarding']);
-    expect(screens('protected-false')).toEqual(['screen:(tabs)']);
+    expect(screens('protected-false')).toEqual([
+      'screen:(tabs)',
+      'screen:idea/new',
+      'screen:idea/[id]',
+    ]);
   });
 
   it('with boot normal the tabs are reachable and onboarding is not', async () => {
     mockFontsReady = true;
     await render(shell('normal'));
-    expect(screens('protected-true')).toEqual(['screen:(tabs)']);
+    expect(screens('protected-true')).toEqual([
+      'screen:(tabs)',
+      'screen:idea/new',
+      'screen:idea/[id]',
+    ]);
     expect(screens('protected-false')).toEqual(['screen:onboarding']);
   });
 

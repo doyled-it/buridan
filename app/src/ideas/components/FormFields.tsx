@@ -1,0 +1,248 @@
+// The fields of the add and edit form (ideas-screens design 6.4, mockup d-add): the name, the kind
+// chips and one control per field the kind shows. It holds no form state of its own; the route owns
+// a FormState and passes it in with the dispatch and the errors. Time of day and day type are never
+// drawn (design 14.1). Save, discard, delete, labels, link and notes belong to Task 26.
+
+import { useState, type ReactElement, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { FIELD_SPECS, LIMITS } from '@buridan/core';
+import type { FieldName, FieldValue, Kind } from '@buridan/core';
+import { AppText } from '../../theme/AppText';
+import { fontFamilies } from '../../theme/fonts';
+import { useTheme } from '../../theme/theme';
+import { Chip } from '../../ui/Chip';
+import { TextField } from '../../ui/TextField';
+import { COPY } from '../copy';
+import { displayValue, KIND_LABEL } from '../display';
+import { displayedValue, visibleFields } from '../form-model';
+import type { FormAction, FormErrors, FormState } from '../form-model';
+
+const KIND_ORDER: readonly Kind[] = ['eat', 'do', 'watch', 'chore'];
+// Chips are at least this tall on both platforms (design 7, Q8), above the 44 pt iOS minimum.
+const CHIP_HEIGHT = 48;
+// Show the count once the name is within this many code points of the limit, and always past it.
+const COUNT_FROM = LIMITS.name - 20;
+
+/** The label of a field, from COPY. Enum groups and text fields use the same words. */
+export function fieldLabel(field: FieldName): string {
+  const sections: Partial<Record<FieldName, string>> = {
+    how: COPY.form.sections.how,
+    cost: COPY.form.sections.cost,
+    cuisine: COPY.form.sections.cuisine,
+  };
+  const extra: Partial<Record<FieldName, string>> = COPY.extra.fieldLabel;
+  return sections[field] ?? extra[field] ?? field;
+}
+
+function addLabel(field: FieldName): string {
+  return field === 'cuisine' ? COPY.form.addCuisine : COPY.extra.addGenre;
+}
+
+function codePointCount(text: string): number {
+  return Array.from(text).length;
+}
+
+function FieldHeading(p: { children: string }): ReactElement {
+  // The group carries the name for a screen reader, so the visible heading is not read twice.
+  return (
+    <AppText
+      variant="small"
+      style={{ fontFamily: fontFamilies.bodyBold }}
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+    >
+      {p.children}
+    </AppText>
+  );
+}
+
+function ChipRow(p: {
+  label: string;
+  radio: boolean;
+  testID?: string;
+  children: ReactNode;
+}): ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      testID={p.testID}
+      accessibilityRole={p.radio ? 'radiogroup' : undefined}
+      accessibilityLabel={p.label}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+    >
+      {p.children}
+    </View>
+  );
+}
+
+function EnumField(p: {
+  field: FieldName;
+  state: FormState;
+  dispatch: (a: FormAction) => void;
+}): ReactElement | null {
+  const spec = FIELD_SPECS[p.field];
+  const theme = useTheme();
+  if (spec.type !== 'enum') return null;
+  const label = fieldLabel(p.field);
+  const current = displayedValue(p.state, p.field);
+  return (
+    <View style={{ gap: theme.space[2] }}>
+      <FieldHeading>{label}</FieldHeading>
+      <ChipRow label={label} radio testID={`field-${p.field}`}>
+        {(spec.values as readonly string[]).map((value) => (
+          <Chip
+            key={value}
+            role="radio"
+            label={displayValue(p.field, value) ?? value}
+            selected={current === value}
+            minHeight={CHIP_HEIGHT}
+            onPress={() => p.dispatch({ type: 'field', field: p.field, value })}
+            testID={`field-${p.field}-${value}`}
+          />
+        ))}
+      </ChipRow>
+    </View>
+  );
+}
+
+// Cuisine and genre: an Add chip opens the input; a value shows as a selected chip that opens it again.
+function TextChoiceField(p: {
+  field: FieldName;
+  state: FormState;
+  dispatch: (a: FormAction) => void;
+  error: string | undefined;
+}): ReactElement {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const label = fieldLabel(p.field);
+  const value: FieldValue = displayedValue(p.state, p.field);
+  const text = value ?? '';
+  if (open || p.error !== undefined) {
+    return (
+      <TextField
+        label={label}
+        value={text}
+        onChangeText={(t) => p.dispatch({ type: 'field', field: p.field, value: t })}
+        error={p.error}
+        autoFocus
+        testID={`field-${p.field}-input`}
+      />
+    );
+  }
+  return (
+    <View style={{ gap: theme.space[2] }}>
+      <FieldHeading>{label}</FieldHeading>
+      <ChipRow label={label} radio={false} testID={`field-${p.field}`}>
+        {text.trim() !== '' ? (
+          <Chip
+            role="button"
+            label={text}
+            selected
+            minHeight={CHIP_HEIGHT}
+            onPress={() => setOpen(true)}
+            testID={`field-${p.field}-value`}
+          />
+        ) : (
+          <Chip
+            role="button"
+            label={addLabel(p.field)}
+            icon="plus"
+            dashed
+            minHeight={CHIP_HEIGHT}
+            onPress={() => setOpen(true)}
+            testID={`field-${p.field}-add`}
+          />
+        )}
+      </ChipRow>
+    </View>
+  );
+}
+
+export type FormFieldsProps = {
+  state: FormState;
+  dispatch: (a: FormAction) => void;
+  errors: FormErrors;
+};
+
+export function FormFields({ state, dispatch, errors }: FormFieldsProps): ReactElement {
+  const theme = useTheme();
+  const { colors } = theme;
+  const count = codePointCount(state.name);
+  const over = count > LIMITS.name;
+  const editing = state.mode === 'edit';
+  return (
+    <View testID="form-fields" style={{ flexDirection: 'column', gap: theme.space[5] }}>
+      <View style={{ gap: theme.space[2] }}>
+        {/* No maxLength: a paste past the limit is kept and the error says what to do (Q3, Q5). */}
+        <TextField
+          label={COPY.form.sections.name}
+          value={state.name}
+          onChangeText={(value) => dispatch({ type: 'name', value })}
+          error={errors.name}
+          multiline
+          compact
+          autoFocus
+          testID="name-input"
+        />
+        {count >= COUNT_FROM ? (
+          <AppText
+            testID="name-count"
+            variant="caption"
+            tone="ink2"
+            style={over ? { color: colors.cut, fontFamily: fontFamilies.bodySemi } : undefined}
+          >
+            {COPY.extra.nameCount(count, LIMITS.name)}
+          </AppText>
+        ) : null}
+      </View>
+
+      <View style={{ gap: theme.space[2] }}>
+        <FieldHeading>{COPY.form.sections.kind}</FieldHeading>
+        {editing ? (
+          // The kind of a saved idea cannot change here; "Change kind" is a separate action.
+          <ChipRow label={COPY.form.sections.kind} radio={false} testID="kind-group">
+            <Chip role="text" label={KIND_LABEL[state.kind]} testID="kind-fixed" />
+          </ChipRow>
+        ) : (
+          <ChipRow label={COPY.form.sections.kind} radio testID="kind-group">
+            {KIND_ORDER.map((kind) => (
+              <Chip
+                key={kind}
+                role="radio"
+                label={KIND_LABEL[kind]}
+                selected={state.kind === kind}
+                minHeight={CHIP_HEIGHT}
+                onPress={() => dispatch({ type: 'kind', kind })}
+                testID={`kind-${kind}`}
+              />
+            ))}
+          </ChipRow>
+        )}
+        {state.kindSource === 'guess' ? (
+          <AppText variant="caption" tone="ink2" testID="kind-hint">
+            {COPY.form.kindHint}
+          </AppText>
+        ) : null}
+      </View>
+
+      {visibleFields(state).map((field) =>
+        FIELD_SPECS[field].type === 'enum' ? (
+          <EnumField
+            key={`${state.kind}-${field}`}
+            field={field}
+            state={state}
+            dispatch={dispatch}
+          />
+        ) : (
+          <TextChoiceField
+            key={`${state.kind}-${field}`}
+            field={field}
+            state={state}
+            dispatch={dispatch}
+            error={errors[field]}
+          />
+        ),
+      )}
+    </View>
+  );
+}
