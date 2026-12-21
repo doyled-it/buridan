@@ -1,0 +1,361 @@
+// Every string the pairing screens show, in one place. Source: design sections 6 to 8 of
+// docs/superpowers/specs/2026-12-12-pairing-screens-design.md, plus the mockups in
+// docs/design/src/screens/p-*.html. Strings the design does not specify live under `extra`
+// until the owner approves them.
+//
+// Functions take names that are already sanitised (`sanitisePeerText`), dates and times that are
+// already formatted, and return text. Nothing here reads a clock or touches a secret.
+
+import type { StartOverReason, SyncNoticeCode } from '@buridan/core';
+import { COPY as IDEAS_COPY } from '../ideas/copy';
+
+/** What the notice copy needs. `partner` is null when the named device is not on the roster. */
+export type NoticeArgs = {
+  readonly partner: string | null;
+  /** For `clock_skew`: how far off the phone's clock looks, in whole minutes. */
+  readonly minutes: number;
+  /** For `cannot_reach`: the date the streak began, already formatted. */
+  readonly date: string;
+};
+
+export type NoticeCopy = {
+  /** The banner text, or null for a code that is never shown on its own (`space_deleted`). */
+  body(a: NoticeArgs): string | null;
+  /** Action labels in display order, empty when the notice has none. */
+  actions(a: NoticeArgs): string[];
+  /** The loud ones also show a blocking sheet once (design 7.1). */
+  readonly alarm: boolean;
+};
+
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+/** "Sam's phone", or "an unknown phone" for a device that is not on the roster. */
+const phoneOf = (partner: string | null, capital = false): string => {
+  if (partner !== null) return `${partner}'s phone`;
+  return capital ? 'An unknown phone' : 'an unknown phone';
+};
+
+const PAIRING_DID_NOT_FINISH = 'Pairing did not finish. Nothing was shared.';
+const RELAY_REFUSED = 'The relay turned this down. Try again in a minute.';
+const SECOND_PARTY_ALARM =
+  'A second phone tried to join while you were pairing. If you did not plan this, stop and start over. Nothing was shared yet.';
+const INTERNAL_ERROR = 'Something went wrong inside Buridan. Your list is safe.';
+const UNPROVEN_END = 'The relay says the space was ended but could not prove it.';
+
+// One entry per code of the closed set (design 7.1), plus the driver's `internal_error`. Typed as
+// a Record so a code added to core fails the typecheck until it has words.
+const NOTICES: Record<SyncNoticeCode | 'internal_error', NoticeCopy> = {
+  clock_skew: {
+    body: (a) =>
+      `Your phone's clock looks wrong (off by about ${a.minutes} ${plural(a.minutes, 'minute', 'minutes')}). Sync is paused until it is fixed.`,
+    actions: () => ['Open date settings'],
+    alarm: false,
+  },
+  update_required: {
+    body: (a) =>
+      `${phoneOf(a.partner, true)} or the relay needs a newer Buridan. Update to keep syncing.`,
+    actions: () => ['Open the store'],
+    alarm: false,
+  },
+  cannot_reach: {
+    body: (a) =>
+      `Cannot reach your space since ${a.date}. Your changes are saved here and will send when it is back.`,
+    actions: () => ['Try again'],
+    alarm: false,
+  },
+  // A hint only, unverified: handled by the tombstone check, never shown on its own (7.2).
+  space_deleted: { body: () => null, actions: () => [], alarm: false },
+  equivocation: {
+    body: (a) => {
+      const who = a.partner ?? 'the other person';
+      return `${phoneOf(a.partner, true)} sent two different changes with the same number. This usually happens after ${who} restored a backup or moved to a new phone. Ask ${who}. If ${who} did not, leave this list and start a new one.`;
+    },
+    actions: (a) => [`Ask ${a.partner ?? 'your partner'} first`, 'Leave this list'],
+    alarm: true,
+  },
+  bad_item: {
+    body: (a) => `One change from ${phoneOf(a.partner)} was ignored because it did not check out.`,
+    actions: () => ['OK'],
+    alarm: false,
+  },
+  // Not shown unless it lasts over an hour (7.1).
+  gap: {
+    body: (a) => `Some of ${a.partner ?? 'your partner'}'s changes have not arrived yet.`,
+    actions: () => [],
+    alarm: false,
+  },
+  storage_failed: {
+    body: () => 'This phone could not save. Free some space, then try again.',
+    actions: () => ['Try again'],
+    alarm: false,
+  },
+  quota_full: {
+    body: () => 'You have sent a lot today. The rest will send tomorrow.',
+    actions: () => [],
+    alarm: false,
+  },
+  write_too_large: {
+    body: () => 'One idea is too large to send. Shorten its notes.',
+    actions: () => ['Open it'],
+    alarm: false,
+  },
+  write_conflict: {
+    body: () => 'One recent change was lost. Check your latest edit.',
+    actions: () => ['Open it'],
+    alarm: false,
+  },
+  delivery_stalled: {
+    body: (a) => {
+      const who = a.partner ?? 'Your partner';
+      return `${who} is not receiving your latest changes. Check that ${phoneOf(a.partner)} is online.`;
+    },
+    actions: () => [],
+    alarm: false,
+  },
+  internal_error: {
+    body: () => INTERNAL_ERROR,
+    actions: () => ['Copy details'],
+    alarm: false,
+  },
+};
+
+// The joiner's eight reasons (design 7.3). The argument is the inviter's name.
+const REASONS: Record<StartOverReason, (inviter: string) => string> = {
+  bad_qr: (inviter: string) => `That code could not be read. Ask ${inviter} for a new one.`,
+  relay_refused: () => RELAY_REFUSED,
+  aborted: (inviter: string) => `${inviter} stopped the pairing. Nothing was shared.`,
+  expired: (inviter: string) => `That code ran out. Ask ${inviter} to show a new one.`,
+  // The generic sentence on purpose: `inviter_fp` is the sign of a substituted code (7.3).
+  welcome_rejected: (inviter: string) =>
+    `Something did not check out, so nothing was shared. Start over, and make sure you scan the code on ${inviter}'s phone.`,
+  welcome_timeout: (inviter: string) =>
+    `${inviter}'s phone did not answer. Check that both phones are online.`,
+  gave_up: () => 'You stopped the pairing.',
+  restart: () => 'Pairing was interrupted. Start over.',
+};
+
+export const COPY = {
+  invite: {
+    title: 'Invite your partner',
+    qrLabel: 'Pairing code, expires in 2 minutes',
+    expiresIn: (mmss: string) => `Expires in ${mmss}`,
+    expiresAnnounceStart: 'Expires in 2 minutes',
+    codeExpired: 'Code expired',
+    showNewCode: 'Show a new code',
+    cancel: 'Cancel',
+    // The screen-local notice above a fresh code after Don't allow, No or a timeout (plan 4).
+    didNotFinish: PAIRING_DID_NOT_FINISH,
+  },
+  prescan: {
+    title: 'Join a list',
+    heading: "Join your partner's list.",
+    lead: (n: number) =>
+      `You have ${n} ${plural(n, 'idea', 'ideas')} on this phone. Here is what happens to them if you join.`,
+    startFromPartner: "You start from your partner's list.",
+    startFromPartnerDetail: 'Their ideas appear on your phone.',
+    readOnlyCopy: (n: number) =>
+      `Your ${n} ${plural(n, 'idea becomes', 'ideas become')} a read-only copy.`,
+    readOnlyCopyDetail:
+      'They stay on this phone. You can copy any of them into the shared list later.',
+    nothingShared: 'Nothing is shared yet.',
+    nothingSharedDetail: 'Your partner has to tap Allow on their phone first.',
+    scan: 'Scan the code',
+    notNow: 'Not now',
+  },
+  scan: {
+    title: 'Scan the code',
+    instruction: "Point the camera at the code on your partner's phone.",
+    notBuridan: 'That is not a Buridan code.',
+    joining: 'Joining...',
+    codeFound: 'Code found',
+  },
+  permission: {
+    priming:
+      "Buridan uses the camera only to read the code on your partner's phone. It does not take or keep photos.",
+    continue: 'Continue',
+    openSettings: 'Open Settings',
+    notNow: 'Not now',
+  },
+  allow: {
+    title: 'Invite your partner',
+    heading: (name: string) => `${name} wants to join.`,
+    theirPhone: 'Their phone',
+    phoneLine: (name: string, model: string) => `${name}, ${model}`,
+    safety: (name: string) => `Only allow this if ${name} is sitting next to you.`,
+    sharing: 'Allowing starts a shared list that you both edit.',
+    expires: (mmss: string) => `This request expires in ${mmss}`,
+    allow: (name: string) => `Allow ${name}`,
+    deny: "Don't allow",
+  },
+  confirm: {
+    title: 'Check the other phone',
+    heading: (name: string) => `Look at ${name}'s phone.`,
+    question: (name: string, model: string) => `Does ${name}'s ${model} say this?`,
+    phrase: (inviterName: string) => `Paired with ${inviterName}`,
+    hint: 'If it says anything else, or nothing, tap No. Nothing is shared until you tap Yes.',
+    answerWithin: (mmss: string) => `Answer within ${mmss}`,
+    yes: 'Yes, it says that',
+    no: 'No',
+  },
+  check: {
+    waiting: 'Waiting for the other phone',
+    headline: (inviterName: string) => `Paired with ${inviterName}.`,
+    stillToConfirm: (inviterName: string) => `${inviterName} still has to confirm.`,
+    cancel: 'Cancel',
+  },
+  paired: {
+    heading: (name: string) => `Paired with ${name}.`,
+    theirPhone: 'Their phone',
+    phoneLine: (name: string, model: string) => `${name}, ${model}`,
+    onItsWay: (name: string) =>
+      `Your list is on its way to ${name}. You can keep using Buridan while it sends.`,
+    seeList: 'See our list',
+  },
+  startOver: {
+    title: 'Pairing',
+    heading: 'Pairing did not finish.',
+    body: 'Nothing was shared. Start over to try again, and keep both phones next to each other.',
+    startOver: 'Start over',
+    cancel: 'Cancel',
+    // The small line that hides the welcome check behind it, for a support conversation (7.3).
+    details: 'Details',
+    reasons: REASONS,
+    // The inviter's failures the session ends as `failed` (plan 4). `aborted` is in `extra`.
+    byInviter: {
+      second_party_alarm: SECOND_PARTY_ALARM,
+      pairing_did_not_finish: PAIRING_DID_NOT_FINISH,
+      relay_refused: RELAY_REFUSED,
+      internal_error: INTERNAL_ERROR,
+      not_available: 'Pairing is not available in this build',
+    },
+  },
+  // Pairing-time notices (design 7.1, last paragraph, and 6.2 and 6.6).
+  pairingNotices: {
+    join_attempt_failed:
+      'Someone tried to join and it did not work. Nothing was shared. Your code still works.',
+    second_party_alarm: SECOND_PARTY_ALARM,
+    pairing_did_not_finish: PAIRING_DID_NOT_FINISH,
+    connection_problem: 'No connection. Both phones need to be online.',
+    relay_refused: RELAY_REFUSED,
+    internal_error: INTERNAL_ERROR,
+    tryAgain: 'Try again',
+  },
+  us: {
+    invite: 'Invite your partner',
+    join: 'Join a list',
+    startOver: 'Not this phone? Start over',
+    leave: 'Leave this list',
+    earlier: 'Your ideas from before',
+    deleteCopy: 'Delete this copy',
+    status: { live: 'Live', catching_up: 'Catching up', offline: 'Offline' },
+    partnerLastSent: (name: string, ago: string) => `${name}'s phone last sent a change ${ago}`,
+  },
+  leave: {
+    keepCopy: 'Leave and keep a read-only copy',
+    cancel: 'Cancel',
+    // The second, separate confirmation (design 8), never offered next to the first.
+    deleteEverything: 'Leave and delete everything',
+  },
+  // One entry per code of the closed set (design 7.1), plus the driver's `internal_error`.
+  notices: NOTICES,
+  // The unverifiable tombstone (design 7.2): the copy stays editable, the words say why.
+  tombstone: {
+    unprovenEnd: UNPROVEN_END,
+    unprovenEndClock: `${UNPROVEN_END} The end date is in the future, so your phone's clock may be wrong.`,
+  },
+  unreachable: {
+    since: (date: string) => `Cannot reach your space since ${date}.`,
+    saved: 'Your changes are saved here and will send when it is back.',
+    tryAgain: 'Try again',
+    notReaching: (name: string) =>
+      `Your changes are not reaching ${name}. Leave this list, or keep waiting.`,
+    partnerSilent: (name: string, days: number) =>
+      `${name}'s phone has not sent anything for ${days} ${plural(days, 'day', 'days')}`,
+  },
+  ended: {
+    // The read-only copy after a verified tombstone (design 6.5, p-readonly).
+    partnerEnded: (name: string, date: string, count: number) =>
+      `${name} ended the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
+    startNewList: 'Start a new list',
+    deleteCopy: 'Delete this copy',
+    addAllToNew: 'Add all to the new list',
+  },
+  earlier: {
+    title: 'Your ideas from before',
+    addToOurList: 'Add to our list',
+    addAll: (n: number) => `Add all ${n}`,
+    alreadyOnList: (n: number) =>
+      n === 1 ? '1 is already on our list. Skip it?' : `${n} are already on our list. Skip them?`,
+    paused: 'Paused until tomorrow',
+  },
+  recovery: {
+    body: (partnerName: string) =>
+      `Something is missing on this phone. Your partner's list is safe. Start a new list, or ask ${partnerName} to leave and pair again.`,
+    leaveOldThenNew: 'Leave the old list, then start a new one',
+    startNewList: 'Start a new list',
+  },
+  extra: {
+    // ---- invite (p-invite mockup) ----
+    askToScan: 'Ask your partner to scan this code.',
+    onlyTwoMinutes: 'It only works for 2 minutes.',
+    newCodeAppears: 'A new code appears if you wait.',
+    onTheirPhone: `On their phone: open Buridan, choose "${IDEAS_COPY.firstLaunch.alreadyStarted}", then scan. Your ideas are not shared until you tap Allow.`,
+    expiresAnnounce30: 'Expires in 30 seconds',
+    starting: 'Getting your code ready',
+    close: 'Close',
+    // ---- scan and camera permission ----
+    cameraPill: 'Camera on. No photos are taken.',
+    permissionTitle: 'Camera',
+    permissionDenied:
+      'The camera is off for Buridan, so it cannot read the code. Nothing is lost. You can turn it on in Settings.',
+    permissionSettings:
+      'After one refusal, your phone only lets you change this in Settings. Open Settings, allow the camera, then come back.',
+    // ---- check and paired ----
+    checkWillLook: (inviterName: string) =>
+      `${inviterName} will look at this screen and tap Yes. Keep it open.`,
+    checkNothingShared: (inviterName: string) => `Nothing is shared until ${inviterName} taps Yes.`,
+    notThisPhone: 'Not this phone? Start over',
+    // The joiner's side of the same screen: the partner's list arrives, nothing is sent.
+    onItsWayJoiner: (name: string) =>
+      `${name}'s list is on its way to your phone. You can keep using Buridan while it arrives.`,
+    // ---- start over ----
+    // The inviter's own `aborted` (the joiner's is `startOver.reasons.aborted`).
+    inviterAborted: 'The pairing was stopped. Nothing was shared.',
+    // Stands in for a name when the screen does not know the other person's yet.
+    yourPartner: 'your partner',
+    // ---- the Us sheet (no mockup) ----
+    usTitle: 'Us',
+    you: 'You',
+    partner: 'Your partner',
+    thisPhone: 'This phone',
+    statusConnecting: 'Connecting',
+    noNotices: 'Everything is working.',
+    alarmTitle: 'Please check this',
+    keepWaiting: 'Keep waiting',
+    dismiss: 'OK',
+    // ---- unreachable ----
+    startNewSpace: 'Start a new list',
+    // ---- leave and delete ----
+    leaveTitle: 'Leave this list?',
+    leaveBody: (name: string) =>
+      `${name}'s phone will show the list as ended. You keep a read-only copy on this phone.`,
+    leaveDeleteBody:
+      'This removes the list from this phone and sends the end to your partner. It cannot be undone.',
+    leaveFailed: 'Could not leave. Check your connection and try again.',
+    deleteCopyTitle: 'Delete this copy?',
+    deleteCopyBody:
+      'This wipes the list from this phone and returns it to the start. It cannot be undone.',
+    // ---- the ended copies ----
+    leftBanner: (date: string, count: number) =>
+      `You left the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
+    // ---- Add all ----
+    addProgress: (done: number, total: number) => `Added ${done} of ${total}`,
+    addDone: 'All added.',
+    added: 'Added',
+    skipThem: 'Skip them',
+    addThemAnyway: 'Add them anyway',
+    // ---- recovery ----
+    recoveryTitle: 'Something is missing',
+    recoveryKeysGone: 'The keys for the old list are gone, so only your partner can end it.',
+  },
+};
