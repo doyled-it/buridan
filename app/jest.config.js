@@ -18,4 +18,7 @@ module.exports = {
   preset: 'jest-expo',
   testMatch: ['<rootDir>/test/**/*.test.{ts,tsx}'],
   transformIgnorePatterns: [widened, ...rest],
+  // The build scripts leave scratch copies of the workspace under .scratch; their package.json files
+  // would collide with the real ones in the Haste map.
+  modulePathIgnorePatterns: ['<rootDir>/.scratch/'],
 };
