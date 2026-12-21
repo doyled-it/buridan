@@ -40,7 +40,7 @@ jest.mock('expo-router', () => {
   Stack.Screen = ({ name }: { name: string }) => R.createElement(T, null, `screen:${name}`);
   const Link = ({ href, children }: { href: string; children?: ReactNode }) =>
     R.createElement(T, { accessibilityRole: 'link', accessibilityHint: href }, children);
-  return { Stack, Link };
+  return { Stack, Link, useRouter: () => ({ push: jest.fn() }) };
 });
 
 jest.mock('expo-router/native-tabs', () => {

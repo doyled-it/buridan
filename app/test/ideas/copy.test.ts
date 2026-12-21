@@ -131,7 +131,7 @@ describe('extra strings the design does not specify', () => {
     expect(COPY.extra.pickingLater).toBe('Picking arrives in a later update');
     expect(COPY.extra.reactionFailed).toBe('Could not save that reaction. Try again.');
     expect(COPY.extra.nameTooLong).toBe('Use a shorter name');
-    expect(COPY.extra.joiningLater).toBe('Joining arrives in a later update');
+    expect('joiningLater' in COPY.extra).toBe(false);
     expect(COPY.extra.startFailed).toBe('Could not start the list. Try again.');
     expect(COPY.extra.labelExists('Just us')).toBe('A label called Just us already exists');
     expect(COPY.extra.readOnly).toBe('This copy is read-only.');

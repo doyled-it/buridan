@@ -106,10 +106,9 @@ describe('first launch screen', () => {
     expect(screen.getByText(COPY.firstLaunch.intro)).toBeOnTheScreen();
     expect(screen.getByText(COPY.firstLaunch.nameHelp)).toBeOnTheScreen();
     expect(screen.getByTestId('onboarding-buri')).toBeOnTheScreen();
-    // Joining is not built yet: disabled, with the reason on screen.
+    // Joining shares the name rule with Start: disabled until the name is valid.
     const join = screen.getByRole('button', { name: COPY.firstLaunch.alreadyStarted });
     expect(join.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getByText(COPY.extra.joiningLater)).toBeOnTheScreen();
   });
 
   it('at font scale 2 the Buri image and the second paragraph are absent and the buttons are outside the scroll view', async () => {

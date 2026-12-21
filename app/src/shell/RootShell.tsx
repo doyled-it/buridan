@@ -3,10 +3,11 @@
 // the fonts gate needs the theme for its background, and the toast host needs fonts and theme for
 // its text.
 
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { useEffect, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
+import { joinIntent } from '../pairing/join-intent';
 import { AppPairingProvider } from '../pairing/pairing-port';
 import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
@@ -60,6 +61,12 @@ const pairScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = {
 
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot);
+  const router = useRouter();
+  // The onboarding "join" button saved the name and left a wish. Once the guard shows the main group,
+  // take it (once, whatever the re-renders) and open the join route over the tabs.
+  useEffect(() => {
+    if (guards.main && joinIntent.take()) router.push('/pair/join');
+  }, [guards.main, router]);
   // Only routes that exist are declared; a screen for a missing file would warn.
   return (
     <Stack screenOptions={{ headerShown: false }}>
