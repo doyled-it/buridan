@@ -33,7 +33,7 @@ const FAILURE_TEXT: Record<LeaveFailure, () => string> = {
 /** The partner's name for the sentence: sanitised, with a capital when the stand-in opens it. */
 function partnerFor(raw: string | null): string {
   const name = sanitisePeerText(raw ?? '').text;
-  return name === PEER_FALLBACK ? 'Your partner' : name;
+  return name === PEER_FALLBACK ? COPY.extra.partner : name;
 }
 
 export function LeaveDialog(p: {
@@ -52,6 +52,11 @@ export function LeaveDialog(p: {
     const node = findNodeHandle(titleRef.current);
     if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
   }, []);
+
+  // The progress line is a live region on Android; iOS needs it spoken (`announce` does nothing on Android).
+  useEffect(() => {
+    if (p.running) announce(COPY.extra.leaving);
+  }, [p.running]);
 
   // A failure is spoken where it appears (iOS; Android reads the live region), without moving focus.
   useEffect(() => {

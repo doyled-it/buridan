@@ -123,6 +123,30 @@ describe('the Leave dialog', () => {
     expect(screen.queryByText(/‮/)).toBeNull();
   });
 
+  it('a partner whose name sanitises to nothing is named from the copy module', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: '\u202E\u0007' });
+    await openUs(fake);
+    await askToLeave();
+    expect(screen.getByText(COPY.extra.leaveBody(COPY.extra.partner))).toBeTruthy();
+  });
+
+  it('on iOS the progress and a failure are announced', async () => {
+    Platform.OS = 'ios';
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation();
+    const fake = paired();
+    const release = fake.holdLeave();
+    fake.leaveResult({ ok: false, reason: 'network' });
+    await openUs(fake);
+    await askToLeave();
+    expect(say).not.toHaveBeenCalled();
+    await fireEvent.press(confirmButton());
+    expect(say).toHaveBeenCalledWith(COPY.extra.leaving);
+    expect(say).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+    expect(say).toHaveBeenLastCalledWith(COPY.extra.leaveFailed);
+    expect(say).toHaveBeenCalledTimes(2);
+  });
+
   it('a double tap sends leave once and both buttons are disabled while it runs', async () => {
     const fake = paired();
     fake.endOnLeave(true);
