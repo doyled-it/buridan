@@ -183,6 +183,47 @@ between two equally good haystacks.
   ended kinds are read-only; `cannot_reach` and the unproven-end kinds never are. `AppSession.retrySync()` is
   the one "Try again" seam. The Us adapter keeps each notice's first-seen time (`notice-seen.ts`) so a `gap`
   shows only after an hour.
+- Pairing screens (`app/src/pairing/`): pure models (`peer-text.ts`, `qr-render.ts`,
+  `scan-model.ts`, `countdown.ts`, `flow-model.ts`, `notice-map.ts`, `space-model.ts`,
+  `add-all.ts`, `add-all-store.ts`, `join-intent.ts`, `us-model.ts`, `space-banner-model.ts`,
+  and the rest beside them), `use-*.ts` hooks that join them to React, and `components/`.
+  Routes in `app/src/app/` (`pair/invite.tsx`, `pair/join.tsx`, `us.tsx`, `ended.tsx`,
+  `earlier.tsx`, `recovery.tsx`) stay thin.
+- Pairing reads a `PairingPort` (`app/src/pairing/pairing-port.ts`), the one `PairingSession` of
+  `Launch.pairing` (created in `app/src/runtime/launch.ts`, implemented in
+  `app/src/runtime/pairing-session.ts`). The Us sheet and the ended and earlier screens read a
+  `UsSession` (`app/src/pairing/us-session.ts`), an adapter over `AppSession`. Screens and hooks
+  never import `AppSession`; only the runtime and the two adapters do.
+- `app/src/pairing/copy.ts` is the only source of pairing text. Strings the design does not
+  specify live under `COPY.extra`, and the owner reads every one of them before the PR leaves
+  draft. No literal user-facing string goes in a component.
+- The QR is drawn as one vector path (`qrPath`, `components/QrTile.tsx`), never as a bitmap. The
+  matrix lives only in a `QrHolder` (`qr-render.ts`), which `use-invite.ts` owns and `clear()`
+  zero-fills. The payload bytes reach a screen only as the `qr` field of a `PairingView`, and
+  the session zero-fills them when it drops them. Nothing may log the code or its text, put it in
+  an error message, or pass it in navigation params. `qrMatrix()` is not for screens.
+- The scanner uses `expo-camera`. The plugin entry in `app/app.json` sets
+  `microphonePermission: false`, which keeps the microphone off, and
+  `app/test/pairing/camera-config.test.ts` pins it. Do not remove that option or add a
+  microphone string.
+- `sanitisePeerText` (`peer-text.ts`) runs on every partner-supplied string (name, model, notice
+  or banner text) before a screen shows it.
+- The tombstone rule lives in the runtime. `AppSession.banner()` and `AppSession.notices()` decide
+  what a screen shows and whether a copy is read-only; screens only render them. An unverifiable
+  tombstone (`relay_unproven_end`, `relay_unproven_end_clock`) keeps the copy read-write. Repeated
+  `not_found` only raises a banner and asks for the tombstone. Only a verified `leave_sig` or the
+  person's own Leave ends a copy.
+- A change to a pairing screen or hook that touches `startInviting`, `startJoining`,
+  `archiveEndedAndStartSolo` or the notices accessor re-runs `pnpm --filter @buridan/relay test`
+  before it is committed.
+- The phone and simulator checks, with results and which rows are merge criteria, are in
+  `docs/superpowers/plans/pairing-screens-checks.md`. Rerun the rows for any change to the pairing
+  flow, the scanner, fonts or the release build. Real pairing needs a `--dev-relay` build with
+  `EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL` set. A product build shows "Pairing is not available in
+  this build" and holds no cleartext exception.
+- v0.1 gaps, accepted by the owner: no typed fallback for the QR (the camera is the only path); no
+  rename of the partner; no "Not this phone? Start over" after the Yes; `expo-screen-capture` is
+  not installed. Do not build these without a new owner decision.
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
 - The ideas screens' phone and simulator checks, with their results, are in
