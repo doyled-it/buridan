@@ -304,7 +304,8 @@ export const COPY = {
   earlier: {
     title: 'Your ideas from before',
     addToOurList: 'Add to our list',
-    addAll: (n: number) => `Add all ${n}`,
+    // The button names its outcome (Task 30): where the ideas go, and how many.
+    addAll: (n: number) => (n === 1 ? 'Add 1 to our list' : `Add all ${n} to our list`),
     alreadyOnList: (n: number) =>
       n === 1 ? '1 is already on our list. Skip it?' : `${n} are already on our list. Skip them?`,
     paused: 'Paused until tomorrow',
@@ -440,12 +441,26 @@ export const COPY = {
     // ---- the ended copies ----
     leftBanner: (date: string, count: number) =>
       `You left the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
-    // ---- Add all ----
-    addProgress: (done: number, total: number) => `Added ${done} of ${total}`,
-    addDone: 'All added.',
-    added: 'Added',
+    // ---- Add all and the earlier ideas screen (Task 30; owner to approve) ----
+    earlierCount: (n: number) => `${n} ${plural(n, 'idea', 'ideas')} from before you paired`,
+    earlierEmpty: 'There are no ideas from before on this phone.',
+    // The button after a stop or a pause: the saved plan has this many left.
+    addRest: (n: number) => `Add the remaining ${n} to our list`,
+    // The confirm button of the duplicates question: it names how many it will add.
+    addNToList: (n: number) => `Add ${n} to our list`,
     skipThem: 'Skip them',
     addThemAnyway: 'Add them anyway',
+    addProgress: (done: number, total: number) => `Adding ${done} of ${total}`,
+    // Spoken when a run starts (the progress line itself is not announced on every step).
+    addStarting: (n: number) => `Adding ${n} ${plural(n, 'idea', 'ideas')} to our list`,
+    pausedDetail: (done: number, total: number) =>
+      `${done} of ${total} added so far. The rest is waiting.`,
+    stoppedAdded: (n: number) => `Stopped. ${n} added so far.`,
+    readOnlyStopped: (n: number) => `This list is read-only now, so adding stopped. ${n} added.`,
+    addFailed: (n: number) => `Could not finish adding. ${n} added so far. Try again.`,
+    addUnsure: (added: number, unsure: number) =>
+      `Added ${added}. ${unsure} ${plural(unsure, 'is', 'are')} not confirmed yet. Try again to check.`,
+    finished: (added: number, skipped: number) => `Done. ${added} added, ${skipped} skipped.`,
     // ---- recovery ----
     recoveryTitle: 'Something is missing',
     recoveryKeysGone: 'The keys for the old list are gone, so only your partner can end it.',

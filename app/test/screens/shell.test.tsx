@@ -137,6 +137,7 @@ describe('the root layout', () => {
       'screen:pair/join',
       'screen:us',
       'screen:ended',
+      'screen:earlier',
     ]);
   });
 
@@ -153,6 +154,7 @@ describe('the root layout', () => {
       'screen:pair/join',
       'screen:us',
       'screen:ended',
+      'screen:earlier',
     ]);
     expect(screens('protected-false')).toEqual(['screen:onboarding']);
   });
