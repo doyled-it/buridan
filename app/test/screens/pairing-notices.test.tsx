@@ -388,4 +388,19 @@ describe('the alarm sheet', () => {
     await act(async () => fake.setNotices([]));
     expect(screen.queryByTestId('alarm-sheet')).toBeNull();
   });
+
+  it('a notice that clears while its sheet is open does not reopen it when the same one returns', async () => {
+    const fake = pairedFake('Sam');
+    fake.setNotices([equivocation]);
+    await openUs(fake);
+    expect(await screen.findByTestId('alarm-sheet')).toBeTruthy();
+    // It closes by itself (no button pressed), then the same device and code come back.
+    await act(async () => fake.setNotices([]));
+    expect(screen.queryByTestId('alarm-sheet')).toBeNull();
+    await act(async () => fake.setNotices([equivocation]));
+    await act(async () => {});
+    expect(screen.queryByTestId('alarm-sheet')).toBeNull();
+    // The banner is still there.
+    expect(screen.getByTestId('us-notice-equivocation')).toBeTruthy();
+  });
 });

@@ -448,6 +448,11 @@ export const COPY = {
     addRest: (n: number) => `Add the remaining ${n} to our list`,
     // The confirm button of the duplicates question: it names how many it will add.
     addNToList: (n: number) => `Add ${n} to our list`,
+    // The duplicates question when every idea is already on the list and Skip is chosen.
+    nothingToAdd: (n: number) =>
+      n === 1
+        ? 'That idea is already on our list, so there is nothing to add.'
+        : `All ${n} are already on our list, so there is nothing to add.`,
     skipThem: 'Skip them',
     addThemAnyway: 'Add them anyway',
     addProgress: (done: number, total: number) => `Adding ${done} of ${total}`,
@@ -494,6 +499,7 @@ export const COPY = {
       'This ends the old shared list for both of you. Your partner keeps a read-only copy on their phone. The keys for the old list on this phone are deleted and cannot be recovered. Then you start a new list.',
     recoveryLeaveConfirm: 'Leave the old list and delete its keys',
     recoveryLeaving: 'Leaving the old list',
+    recoveryLeaveDone: 'You left the old list. You can start your new list.',
     recoveryLeaveFailed:
       'Could not leave the old list, and nothing was changed on this phone. Check your connection and try again, or start a new list without leaving.',
   },

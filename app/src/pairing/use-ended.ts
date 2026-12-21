@@ -9,8 +9,11 @@
 // While either runs, both actions are disabled.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIdeasSession } from '../ideas/session';
+import { useLaunchOrNull } from '../runtime/session-context';
 import { endedModel } from './ended-model';
 import type { EndedModel } from './ended-model';
+import { forgetAddAll } from './use-earlier';
 import { useUs, useUsSnapshot } from './us-session';
 
 export type EndedFailure = 'delete' | 'start';
@@ -38,6 +41,8 @@ export type Ended = {
 export function useEnded(onClose: () => void): Ended {
   const us = useUs();
   const snapshot = useUsSnapshot();
+  const ideas = useIdeasSession();
+  const launch = useLaunchOrNull();
   const model = useMemo(() => endedModel(snapshot), [snapshot]);
   const [asking, setAsking] = useState(false);
   const [askingStart, setAskingStart] = useState(false);
@@ -106,8 +111,12 @@ export function useEnded(onClose: () => void): Ended {
     busy.current = true;
     setStarting(true);
     setFailure(null);
+    const deviceId = ideas.snapshot().selfDeviceId;
     us.startNewList().then(
       (result) => {
+        // The archived ideas keep their ids: a finished Add all must not read as finished again.
+        // Done even if the screen is gone by now.
+        if (result.ok) void forgetAddAll(launch, deviceId);
         busy.current = false;
         if (!mounted.current) return;
         setStarting(false);
@@ -123,7 +132,7 @@ export function useEnded(onClose: () => void): Ended {
         setFailure('start');
       },
     );
-  }, [us]);
+  }, [us, ideas, launch]);
 
   return {
     model,

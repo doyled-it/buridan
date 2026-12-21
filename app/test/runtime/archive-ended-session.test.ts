@@ -24,15 +24,18 @@ jest.mock('@buridan/core', () => {
     ...actual,
     createSyncClient: jest.fn(actual.createSyncClient),
     createRelayTransport: jest.fn(actual.createRelayTransport),
+    createSoloWriter: jest.fn(actual.createSoloWriter),
   };
 });
 
 const relaySpy = createRelayTransport as unknown as jest.Mock;
+const writerSpy = createSoloWriter as unknown as jest.Mock;
 const real = jest.requireActual<typeof import('@buridan/core')>('@buridan/core');
 
 afterEach(() => {
   jest.restoreAllMocks();
   relaySpy.mockImplementation(real.createRelayTransport);
+  writerSpy.mockImplementation(real.createSoloWriter);
 });
 
 const flush = async (): Promise<void> => {
@@ -279,6 +282,35 @@ describe('archiveEndedAndStartSolo', () => {
     await t.session.archiveEndedAndStartSolo();
     expect(t.session.mode).toBe('solo');
     expect(names(t.session)).toEqual(['idea 1', 'idea 2']);
+  });
+
+  it('a reclassify that throws after the commit landed is still a success and the phone writes on', async () => {
+    const t = await bootEnded();
+    // The first solo writer built on the session's own store (inside the reclassify) throws.
+    const own = internalsOf(t.session)?.store()?.store;
+    let threw = false;
+    writerSpy.mockImplementation((...args: Parameters<typeof real.createSoloWriter>) => {
+      if (!threw && args[0].store === own) {
+        threw = true;
+        throw new Error('boom');
+      }
+      return real.createSoloWriter(...args);
+    });
+    await expect(t.session.archiveEndedAndStartSolo()).resolves.toBeUndefined();
+    // The disk is solo.
+    const sql = await sqlOf(t.fx);
+    expect(await sql.store.load()).toBeNull();
+    expect((await sql.store.loadSolo(t.id.deviceId))?.ops).toHaveLength(2);
+    // And so is the session in memory, best effort.
+    expect(t.session.mode).toBe('solo');
+    expect(t.session.endedCopy()).toBeNull();
+    expect(names(t.session)).toEqual(['idea 1', 'idea 2']);
+    expect(threw).toBe(true);
+    expect(await t.session.write(draft(9, 'idea 9'))).toMatchObject({ ok: true, counter: 3n });
+    await t.session.stop();
+    const again = await boot(t.fx);
+    expect(again.mode).toBe('solo');
+    expect(names(again)).toEqual(['idea 1', 'idea 2', 'idea 9']);
   });
 });
 

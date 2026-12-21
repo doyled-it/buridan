@@ -54,6 +54,11 @@ export type Earlier = {
   readonly rows: readonly EarlierRow[];
   /** The list can take writes (solo or paired and booted normally). */
   readonly editable: boolean;
+  /**
+   * What a saved run says has been read (or could not be). Until then the screen cannot know whether
+   * the run is finished, so it draws no Add button.
+   */
+  readonly loaded: boolean;
   readonly phase: EarlierPhase;
   /** Copies made and copies planned in the saved plan; total 0 when there is none. */
   readonly saved: { readonly added: number; readonly total: number };
@@ -78,6 +83,20 @@ function dbFor(launch: Launch | null): Promise<SqlDb> {
     dbs.set(launch, db);
   }
   return db;
+}
+
+/**
+ * Forgets this phone's saved Add all run. "Start a new list" calls it once the earlier ideas are archived:
+ * the new record keeps the same idea ids, so a finished run would otherwise still read as finished after
+ * the next pairing. Best effort; a failure only leaves the saved run, which `inspect` still guards.
+ */
+export async function forgetAddAll(launch: Launch | null, deviceId: string): Promise<void> {
+  if (launch === null) return;
+  try {
+    await createAddAllStore(await dbFor(launch), deviceId).clear();
+  } catch {
+    // Nothing to forget, or the file cannot be reached.
+  }
 }
 
 type Inspected = { added: number; total: number; skipped: number; finished: boolean };
@@ -115,6 +134,7 @@ export function useEarlier(): Earlier {
 
   const [phase, setPhase] = useState<EarlierPhase>({ kind: 'ready' });
   const [saved, setSaved] = useState({ added: 0, total: 0 });
+  const [loaded, setLoaded] = useState(false);
   const busy = useRef(false);
   const mounted = useRef(true);
   const signal = useRef({ cancelled: false });
@@ -145,7 +165,10 @@ export function useEarlier(): Earlier {
 
   // What an earlier run left: show a finished one, remember the progress of an unfinished one.
   useEffect(() => {
-    if (ids.size === 0) return;
+    if (ids.size === 0) {
+      setLoaded(true);
+      return;
+    }
     getStore()
       .then((store) => inspect(store, ids))
       .then((found) => {
@@ -156,8 +179,12 @@ export function useEarlier(): Earlier {
             p.kind === 'ready' ? { kind: 'done', added: found.added, skipped: found.skipped } : p,
           );
         }
+        setLoaded(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        // The saved run cannot be read: show the button, as for a phone with no saved run.
+        if (mounted.current) setLoaded(true);
+      });
   }, [getStore, ids]);
 
   const run = useCallback(
@@ -257,6 +284,8 @@ export function useEarlier(): Earlier {
 
   const confirmAsk = useCallback((): void => {
     if (busy.current || phase.kind !== 'asking') return;
+    // Nothing to add with Skip chosen: the screen shows a line, not a button, so a stray call does nothing.
+    if (phase.skip && phase.skipCount === 0) return;
     busy.current = true;
     const { skip, skipCount, keepCount } = phase;
     void getStore().then(
@@ -277,5 +306,16 @@ export function useEarlier(): Earlier {
     setPhase((p) => (p.kind === 'running' ? { ...p, stopping: true } : p));
   }, []);
 
-  return { rows, editable, phase, saved, onAddAll, chooseSkip, confirmAsk, cancelAsk, cancelRun };
+  return {
+    rows,
+    editable,
+    loaded,
+    phase,
+    saved,
+    onAddAll,
+    chooseSkip,
+    confirmAsk,
+    cancelAsk,
+    cancelRun,
+  };
 }

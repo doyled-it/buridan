@@ -54,8 +54,11 @@ const handleFor = (testID: string): number =>
 const T0 = 1_600_000_000_000;
 const realOS = Platform.OS;
 let db: NodeSqlDb;
+/** While set, the interface database does not open: the screen has not heard what a saved run says. */
+let holdDb: Promise<void> | null = null;
 
 beforeEach(() => {
+  holdDb = null;
   jest.clearAllMocks();
   mockFontScale(1);
   Platform.OS = 'android';
@@ -75,7 +78,12 @@ afterEach(() => {
 });
 
 function app(node: ReactElement): ReactElement {
-  const launch = { openNamedDb: async () => db } as unknown as Launch;
+  const launch = {
+    openNamedDb: async () => {
+      if (holdDb !== null) await holdDb;
+      return db;
+    },
+  } as unknown as Launch;
   return (
     <LaunchProvider value={launch}>
       <ThemeProvider scheme="light">
@@ -319,6 +327,59 @@ describe('Add all', () => {
     await settle();
     expect(screen.getByText(COPY.extra.finished(2, 0))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Add / })).toBeNull();
+    expect(fake.writes).toHaveLength(2);
+  });
+
+  it('on reopen the Add button never shows while the saved run is still being read', async () => {
+    const fake = pairedWith(earlierOf(['Tacos', 'Pho']));
+    const first = await open(fake);
+    await fireEvent.press(addAllButton(2));
+    await settle();
+    await first.unmount();
+
+    let release: () => void = () => undefined;
+    holdDb = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await open(fake);
+    // Nothing has been read yet: no button (it would be wrong if the run is finished).
+    expect(screen.queryByRole('button', { name: /^Add / })).toBeNull();
+    expect(screen.queryByTestId('earlier-add-all')).toBeNull();
+    await act(async () => release());
+    await settle();
+    expect(screen.getByText(COPY.extra.finished(2, 0))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Add / })).toBeNull();
+  });
+
+  it('when the saved run cannot be read the button still shows', async () => {
+    const fake = pairedWith(earlierOf(['Tacos', 'Pho']));
+    holdDb = Promise.reject(new Error('disk'));
+    holdDb.catch(() => undefined);
+    await open(fake);
+    await settle();
+    expect(addAllButton(2)).toBeTruthy();
+  });
+
+  it('when every idea is already on the list the question has no Add 0 button, only the line', async () => {
+    const fake = pairedWith(earlierOf(['Tacos', 'Pho']));
+    fake.loadSaved((w) => [
+      w.ideaCreate(T0 + 500, 'eat', { name: 'Tacos' }),
+      w.ideaCreate(T0 + 501, 'eat', { name: 'Pho' }),
+    ]);
+    await open(fake);
+    await fireEvent.press(addAllButton(2));
+    await settle();
+    expect(screen.getByText('2 are already on our list. Skip them?')).toBeTruthy();
+    // Skip is the default: there is nothing to add, so no button names a count of zero.
+    expect(screen.queryByRole('button', { name: COPY.extra.addNToList(0) })).toBeNull();
+    expect(screen.queryByTestId('earlier-confirm')).toBeNull();
+    expect(screen.getByText(COPY.extra.nothingToAdd(2))).toBeTruthy();
+    expect(fake.writes).toHaveLength(0);
+    // Adding them anyway is still the person's choice.
+    await fireEvent.press(screen.getByRole('radio', { name: COPY.extra.addThemAnyway }));
+    expect(screen.queryByText(COPY.extra.nothingToAdd(2))).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: COPY.extra.addNToList(2) }));
+    await settle();
     expect(fake.writes).toHaveLength(2);
   });
 

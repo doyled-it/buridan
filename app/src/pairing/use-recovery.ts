@@ -112,7 +112,7 @@ export function useRecovery(): Recovery {
     } else if (asking === 'leave') {
       if (!begin('leave', null)) return;
       us.leaveOldThenStartNew().then((r) =>
-        finish('leave', !r.ok, r.ok ? COPY.extra.recoveryStartDone : null),
+        finish('leave', !r.ok, r.ok ? COPY.extra.recoveryLeaveDone : null),
       );
     }
   }, [asking, us, begin, finish]);

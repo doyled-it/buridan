@@ -271,6 +271,23 @@ describe('keys_present_db_empty with a recorded old list', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('a leave that works says it left, not the Start copy', async () => {
+    Platform.OS = 'ios';
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation();
+    const fake = recorded();
+    fake.leaveOldResult({ ok: true });
+    await open(fake);
+    await press(LEAVE_AND_START);
+    await fireEvent.press(
+      within(screen.getByTestId('recovery-leave-dialog')).getByRole('button', {
+        name: COPY.extra.recoveryLeaveConfirm,
+      }),
+    );
+    expect(count(fake, 'leaveOldThenStartNew')).toBe(1);
+    expect(say).toHaveBeenLastCalledWith(COPY.extra.recoveryLeaveDone);
+    expect(say.mock.calls.map(([m]) => m)).not.toContain(COPY.extra.recoveryStartDone);
+  });
+
   it('Cancel leaves nothing and gives focus back to the button', async () => {
     const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation();
     const fake = recorded();

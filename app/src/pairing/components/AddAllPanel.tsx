@@ -191,12 +191,18 @@ function Question(p: {
           testID="earlier-keep"
         />
       </View>
-      <Button
-        label={COPY.extra.addNToList(phase.skip ? phase.skipCount : phase.keepCount)}
-        variant="primary"
-        onPress={earlier.confirmAsk}
-        testID="earlier-confirm"
-      />
+      {phase.skip && phase.skipCount === 0 ? (
+        <AppText testID="earlier-nothing-to-add" style={{ fontFamily: fontFamilies.bodySemi }}>
+          {COPY.extra.nothingToAdd(phase.duplicates)}
+        </AppText>
+      ) : (
+        <Button
+          label={COPY.extra.addNToList(phase.skip ? phase.skipCount : phase.keepCount)}
+          variant="primary"
+          onPress={earlier.confirmAsk}
+          testID="earlier-confirm"
+        />
+      )}
       <Button
         label={COPY.leave.cancel}
         variant="secondary"
@@ -248,6 +254,7 @@ export function AddAllPanel(p: { earlier: Earlier; onClose: () => void }): React
   const buttonLabel = resumable ? COPY.extra.addRest(left) : COPY.earlier.addAll(rows.length);
   const showButton =
     earlier.editable &&
+    earlier.loaded &&
     rows.length > 0 &&
     (phase.kind === 'ready' ||
       phase.kind === 'paused' ||

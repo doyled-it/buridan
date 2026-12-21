@@ -896,6 +896,37 @@ export async function createControlledAppSession(p: {
     await reclassify();
   }
 
+  /** Best effort after an archive whose reclassify failed: the committed solo record, in memory. */
+  async function adoptArchivedSolo(solo: PersistedSolo, self: Uint8Array): Promise<void> {
+    try {
+      await dropClient();
+    } catch {
+      // Nothing to stop that a relaunch would not drop.
+    }
+    boot = 'normal';
+    mode = 'solo';
+    selfId = self;
+    ended = null;
+    endedModel = null;
+    endedStale = false;
+    partnerInfo = null;
+    coupleIdNow = null;
+    soloCopyModel = null;
+    try {
+      const next = modelFromSolo(solo, self);
+      model = next.model;
+      hlc = next.hlc;
+    } catch {
+      // Keep the ideas shown.
+    }
+    try {
+      if (sql !== null) writer = createSoloWriter({ store: sql.store }, { deviceId: self });
+    } catch {
+      writer = null;
+    }
+    notify();
+  }
+
   function newListAllowed(): boolean {
     switch (boot) {
       case 'lost_keys':
@@ -1073,7 +1104,13 @@ export async function createControlledAppSession(p: {
         } catch {
           // The next pairing overwrites it.
         }
-        await reclassify();
+        try {
+          await reclassify();
+        } catch {
+          // The archive landed, so the call succeeded. The disk is solo; make the session say so
+          // as far as it can. A relaunch classifies the same record and fixes whatever is left.
+          await adoptArchivedSolo(solo, self);
+        }
       });
     },
 

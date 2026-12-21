@@ -11,12 +11,16 @@ import Ideas from '../../src/app/(tabs)/index';
 import Ended from '../../src/app/ended';
 import { COPY as IDEAS_COPY } from '../../src/ideas/copy';
 import { ideasLabelFilter, ideasQuery } from '../../src/ideas/use-ideas-list';
+import { createAddAllStore } from '../../src/pairing/add-all-store';
 import { COPY } from '../../src/pairing/copy';
 import { formatDate } from '../../src/pairing/space-model';
+import type { Launch } from '../../src/runtime/launch';
+import { LaunchProvider } from '../../src/runtime/session-context';
 import { routeGuards } from '../../src/shell/RootShell';
 import { ThemeProvider } from '../../src/theme/theme';
 import { ToastHost } from '../../src/ui/ToastHost';
-import { createFakeSession, modelWith } from '../support/fake-session';
+import { NodeSqlDb } from '../runtime/session-fixtures';
+import { createFakeSession, modelWith, SELF_DEVICE } from '../support/fake-session';
 import type { FakeSession } from '../support/fake-session';
 import { renderWithSession } from '../support/render';
 import { mockFontScale, restoreFontScale } from '../support/text-scale';
@@ -433,6 +437,31 @@ describe('Start a new list', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
     // The session is solo with the same ideas.
     expect(fake.mode).toBe('solo');
+  });
+
+  it('forgets a finished Add all, so a second pairing starts from a clean panel', async () => {
+    const db = new NodeSqlDb();
+    const launch = { openNamedDb: async () => db } as unknown as Launch;
+    const store = createAddAllStore(db, SELF_DEVICE);
+    await store.begin(['a', 'b'], 0);
+    await store.mark(['a', 'b']);
+    expect(await store.progress()).toEqual({ added: 2, total: 2 });
+    const fake = endedBy('self', 2);
+    await renderWithSession(
+      <LaunchProvider value={launch}>{themed(<Ended />)}</LaunchProvider>,
+      fake,
+    );
+    // A failed start leaves the saved run alone.
+    fake.startNewListResult({ ok: false, reason: 'failed' });
+    await askToStart();
+    await fireEvent.press(startConfirm(2));
+    expect(await store.progress()).toEqual({ added: 2, total: 2 });
+    // A start that worked forgets it.
+    fake.startNewListResult({ ok: true });
+    await fireEvent.press(screen.getByRole('button', { name: COPY.unreachable.tryAgain }));
+    await act(async () => {});
+    expect(fake.mode).toBe('solo');
+    expect(await store.progress()).toEqual({ added: 0, total: 0 });
   });
 
   it('a failure keeps the copy and the question, says why next to the cause and offers Try again', async () => {

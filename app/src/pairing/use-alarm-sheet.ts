@@ -76,6 +76,12 @@ export function useAlarmSheet(notices: readonly SyncNoticeView[]): AlarmSheetSta
     }
   }, [notices, store]);
 
+  // A notice that leaves the list by itself closes its sheet for good: the same key coming back is the
+  // same (device, code) the memory already holds, so it must not reopen.
+  useEffect(() => {
+    if (openKey !== null && !notices.some((n) => n.key === openKey)) setOpenKey(null);
+  }, [notices, openKey]);
+
   const alarm = openKey === null ? null : (notices.find((n) => n.key === openKey) ?? null);
   const close = useCallback(() => setOpenKey(null), []);
   return { alarm, close };

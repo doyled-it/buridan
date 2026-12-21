@@ -48,7 +48,7 @@ describe('camera config', () => {
     expect(text).toMatch(/code/i);
     expect(text).toMatch(/no photos|not .*photos|does not .*photos/i);
     expect(text).toMatch(/keep|kept|save/i);
-    expect(text).not.toMatch(/[—–]/);
+    expect(text).not.toMatch(/[\u2014\u2013]/);
   });
 
   it('package.json pins expo-camera 58.0.15', () => {

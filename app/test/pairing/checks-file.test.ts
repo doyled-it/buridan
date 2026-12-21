@@ -10,6 +10,6 @@ describe('pairing-screens-checks.md', () => {
     expect(text).toContain('| Check | Where it runs | Merge or owed | Result | Date | Evidence |');
     expect(text).toContain('## The builds');
     expect(text).toContain('## Manual script for the end-to-end flow');
-    expect(text).not.toContain('—');
+    expect(text).not.toContain('\u2014');
   });
 });

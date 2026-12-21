@@ -11,10 +11,11 @@
 //  - A phone that is already paired when the route opens leaves at once. Becoming paired during the
 //    attempt (the success path) does not: the paired screen is the route's own.
 //  - The states after a scan (Task 22): Cancel while waiting or checking is `giveUp()` once per state.
-//    A failed attempt stays the session's current view (the session has no attempt left to cancel), so
-//    "Start over" remembers that failed view as dismissed and the screen falls back to the entry step
-//    (pre-scan or scan), with the pre-scan gate reset; it also calls `cancel()` so a new `startJoining`
-//    is possible. "See our list" asks the route to open the Ideas tab, once.
+//    "Start over" calls `cancel()`, which clears a failed attempt (the session then shows idle), and
+//    resets the pre-scan gate so the screen falls back to the entry step (pre-scan or scan) and a new
+//    `startJoining` is possible; it also remembers that failed view as dismissed, so the screen reads idle
+//    even before the session's own change reaches it. "See our list" asks the route to open the Ideas tab,
+//    once.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -56,8 +57,9 @@ export function useJoin(onClose: () => void, onSeeList: () => void): JoinModel {
   const snapshot = useSnapshot();
   const permission = usePairingPermission();
 
-  // A failed view the person dismissed with "Start over" reads as `idle`: the session keeps showing
-  // it (a failure leaves no attempt for `cancel` to clear), a new failure is a new object.
+  // A failed view the person dismissed with "Start over" reads as `idle` at once. `cancel()` clears a
+  // failed attempt in the session too, so this memory only covers the moment before that change arrives
+  // (a new failure is a new object, so it is never hidden).
   const [dismissed, setDismissed] = useState<PairingView | null>(null);
   const dismissedRef = useRef<PairingView | null>(null);
   const viewRef = useRef<PairingView>(rawView);
