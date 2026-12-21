@@ -2,9 +2,18 @@
 // roster. Counters are assigned per device the way the sync layer does. No relay, no store.
 
 import { DraftWriter, HlcClock, applyOp, createState } from '@buridan/core';
-import type { ModelState, Op, OpDraft, Roster, Slot } from '@buridan/core';
-import type { AppWriteResult, BootState, Mode } from '../../src/runtime/app-session';
+import type {
+  ModelState,
+  Op,
+  OpDraft,
+  Roster,
+  Slot,
+  SyncStatus,
+  SyncUiNotice,
+} from '@buridan/core';
+import type { AppWriteResult, Banner, BootState, Mode } from '../../src/runtime/app-session';
 import type { AppSessionPort } from '../../src/ideas/session';
+import type { UsPort } from '../../src/pairing/us-session';
 
 export const SELF_DEVICE = 'a1'.repeat(16);
 export const PARTNER_DEVICE = 'b2'.repeat(16);
@@ -17,7 +26,35 @@ export interface FakeOptions {
   selfName?: string;
 }
 
-export interface FakeSession extends AppSessionPort {
+/**
+ * A model holding what `build` writes as the self device (a fresh clock and counters, so the same
+ * builder always yields the same idea ids). For `setSoloCopy` and `setEnded`.
+ */
+export function modelWith(build: (w: DraftWriter) => OpDraft[]): ModelState {
+  const model = createState();
+  const roster: Roster = (device) => (device === SELF_DEVICE ? 0 : undefined);
+  let counter = 0;
+  for (const draft of build(new DraftWriter(new HlcClock(0n)))) {
+    counter += 1;
+    const op: Op = {
+      device: SELF_DEVICE,
+      counter,
+      hlc: draft.hlc,
+      type: draft.type,
+      payload: draft.payload,
+    };
+    const outcome = applyOp(model, op, roster);
+    if (outcome.status !== 'applied') {
+      throw new Error(`modelWith: op not applied (${JSON.stringify(outcome)})`);
+    }
+  }
+  return model;
+}
+
+type LeaveOutcome = Awaited<ReturnType<UsPort['leave']>>;
+type EndedCopy = NonNullable<ReturnType<UsPort['endedCopy']>>;
+
+export interface FakeSession extends AppSessionPort, UsPort {
   /** The next write returns this and applies nothing (a failed or unconfirmed write). */
   script(outcome: AppWriteResult): void;
   /**
@@ -35,6 +72,18 @@ export interface FakeSession extends AppSessionPort {
   /** Applies drafts as the other device (its own counters, no entry in `writes`) and notifies once. */
   partnerWrites(build: (w: DraftWriter) => OpDraft[]): void;
   setMode(mode: Mode, boot?: BootState): void;
+  setBanner(banner: Banner): void;
+  setStatus(status: SyncStatus): void;
+  /** Stores a copy, as the real session returns a copy on every call. */
+  setNotices(notices: readonly SyncUiNotice[]): void;
+  setUnreachableSince(ms: bigint | null): void;
+  /** What `endedCopy()` returns; the real session returns it only when the space has ended. */
+  setEnded(ended: EndedCopy | null): void;
+  setSoloCopy(model: ModelState | null): void;
+  /** What the next `leave()` returns (and every later one, until changed). Default `{ ok: true }`. */
+  leaveResult(outcome: LeaveOutcome): void;
+  /** Names of `leave`, `deleteThisCopy` and `startNewSpace` calls, in order. */
+  readonly calls: string[];
 }
 
 export function createFakeSession(o: FakeOptions = {}): FakeSession {
@@ -54,6 +103,14 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let scripted: AppWriteResult | null = null;
   const scriptedWhere: { match: (draft: OpDraft) => boolean; outcome: AppWriteResult }[] = [];
   let now = 1_700_000_000_000n;
+  let banner: Banner = 'none';
+  let status: SyncStatus = 'offline';
+  let notices: SyncUiNotice[] = [];
+  let unreachableSince: bigint | null = null;
+  let ended: EndedCopy | null = null;
+  let soloCopy: ModelState | null = null;
+  let leaving: LeaveOutcome = { ok: true };
+  const calls: string[] = [];
 
   const notify = (): void => {
     for (const l of [...listeners]) l();
@@ -102,6 +159,24 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       return now;
     },
     createIdentity: () => Promise.resolve(),
+    status: () => status,
+    banner: () => banner,
+    notices: () => notices.map((n) => ({ ...n })),
+    unreachableSince: () => unreachableSince,
+    endedCopy: () => ended,
+    soloCopy: () => soloCopy,
+    leave() {
+      calls.push('leave');
+      return Promise.resolve(leaving);
+    },
+    deleteThisCopy() {
+      calls.push('deleteThisCopy');
+      return Promise.resolve();
+    },
+    startNewSpace() {
+      calls.push('startNewSpace');
+      return Promise.resolve();
+    },
     write(draft) {
       writes.push(draft);
       const at = scriptedWhere.findIndex((e) => e.match(draft));
@@ -141,5 +216,33 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       if (nextBoot !== undefined) boot = nextBoot;
       notify();
     },
+    setBanner(next) {
+      banner = next;
+      notify();
+    },
+    setStatus(next) {
+      status = next;
+      notify();
+    },
+    setNotices(next) {
+      notices = next.map((n) => ({ ...n }));
+      notify();
+    },
+    setUnreachableSince(ms) {
+      unreachableSince = ms;
+      notify();
+    },
+    setEnded(next) {
+      ended = next;
+      notify();
+    },
+    setSoloCopy(model) {
+      soloCopy = model;
+      notify();
+    },
+    leaveResult(outcome) {
+      leaving = outcome;
+    },
+    calls,
   };
 }

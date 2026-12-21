@@ -1,12 +1,21 @@
 import { render } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { adaptSession, IdeasSessionProvider } from '../../src/ideas/session';
+import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { createFakeSession } from './fake-session';
 import type { FakeSession } from './fake-session';
 
-/** Renders `ui` inside the ideas session provider, over a fake session (a fresh solo one by default). */
+/**
+ * Renders `ui` inside the ideas and Us session providers, over a fake session (a fresh solo one by
+ * default). `session` is the ideas adapter and `us` the Us adapter.
+ */
 export async function renderWithSession(ui: ReactElement, fake: FakeSession = createFakeSession()) {
   const session = adaptSession(fake);
-  const result = await render(<IdeasSessionProvider session={session}>{ui}</IdeasSessionProvider>);
-  return { ...result, fake, session };
+  const us = adaptUs(fake);
+  const result = await render(
+    <IdeasSessionProvider session={session}>
+      <UsProvider session={us}>{ui}</UsProvider>
+    </IdeasSessionProvider>,
+  );
+  return { ...result, fake, session, us };
 }
