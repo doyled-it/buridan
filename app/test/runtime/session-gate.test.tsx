@@ -14,6 +14,7 @@ function launchWith(boot: string, stop: () => Promise<void> = async () => undefi
   return {
     session: { boot, stop } as unknown as AppSession,
     platform: {} as Launch['platform'],
+    pairing: { cancel: () => undefined } as unknown as Launch['pairing'],
     openNamedDb: async () => {
       throw new Error('not used');
     },

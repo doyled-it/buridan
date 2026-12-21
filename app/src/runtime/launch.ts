@@ -14,11 +14,18 @@ import { runtimeConfig } from './config';
 import { realPlatform } from './platform/compose';
 import type { Platform } from './platform/compose';
 import { expoSqlDb } from './platform/sql-db';
+import { createPairingSession } from './pairing-session';
+import type { PairingSession } from './pairing-session';
 
 /** What a screen may use: the session, and the platform for the debug route only. */
 export type Launch = {
   session: AppSession;
   platform: Platform;
+  /**
+   * The one pairing session of this launch (pairing-screens plan, Task 1). Created next to the
+   * AppSession, so a screen never builds a second one; it resumes any stored pairing record itself.
+   */
+  pairing: PairingSession;
   /**
    * Opens another database file in the app's SQLite directory, which is excluded from backups.
    * Used by the debug route's scratch file and by UI-only state (such as starter-stack progress),
@@ -54,7 +61,14 @@ export function createLauncher(make: () => Promise<Launch>): Launcher {
     pending = null;
     if (old !== null) {
       try {
-        await (await old).session.stop();
+        const oldLaunch = await old;
+        // Drop any live pairing attempt (its secrets go) before the session under it stops.
+        try {
+          oldLaunch.pairing.cancel();
+        } catch {
+          // The session must still stop.
+        }
+        await oldLaunch.session.stop();
       } catch {
         // The old session may never have booted; a new one starts either way.
       }
@@ -67,8 +81,10 @@ export function createLauncher(make: () => Promise<Launch>): Launcher {
 
 async function makeRealLaunch(): Promise<Launch> {
   const platform = realPlatform();
-  const session = await createAppSession({ platform, config: runtimeConfig() });
-  return { session, platform, openNamedDb: (name) => expoSqlDb(name) };
+  const config = runtimeConfig();
+  const session = await createAppSession({ platform, config });
+  const pairing = createPairingSession({ app: session, platform, config });
+  return { session, platform, pairing, openNamedDb: (name) => expoSqlDb(name) };
 }
 
 /** The app's launcher. Only `_layout` starts it. */
