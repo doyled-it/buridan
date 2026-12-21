@@ -125,11 +125,12 @@ function NewSpaceDialog(p: {
 
 /**
  * `readOnly` is for a screen that is read-only although the session reports no banner (a boot that is
- * not normal): it then shows the plain read-only line.
+ * not normal): it then shows the plain read-only line. `plainLine` is for a form or starter notice slot:
+ * always the plain line, never the ended banner's buttons.
  */
-export function SpaceBanner(p: { readOnly?: boolean }): ReactElement | null {
+export function SpaceBanner(p: { readOnly?: boolean; plainLine?: boolean }): ReactElement | null {
   const theme = useTheme();
-  const banner = useSpaceBanner(p.readOnly === true);
+  const banner = useSpaceBanner({ readOnly: p.readOnly === true, plainLine: p.plainLine === true });
   const { view } = banner;
   const startRef = useRef<HostInstance>(null);
   const wasConfirming = useRef(false);
@@ -138,7 +139,8 @@ export function SpaceBanner(p: { readOnly?: boolean }): ReactElement | null {
   const failureText = banner.failure === null ? null : FAILURE_TEXT[banner.failure]();
   useAnnounceOnChange(failureText);
 
-  // Focus returns to the button that opened the dialog when it closes (Q6).
+  // Focus returns to the button that opened the dialog when it closes (Q6). Guaranteed only on the cancel
+  // path: on success the banner leaves cannot_reach, so the button is gone.
   useEffect(() => {
     if (banner.confirming === wasConfirming.current) return;
     wasConfirming.current = banner.confirming;

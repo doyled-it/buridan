@@ -56,11 +56,25 @@ function cannotReachText(sinceMs: number | null): string {
   return dated ?? noDate;
 }
 
-/**
- * The banner to show, or null for none. `readOnly` is the caller's own word that the screen is
- * read-only although the session reports no banner (a boot that is not normal): it gets the plain line.
- */
-export function spaceBannerView(s: UsSnapshot, readOnly = false): SpaceBannerView | null {
+export type SpaceBannerOptions = {
+  /**
+   * The caller's own word that the screen is read-only although the session reports no banner (a boot
+   * that is not normal): it gets the plain line.
+   */
+  readOnly?: boolean;
+  /**
+   * A form or starter notice slot: always the plain read-only line, never an ended banner with its
+   * "Start a new list" and "Delete this copy" buttons (those belong on the list, not inside an idea form).
+   */
+  plainLine?: boolean;
+};
+
+/** The banner to show, or null for none. */
+export function spaceBannerView(
+  s: UsSnapshot,
+  { readOnly = false, plainLine: plain = false }: SpaceBannerOptions = {},
+): SpaceBannerView | null {
+  if (plain) return plainLine();
   const status = spaceStatus(s);
   switch (status.banner) {
     case 'cannot_reach':

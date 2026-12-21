@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { spaceBannerView } from './space-banner-model';
-import type { SpaceBannerAction, SpaceBannerView } from './space-banner-model';
+import type { SpaceBannerAction, SpaceBannerOptions, SpaceBannerView } from './space-banner-model';
 import { useUs, useUsSnapshot } from './us-session';
 import { US_ROUTES } from './us-model';
 
@@ -32,11 +32,15 @@ function failureOf(e: unknown): NewSpaceFailure {
   return message === 'network' ? 'network' : message === 'refused' ? 'refused' : 'unavailable';
 }
 
-export function useSpaceBanner(readOnly: boolean): SpaceBannerState {
+export function useSpaceBanner(options: SpaceBannerOptions): SpaceBannerState {
   const us = useUs();
   const router = useRouter();
   const snapshot = useUsSnapshot();
-  const view = useMemo(() => spaceBannerView(snapshot, readOnly), [snapshot, readOnly]);
+  const { readOnly, plainLine } = options;
+  const view = useMemo(
+    () => spaceBannerView(snapshot, { readOnly, plainLine }),
+    [snapshot, readOnly, plainLine],
+  );
   const kind = view?.kind ?? null;
 
   const [retrying, setRetrying] = useState(false);

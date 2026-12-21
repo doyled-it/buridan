@@ -38,7 +38,7 @@ export default function StarterRoute(): ReactElement {
     <FormScreen
       title={COPY.starter.title}
       onClose={done}
-      notice={stack.canAdd ? undefined : <SpaceBanner readOnly />}
+      notice={stack.canAdd ? undefined : <SpaceBanner plainLine />}
       footer={<StarterFooter stack={stack} onDone={done} />}
     >
       <StarterStack stack={stack} />

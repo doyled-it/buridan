@@ -35,7 +35,7 @@ export default function NewIdea(): ReactElement {
     <FormScreen
       title={COPY.form.newTitle}
       onClose={form.close}
-      notice={form.readOnly ? <SpaceBanner readOnly /> : null}
+      notice={form.readOnly ? <SpaceBanner plainLine /> : null}
       footer={<FormFooter form={form} />}
     >
       <FormFields

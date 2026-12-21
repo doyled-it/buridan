@@ -6,6 +6,8 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReactNative, { AccessibilityInfo, Platform, View } from 'react-native';
 import Ideas from '../../src/app/(tabs)/index';
+import NewIdea from '../../src/app/idea/new';
+import Starter from '../../src/app/starter';
 import { SpaceBanner } from '../../src/pairing/components/SpaceBanner';
 import { ideasLabelFilter, ideasQuery } from '../../src/ideas/use-ideas-list';
 import { COPY as IDEAS_COPY } from '../../src/ideas/copy';
@@ -300,6 +302,31 @@ describe('layout and announcements', () => {
       const style = [button.props.style].flat(3).reduce((a, s) => ({ ...a, ...(s ?? {}) }), {});
       expect(style.minHeight).toBeGreaterThanOrEqual(44);
     }
+  });
+});
+
+describe('the form notice slots', () => {
+  it.each(['self', 'partner'] as const)(
+    'an ended copy in the form notice slot shows the plain line, not the ended action buttons (%s)',
+    async (by) => {
+      const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+      fake.setMode('readonly');
+      fake.setEnded({ model: ideasModel(1), endedAtMs: BigInt(DEC_3), by });
+      await renderWithSession(themed(<NewIdea />), fake);
+      expect(screen.getByTestId('read-only-notice')).toBeTruthy();
+      expect(screen.getByText(IDEAS_COPY.extra.readOnly)).toBeTruthy();
+      expect(screen.queryByText(COPY.ended.deleteCopy)).toBeNull();
+      expect(screen.queryByText(COPY.ended.startNewList)).toBeNull();
+    },
+  );
+
+  it('an ended copy in the starter slot shows the plain line too', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    fake.setMode('readonly');
+    fake.setEnded({ model: ideasModel(1), endedAtMs: BigInt(DEC_3), by: 'partner' });
+    await renderWithSession(themed(<Starter />), fake);
+    expect(screen.getByTestId('read-only-notice')).toBeTruthy();
+    expect(screen.queryByText(COPY.ended.deleteCopy)).toBeNull();
   });
 });
 

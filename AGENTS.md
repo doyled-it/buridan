@@ -172,7 +172,7 @@ between two equally good haystacks.
   by `PeerCard`; there is no rename control. Rows open reserved paths (`US_ROUTES`).
 - The space banner (`app/src/pairing/components/SpaceBanner.tsx`, kinds in `space-banner-model.ts`, actions in
   `use-space-banner.ts`) replaced the read-only placeholder. It fills the banner slot of the ideas list and
-  the notice slot of the form and starter routes (`readOnly` there gives the plain read-only line). Only the
+  the notice slot of the form and starter routes (`plainLine` there always gives the plain read-only line, never the ended buttons; on the list `readOnly` adds the plain line when the session reports no banner). Only the
   ended kinds are read-only; `cannot_reach` and the unproven-end kinds never are. `AppSession.retrySync()` is
   the one "Try again" seam. The Us adapter keeps each notice's first-seen time (`notice-seen.ts`) so a `gap`
   shows only after an hour.

@@ -49,7 +49,7 @@ function EditForm(p: { view: IdeaView }): ReactElement {
     <FormScreen
       title={COPY.extra.editTitle}
       onClose={form.close}
-      notice={form.readOnly ? <SpaceBanner readOnly /> : null}
+      notice={form.readOnly ? <SpaceBanner plainLine /> : null}
       footer={viewOnly ? undefined : <FormFooter form={form} />}
     >
       <FormFields
