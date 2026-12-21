@@ -1,7 +1,7 @@
 // A fake AppSession for the ideas tests: a real DraftWriter, the real applyOp and a two-device
 // roster. Counters are assigned per device the way the sync layer does. No relay, no store.
 
-import { DraftWriter, HlcClock, applyOp, createState } from '@buridan/core';
+import { DraftWriter, HlcClock, applyOp, createState, modelFromSolo } from '@buridan/core';
 import type {
   ModelState,
   Op,
@@ -11,6 +11,7 @@ import type {
   SyncStatus,
   SyncUiNotice,
 } from '@buridan/core';
+import { archiveRecord } from '../../src/runtime/archive-ended';
 import type { AppWriteResult, Banner, BootState, Mode } from '../../src/runtime/app-session';
 import type { AppSessionPort } from '../../src/ideas/session';
 import type { StartNewListResult, UsPort } from '../../src/pairing/us-session';
@@ -104,13 +105,16 @@ export interface FakeSession extends AppSessionPort, UsPort {
   failDeleteThisCopy(on: boolean): void;
   /** The next `deleteThisCopy()` waits until the returned function is called (a wipe in flight). */
   holdDeleteThisCopy(): () => void;
-  /** What `archiveEndedAndStartSolo()` returns (every call, until changed). Default `{ ok: true }`. */
+  /**
+   * What `archiveEndedAndStartSolo()` does (every call, until changed): `{ ok: true }` (the default)
+   * archives as the real session does (solo, the ideas kept, no ended copy); a failure rejects with its reason.
+   */
   startNewListResult(result: StartNewListResult): void;
   /** The next `archiveEndedAndStartSolo()` waits until the returned function is called. */
   holdStartNewList(): () => void;
   /**
-   * Names of `leave`, `deleteThisCopy`, `startNewList` (the seam Task 29 builds as
-   * `archiveEndedAndStartSolo`), `startNewSpace` and `retrySync` calls, in order.
+   * Names of `leave`, `deleteThisCopy`, `startNewList` (a call of `archiveEndedAndStartSolo`),
+   * `startNewSpace` and `retrySync` calls, in order.
    */
   readonly calls: string[];
 }
@@ -239,7 +243,17 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       const gate = newListGate;
       newListGate = null;
       if (gate !== null) await gate;
-      return newListResult;
+      if (!newListResult.ok) throw new Error(newListResult.reason);
+      if (mode !== 'readonly' || ended === null) throw new Error('not_available');
+      // What the real session does: the ended copy's ideas become this phone's own solo list.
+      const self = Uint8Array.from(SELF_DEVICE.match(/../g) ?? [], (h) => parseInt(h, 16));
+      const rec = await archiveRecord(ended.model, self, Number(now));
+      model = modelFromSolo(rec, self).model;
+      counters.set(SELF_DEVICE, Number(rec.localCounter));
+      ended = null;
+      soloCopy = null;
+      mode = 'solo';
+      notify();
     },
     startNewSpace() {
       calls.push('startNewSpace');

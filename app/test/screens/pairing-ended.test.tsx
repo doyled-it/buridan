@@ -377,45 +377,123 @@ describe('Delete this copy', () => {
   });
 });
 
+const startName = (n: number): string => COPY.extra.startNewListConfirm(n);
+const startConfirm = (n: number) => screen.getByRole('button', { name: startName(n) });
+const askToStart = () =>
+  fireEvent.press(screen.getByRole('button', { name: COPY.ended.startNewList }));
+
 describe('Start a new list', () => {
-  it('runs the seam once, disables both buttons meanwhile, then closes the screen', async () => {
+  it('asks first, naming the outcome and the count, and runs nothing until confirmed', async () => {
+    const fake = endedBy('partner', 2);
+    await openEnded(fake);
+    await askToStart();
+    expect(screen.getByTestId('start-dialog')).toBeTruthy();
+    expect(screen.getByText(COPY.extra.startNewListTitle)).toBeTruthy();
+    expect(screen.getByText(COPY.extra.startNewListBody)).toBeTruthy();
+    expect(startConfirm(2)).toBeTruthy();
+    expect(newListCalls(fake)).toBe(0);
+  });
+
+  it('names one idea, and an empty copy, in words', () => {
+    expect(startName(1)).toBe('Start a new list with 1 idea');
+    expect(startName(2)).toBe('Start a new list with 2 ideas');
+    expect(startName(0)).toBe('Start a new, empty list');
+  });
+
+  it('Cancel and Android back close the question and run nothing', async () => {
+    const fake = endedBy('self', 2);
+    await openEnded(fake);
+    await askToStart();
+    await fireEvent.press(screen.getByTestId('start-cancel'));
+    expect(screen.queryByTestId('start-dialog')).toBeNull();
+    await askToStart();
+    await fireEvent(screen.getByTestId('start-modal'), 'requestClose');
+    expect(screen.queryByTestId('start-dialog')).toBeNull();
+    expect(newListCalls(fake)).toBe(0);
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('a double tap on the confirm runs the seam once, disables both buttons, then leaves the route', async () => {
     const fake = endedBy('partner', 2);
     const release = fake.holdStartNewList();
     await openEnded(fake);
-    const start = () => screen.getByRole('button', { name: COPY.ended.startNewList });
-    // Shown as enabled.
-    expect(start().props.accessibilityState).not.toMatchObject({ disabled: true });
+    await askToStart();
     await act(async () => {
-      void fireEvent.press(start());
-      void fireEvent.press(start());
+      void fireEvent.press(startConfirm(2));
+      void fireEvent.press(startConfirm(2));
     });
     expect(newListCalls(fake)).toBe(1);
-    expect(start().props.accessibilityState).toMatchObject({ busy: true });
-    expect(
-      screen.getByRole('button', { name: COPY.ended.deleteCopy }).props.accessibilityState,
-    ).toMatchObject({ disabled: true });
-    expect(screen.getByText(COPY.extra.startingNewList)).toBeTruthy();
+    expect(startConfirm(2).props.accessibilityState).toMatchObject({ busy: true });
+    expect(screen.getByTestId('start-cancel').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    expect(screen.getByTestId('start-progress')).toBeTruthy();
     await act(async () => release());
     expect(newListCalls(fake)).toBe(1);
     expect(mockBack).toHaveBeenCalledTimes(1);
+    // The session is solo with the same ideas.
+    expect(fake.mode).toBe('solo');
   });
 
-  it('a failure keeps the copy, says why and lets the person try again', async () => {
+  it('a failure keeps the copy and the question, says why next to the cause and offers Try again', async () => {
     const fake = endedBy('self', 2);
     fake.startNewListResult({ ok: false, reason: 'failed' });
     await openEnded(fake);
-    await fireEvent.press(screen.getByRole('button', { name: COPY.ended.startNewList }));
-    expect(screen.getByTestId('ended-failure')).toBeTruthy();
+    await askToStart();
+    await fireEvent.press(startConfirm(2));
+    expect(screen.getByTestId('start-failure')).toBeTruthy();
     expect(screen.getByText(COPY.extra.startNewListFailed)).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
     expect(fake.mode).toBe('readonly');
+    expect(fake.endedCopy()).not.toBeNull();
+    fake.startNewListResult({ ok: true });
+    await fireEvent.press(screen.getByRole('button', { name: COPY.unreachable.tryAgain }));
+    expect(newListCalls(fake)).toBe(2);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(fake.mode).toBe('solo');
+  });
+
+  it('not_available (the copy changed under the screen) is also a failure with the same words', async () => {
+    const fake = endedBy('self', 2);
+    fake.startNewListResult({ ok: false, reason: 'not_available' });
+    await openEnded(fake);
+    await askToStart();
+    await fireEvent.press(startConfirm(2));
+    expect(screen.getByText(COPY.extra.startNewListFailed)).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('on iOS the progress and a failure are announced', async () => {
+    Platform.OS = 'ios';
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation();
+    const fake = endedBy('self', 2);
+    fake.startNewListResult({ ok: false, reason: 'failed' });
+    const release = fake.holdStartNewList();
+    await openEnded(fake);
+    await askToStart();
+    await fireEvent.press(startConfirm(2));
+    expect(say).toHaveBeenCalledWith(COPY.extra.startingNewList);
+    await act(async () => release());
+    expect(say).toHaveBeenCalledWith(COPY.extra.startNewListFailed);
+  });
+
+  it('the question works at 200 percent text with its body in a scroll view', async () => {
+    mockFontScale(2);
+    await openEnded(endedBy('partner', 41));
+    await askToStart();
+    expect(startConfirm(41)).toBeTruthy();
+    expect(screen.getByTestId('start-cancel')).toBeTruthy();
+    expect(screen.getByText(COPY.extra.startNewListBody)).toBeTruthy();
+  });
+
+  it('Delete this copy is disabled while the new list is being made', async () => {
+    const fake = endedBy('self', 2);
+    fake.holdStartNewList();
+    await openEnded(fake);
+    await askToStart();
+    await fireEvent.press(startConfirm(2));
     expect(
       screen.getByRole('button', { name: COPY.ended.deleteCopy }).props.accessibilityState,
-    ).not.toMatchObject({ disabled: true });
-    fake.startNewListResult({ ok: true });
-    await fireEvent.press(screen.getByRole('button', { name: COPY.ended.startNewList }));
-    expect(newListCalls(fake)).toBe(2);
-    expect(screen.queryByText(COPY.extra.startNewListFailed)).toBeNull();
-    expect(mockBack).toHaveBeenCalledTimes(1);
+    ).toMatchObject({ disabled: true });
   });
 });

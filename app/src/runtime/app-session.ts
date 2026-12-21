@@ -34,6 +34,7 @@ import type {
   ModelState,
   OpDraft,
   PersistedPairing,
+  PersistedSolo,
   RelayConfig,
   RosterEntry,
   SoloWriteResult,
@@ -48,6 +49,7 @@ import type {
   WriteResult,
 } from '@buridan/core';
 import { classifyNow, hexOf, openStore } from './boot';
+import { archiveRecord } from './archive-ended';
 import type { BootState, Classified, Mode } from './boot';
 import type { RuntimeConfig } from './config';
 import type { Platform } from './platform/compose';
@@ -74,6 +76,13 @@ export interface AppSession {
   stop(): Promise<void>;
   /** Lost keys, mismatch, or unreadable keys after three failed tries: wipe both, first launch. */
   startNewList(): Promise<void>;
+  /**
+   * "Start a new list" on an ended copy: its live ideas become this phone's solo record (the "your ideas
+   * from before" the next pairing offers), the old space's pairing record and sync set are removed in the
+   * same commit, and the session goes solo. Rejects `not_available` unless the copy is read-only with an
+   * ended record, and `failed` when nothing could be written (the ended copy is then untouched).
+   */
+  archiveEndedAndStartSolo(): Promise<void>;
   /** Keys present, database empty, `last-couple` set: sign `leave` with the old key, then wipe. */
   leaveOldThenStartNew(): Promise<{ ok: boolean }>;
   /** `keys_unreadable`: read the vault again. */
@@ -194,6 +203,14 @@ type Tomb = SyncTransport & { checkNow(coupleId: Uint8Array): Promise<void> };
 type Ended = { atMs: bigint; by: 'self' | 'partner' };
 
 /**
+ * What `meta['ended']` holds after "Start a new list": no end recorded. `SqlStore` cannot delete the row,
+ * and no real end has time 0, so this value means "none". Everything that reads the row goes through
+ * `enterEndedIfRecorded`, which treats it as no end.
+ */
+const ENDED_CLEARED: Ended = { atMs: 0n, by: 'self' };
+const isEndedCleared = (e: Ended): boolean => e.atMs === 0n && e.by === 'self';
+
+/**
  * A copy of `model` without the other partner's reactions (product design 7.9: each phone keeps its
  * own answers and drops the partner's). `selfSlot` is this phone's slot. The input is not changed.
  * Private decision answers are not in the model yet; when they are, they are removed here too.
@@ -268,6 +285,8 @@ export async function createControlledAppSession(p: {
   let soloCopyModel: ModelState | null = null;
   let ended: Ended | null = null;
   let endedModel: ModelState | null = null;
+  /** True while a stale `ended` row of an archived space could not be cleared in this process. */
+  let endedStale = false;
   /** The banner a tombstone that did not verify raised; cleared when the connection is live. */
   let unproven: 'relay_unproven_end' | 'relay_unproven_end_clock' | null = null;
   let suspected = false;
@@ -421,14 +440,22 @@ export async function createControlledAppSession(p: {
     return { deviceId: hexOf(id), name: partnerName };
   }
 
-  /** A joiner's earlier ideas: the solo record of the device id this phone had before it joined. */
+  /**
+   * A joiner's earlier ideas: the newest solo record of a device id this phone had before it joined.
+   * A phone can hold several (its own from before the first space, and the one "Start a new list"
+   * archived from an ended space), so the newest by HLC wins and an empty one never does.
+   */
   async function loadSoloCopy(): Promise<ModelState | null> {
     if (sql === null || selfId === null) return null;
     try {
+      let best: { rec: PersistedSolo; id: Uint8Array } | null = null;
       for (const id of await sql.soloDeviceIds()) {
         if (equalBytes(id, selfId)) continue;
-        return modelFromSolo(await sql.store.loadSolo(id), id).model;
+        const rec = await sql.store.loadSolo(id);
+        if (rec === null || rec.ops.length === 0) continue;
+        if (best === null || rec.hlc > best.rec.hlc) best = { rec, id };
       }
+      return best === null ? null : modelFromSolo(best.rec, best.id).model;
     } catch {
       // The copy is a convenience; the shared list does not depend on it.
     }
@@ -442,6 +469,8 @@ export async function createControlledAppSession(p: {
   async function finishEnd(atMs: bigint, by: 'self' | 'partner'): Promise<void> {
     if (stopped || mode !== 'paired' || ended !== null) return;
     const live = client?.model() ?? model;
+    // A genuine new end overwrites whatever row an archived space left.
+    endedStale = false;
     try {
       // Recorded first: a kill after this boots read-only without asking the relay again.
       await sql?.setEnded({ atMs, by });
@@ -703,18 +732,37 @@ export async function createControlledAppSession(p: {
     }
   }
 
+  /** Writes the "no end" value over a stale `ended` row; a failure is remembered for this run. */
+  async function clearEndedRow(): Promise<void> {
+    if (sql === null) return;
+    try {
+      await sql.setEnded(ENDED_CLEARED);
+      endedStale = false;
+    } catch {
+      // Retried at the next boot and at the next time the row is read.
+      endedStale = true;
+    }
+  }
+
   /** A space that ended on an earlier run boots read-only, without a client or a relay call. */
   async function enterEndedIfRecorded(c: Classified | null): Promise<boolean> {
-    if (sql === null || c === null || c.pairing === null || c.pairing.phase !== 'final') {
-      return false;
-    }
+    if (sql === null || c === null) return false;
     let recorded: Ended | null;
     try {
       recorded = await sql.ended();
     } catch {
       return false;
     }
-    if (recorded === null) return false;
+    if (recorded === null || isEndedCleared(recorded)) {
+      if (recorded !== null) endedStale = false;
+      return false;
+    }
+    if (c.pairing === null || c.pairing.phase !== 'final' || endedStale) {
+      // An end is recorded only from a paired copy, so an end with no final pairing record is what
+      // "Start a new list" left behind, and next to a later final pairing it belongs to the old space.
+      await clearEndedRow();
+      return false;
+    }
     slot = c.pairing.role === 'joiner' ? 1 : 0;
     ended = recorded;
     mode = 'readonly';
@@ -965,6 +1013,61 @@ export async function createControlledAppSession(p: {
       return serial(async () => {
         if (stopped || !newListAllowed()) throw new Error('not_available');
         await wipeAll();
+      });
+    },
+
+    archiveEndedAndStartSolo() {
+      return serial(async () => {
+        if (
+          stopped ||
+          boot !== 'normal' ||
+          mode !== 'readonly' ||
+          ended === null ||
+          endedModel === null ||
+          sql === null ||
+          selfId === null
+        ) {
+          throw new Error('not_available');
+        }
+        const store = sql;
+        const self = selfId.slice();
+        let pairing: PersistedPairing | null = null;
+        let coupleId: Uint8Array;
+        try {
+          pairing = await store.store.load();
+          const couple = coupleOf(pairing);
+          if (couple === null) throw new Error('not_available');
+          coupleId = couple.coupleId;
+          couple.coupleKey.fill(0);
+        } finally {
+          zeroPairing(pairing);
+        }
+        let solo: PersistedSolo;
+        try {
+          solo = await archiveRecord(endedModel, self, Number(platform.clock.now()));
+        } catch {
+          throw new Error('failed');
+        }
+        // One transaction: the new solo record in, the old space's pairing record and sync set out.
+        try {
+          await store.store.commit({ pairing: null, dropSync: coupleId, solo });
+        } catch {
+          // A rejection can hide a commit that landed. The pairing record is gone only if it did.
+          const landed = await store.store.load().then(
+            (p) => p === null,
+            () => false,
+          );
+          if (!landed) throw new Error('failed');
+        }
+        // The rest is outside the commit (SqlStore keeps these in `meta`) and each step may fail
+        // without undoing the archive: boot clears a stale end row itself (`enterEndedIfRecorded`).
+        await clearEndedRow();
+        try {
+          await store.setPartnerName('');
+        } catch {
+          // The next pairing overwrites it.
+        }
+        await reclassify();
       });
     },
 

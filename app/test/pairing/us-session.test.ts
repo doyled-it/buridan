@@ -105,4 +105,36 @@ describe('adaptUs', () => {
     // The adapter builds one array per version, not one per read.
     expect(us.snapshot().notices).toBe(snap.notices);
   });
+
+  describe('startNewList', () => {
+    const ended = () => {
+      const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+      fake.setMode('readonly');
+      fake.setEnded({
+        model: modelWith((w) => [w.ideaCreate(1_700_000_000_000, 'eat', { name: 'Ramen' })]),
+        endedAtMs: 1n,
+        by: 'self',
+      });
+      return fake;
+    };
+
+    it('archives the ended copy and goes solo with the ideas', async () => {
+      const fake = ended();
+      const us = adaptUs(fake);
+      expect(await us.startNewList()).toEqual({ ok: true });
+      const snap = us.snapshot();
+      expect(snap.mode).toBe('solo');
+      expect(snap.ended).toBeNull();
+      expect(fake.model().ideas.size).toBe(1);
+    });
+
+    it('says not_available when the session holds no ended copy, failed for anything else', async () => {
+      const solo = createFakeSession();
+      expect(await adaptUs(solo).startNewList()).toEqual({ ok: false, reason: 'not_available' });
+      const fake = ended();
+      fake.startNewListResult({ ok: false, reason: 'failed' });
+      expect(await adaptUs(fake).startNewList()).toEqual({ ok: false, reason: 'failed' });
+      expect(fake.mode).toBe('readonly');
+    });
+  });
 });

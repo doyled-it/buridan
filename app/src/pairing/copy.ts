@@ -429,6 +429,14 @@ export const COPY = {
     endedTitle: 'Read-only copy',
     startingNewList: 'Starting a new list',
     startNewListFailed: 'Could not start a new list. Your copy is unchanged. Try again.',
+    // The question before "Start a new list" on an ended copy (owner to approve). It names the outcome.
+    startNewListTitle: 'Start a new list?',
+    startNewListBody:
+      'The ideas in this copy become a list only you can change. This read-only copy is then removed from this phone, and its labels and reactions are not kept. After you pair again you can add these ideas to the new shared list.',
+    startNewListConfirm: (count: number) =>
+      count === 0
+        ? 'Start a new, empty list'
+        : `Start a new list with ${count} ${plural(count, 'idea', 'ideas')}`,
     // ---- the ended copies ----
     leftBanner: (date: string, count: number) =>
       `You left the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,

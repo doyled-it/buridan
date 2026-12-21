@@ -123,6 +123,13 @@ between two equally good haystacks.
   `app/src/app/runtime-check.tsx` and `app/src/runtime/self-test.ts` (only that route imports it) exist only in a build made
   with `EXPO_PUBLIC_RUNTIME_CHECK=1`: `app/metro.config.js` adds the route to Metro's `blockList`
   otherwise (pinned by `app/test/metro-config.test.ts`). Nothing else may import either file.
+- "Start a new list" on an ended copy is `AppSession.archiveEndedAndStartSolo()` (`app/src/runtime/`,
+  record built by `archive-ended.ts`): one `Store.commit` writes the ended copy's live ideas as this
+  device's solo record and removes the pairing record and the couple's sync set. `SqlStore` cannot
+  delete `meta['ended']`, so afterwards it is overwritten with `0:self` (`ENDED_CLEARED`, no end), and
+  `enterEndedIfRecorded` ignores a real `ended` row that has no final pairing record next to it. Never
+  honour `ended` without checking it against the pairing record. A core `clearEnded()` would replace the
+  sentinel.
 - `SqlStore.wipe()` also runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)` so no stored value
   stays in free pages or the log; `core/test/sync/sql-store.test.ts` searches the raw files.
 - Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with

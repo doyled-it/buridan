@@ -3,8 +3,10 @@
 // confirmation (a ref guards a double tap, because the wipe cannot be undone) and keeps the copy when it
 // fails: the failure stays in the dialog with "Try again". A success changes the session to first launch,
 // and the root shell's guard then swaps the main screens for onboarding, so nothing here navigates.
-// "Start a new list" runs `UsSession.startNewList()` once and, on success, closes the screen. While either
-// runs, both actions are disabled.
+// "Start a new list" also asks first (it removes the read-only copy and keeps only its ideas), names the
+// outcome, runs `UsSession.startNewList()` once per confirmation and keeps the copy and the question when it
+// fails. On success the session is solo, so the screen closes (Close and back lead to the now editable list).
+// While either runs, both actions are disabled.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endedModel } from './ended-model';
@@ -18,6 +20,8 @@ export type Ended = {
   readonly model: EndedModel | null;
   /** The delete question is showing. */
   readonly asking: boolean;
+  /** The start-a-new-list question is showing. */
+  readonly askingStart: boolean;
   readonly deleting: boolean;
   readonly starting: boolean;
   readonly failure: EndedFailure | null;
@@ -25,7 +29,10 @@ export type Ended = {
   /** Closes the question. Ignored while the wipe runs, so a delete is never left unseen. */
   readonly cancelDelete: () => void;
   readonly confirmDelete: () => void;
-  readonly startNewList: () => void;
+  readonly requestStart: () => void;
+  /** Closes the question. Ignored while the new list is being made. */
+  readonly cancelStart: () => void;
+  readonly confirmStart: () => void;
 };
 
 export function useEnded(onClose: () => void): Ended {
@@ -33,6 +40,7 @@ export function useEnded(onClose: () => void): Ended {
   const snapshot = useUsSnapshot();
   const model = useMemo(() => endedModel(snapshot), [snapshot]);
   const [asking, setAsking] = useState(false);
+  const [askingStart, setAskingStart] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<EndedFailure | null>(null);
@@ -81,7 +89,19 @@ export function useEnded(onClose: () => void): Ended {
     );
   }, [us]);
 
-  const startNewList = useCallback((): void => {
+  const requestStart = useCallback((): void => {
+    if (busy.current) return;
+    setFailure(null);
+    setAskingStart(true);
+  }, []);
+
+  const cancelStart = useCallback((): void => {
+    if (busy.current) return;
+    setFailure(null);
+    setAskingStart(false);
+  }, []);
+
+  const confirmStart = useCallback((): void => {
     if (busy.current) return;
     busy.current = true;
     setStarting(true);
@@ -91,8 +111,10 @@ export function useEnded(onClose: () => void): Ended {
         busy.current = false;
         if (!mounted.current) return;
         setStarting(false);
-        if (result.ok) close.current();
-        else setFailure('start');
+        if (result.ok) {
+          setAskingStart(false);
+          close.current();
+        } else setFailure('start');
       },
       () => {
         busy.current = false;
@@ -106,12 +128,15 @@ export function useEnded(onClose: () => void): Ended {
   return {
     model,
     asking,
+    askingStart,
     deleting,
     starting,
     failure,
     requestDelete,
     cancelDelete,
     confirmDelete,
-    startNewList,
+    requestStart,
+    cancelStart,
+    confirmStart,
   };
 }
