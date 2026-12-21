@@ -82,6 +82,7 @@ type ListOpts = {
   header?: ReactElement;
   banner?: ReactElement;
   empty?: ReactElement;
+  captions?: ReadonlyMap<string, string>;
 };
 
 function list(rows: IdeaRow[], h: Handlers, o: ListOpts = {}): ReactElement {
@@ -92,6 +93,7 @@ function list(rows: IdeaRow[], h: Handlers, o: ListOpts = {}): ReactElement {
         loading={o.loading ?? false}
         editable={o.editable ?? true}
         partnerName="Alex"
+        captions={o.captions}
         header={o.header}
         banner={o.banner}
         empty={o.empty ?? <Text>nothing here</Text>}
@@ -189,6 +191,16 @@ describe('IdeaList', () => {
     expect(ideaKey(row)).toBe(row.id);
     expect(LIST_TUNING).toEqual({ initialNumToRender: 12, windowSize: 7 });
     expect(screen.getByTestId(`idea-card-${row.id}`)).toBeTruthy();
+  });
+
+  it('a caption goes on the matching card only', async () => {
+    const rows = await realRows(['One', 'Two']);
+    const target = rows[0]?.id ?? '';
+    await render(
+      list(rows, handlers(), { captions: new Map([[target, 'Checking that this saved']]) }),
+    );
+    expect(screen.getAllByTestId('card-caption')).toHaveLength(1);
+    expect(screen.getByText('Checking that this saved')).toBeTruthy();
   });
 
   it('loading shows the skeleton, not the empty element', async () => {

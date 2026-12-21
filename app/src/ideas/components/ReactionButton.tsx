@@ -40,7 +40,8 @@ export const REACTION_MIN_HEIGHT = 58;
 export function ReactionButton(p: {
   current: Reaction | null;
   disabled?: boolean;
-  onPress: (anchor: Anchor) => void;
+  /** `origin` is this button's host view, so a screen can return focus to it when a menu closes. */
+  onPress: (anchor: Anchor, origin: HostInstance | null) => void;
   label: string;
   stretch?: boolean;
 }): ReactElement {
@@ -62,7 +63,7 @@ export function ReactionButton(p: {
       accessibilityLabel={none ? COPY.extra.reactToIdea : yourReaction(p.label)}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={() => measureAnchor(ref.current, p.onPress)}
+      onPress={() => measureAnchor(ref.current, (anchor) => p.onPress(anchor, ref.current))}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={({ pressed }) => [

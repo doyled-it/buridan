@@ -1,13 +1,10 @@
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
-import { AppText } from '../../theme/AppText';
-import { COPY } from '../../ideas/copy';
+import { IdeasView } from '../../ideas/components/IdeasView';
+import { usePendingSaveWatcher } from '../../ideas/use-pending-saves';
 
-// Stub: replaced by the real ideas list in Task 24 (ideas-screens plan).
+// The Ideas tab. The view is shared with the iOS search tab; only this screen settles pending saves,
+// so the "could not confirm" message shows once.
 export default function Ideas(): ReactElement {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <AppText variant="heading">{COPY.tabs.ideas}</AppText>
-    </View>
-  );
+  usePendingSaveWatcher();
+  return <IdeasView variant="tab" />;
 }

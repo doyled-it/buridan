@@ -142,9 +142,11 @@ describe('the root layout', () => {
 });
 
 describe('the tabs layout', () => {
-  async function tabs(os: 'ios' | 'android') {
+  async function tabs(os: 'ios' | 'android', version: string = '26.1') {
     const saved = Platform.OS;
+    const savedVersion = Platform.Version;
     Platform.OS = os;
+    Object.defineProperty(Platform, 'Version', { value: version, configurable: true });
     try {
       await render(
         <ThemeProvider scheme="light">
@@ -153,6 +155,7 @@ describe('the tabs layout', () => {
       );
     } finally {
       Platform.OS = saved;
+      Object.defineProperty(Platform, 'Version', { value: savedVersion, configurable: true });
     }
   }
 
@@ -173,6 +176,11 @@ describe('the tabs layout', () => {
       screen.unmount();
     });
     await tabs('android');
+    expect(screen.queryByTestId('trigger-search')).toBeNull();
+  });
+
+  it('iOS before 26.1 has no search trigger (the Ideas tab carries its own bar)', async () => {
+    await tabs('ios', '18.4');
     expect(screen.queryByTestId('trigger-search')).toBeNull();
   });
 });

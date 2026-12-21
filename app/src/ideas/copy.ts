@@ -113,6 +113,9 @@ export const COPY = {
     labelsFilterSelected: (n: number) => `Labels, ${n} selected`,
     loadingIdeas: 'Loading your ideas',
     closeRow: 'Hide the delete button',
+    addIdeaShort: 'Add idea',
+    addAgain: 'Add again',
+    clearSearch: 'Clear search',
   },
 } as const;
 
@@ -136,6 +139,11 @@ export function deleted(name: string): string {
   return `Deleted ${name}. Undo`;
 }
 
+// The toast text: its Undo is a button of its own, so the word is not repeated here.
+export function deletedToast(name: string): string {
+  return `Deleted ${name}.`;
+}
+
 export function unconfirmed(name: string): string {
   return `Could not confirm that ${name} saved. If it is missing, add it again.`;
 }
@@ -145,6 +153,11 @@ export function noResults(kindLabel: string | null, labelName: string | null): s
   const kind = kindLabel === null ? '' : `${kindLabel} `;
   const label = labelName === null ? '' : ` with the label ${labelName}`;
   return `No ${kind}ideas${label}.`;
+}
+
+// The no-results line when only a search text narrows the list.
+export function noMatches(query: string): string {
+  return `No ideas match ${query}.`;
 }
 
 export function ideasCount(n: number): string {

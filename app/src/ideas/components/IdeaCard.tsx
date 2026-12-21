@@ -62,9 +62,11 @@ export type IdeaCardProps = {
   row: IdeaRow;
   editable: boolean;
   partnerName: string | null;
+  /** A short status line under the chips, such as "Checking that this saved". Read with the card. */
+  caption?: string;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
-  onReact: (id: string, anchor: Anchor) => void;
+  onReact: (id: string, anchor: Anchor, origin: HostInstance | null) => void;
   onOverflow: (id: string) => void;
 };
 
@@ -138,6 +140,7 @@ function IdeaCardImpl({
   row,
   editable,
   partnerName,
+  caption,
   onEdit,
   onDelete,
   onReact,
@@ -155,7 +158,7 @@ function IdeaCardImpl({
 
   const reactFromAction = (): void => {
     // The screen reader has no button to point at, so the popover anchors to the whole card.
-    measureAnchor(cardRef.current, (anchor) => onReact(row.id, anchor));
+    measureAnchor(cardRef.current, (anchor) => onReact(row.id, anchor, cardRef.current));
   };
 
   const onAction = (event: AccessibilityActionEvent): void => {
@@ -197,7 +200,9 @@ function IdeaCardImpl({
         ref={cardRef}
         accessible
         accessibilityRole={editable ? 'button' : undefined}
-        accessibilityLabel={model.a11yLabel}
+        accessibilityLabel={
+          caption === undefined ? model.a11yLabel : `${model.a11yLabel}. ${caption}`
+        }
         accessibilityActions={
           editable
             ? [
@@ -231,6 +236,11 @@ function IdeaCardImpl({
           <View style={{ flex: 1, minWidth: 0, gap: space[2], alignItems: 'flex-start' }}>
             <AppText variant="title">{name}</AppText>
             {tags}
+            {caption !== undefined ? (
+              <AppText testID="card-caption" variant="caption" tone="ink2">
+                {caption}
+              </AppText>
+            ) : null}
             {row.bothLove ? <BothLoveBadge /> : null}
             {model.byline !== null && partnerName !== null ? (
               <Byline text={model.byline} partnerName={partnerName} />
@@ -240,7 +250,7 @@ function IdeaCardImpl({
             <ReactionButton
               current={row.mine}
               label={reaction.label}
-              onPress={(anchor) => onReact(row.id, anchor)}
+              onPress={(anchor, origin) => onReact(row.id, anchor, origin)}
             />
           ) : null}
         </View>
@@ -249,7 +259,7 @@ function IdeaCardImpl({
             stretch
             current={row.mine}
             label={reaction.label}
-            onPress={(anchor) => onReact(row.id, anchor)}
+            onPress={(anchor, origin) => onReact(row.id, anchor, origin)}
           />
         ) : null}
       </Pressable>
@@ -269,5 +279,6 @@ export const IdeaCard = memo(
     a.row.stamp === b.row.stamp &&
     a.row.id === b.row.id &&
     a.editable === b.editable &&
-    a.partnerName === b.partnerName,
+    a.partnerName === b.partnerName &&
+    a.caption === b.caption,
 );

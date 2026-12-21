@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
-import { FlatList, Platform, View, type ListRenderItemInfo } from 'react-native';
+import { FlatList, Platform, View, type HostInstance, type ListRenderItemInfo } from 'react-native';
 import { useTheme } from '../../theme/theme';
 import { COPY } from '../copy';
 import type { IdeaRow } from '../derive';
@@ -15,6 +15,10 @@ export type IdeaListProps = {
   /** False renders the same cards with no swipe and no reaction buttons (a read-only copy). */
   editable: boolean;
   partnerName: string | null;
+  /** Status lines by idea id, shown on the matching card (a save still being checked). */
+  captions?: ReadonlyMap<string, string>;
+  /** Extra room under the last card, so a floating button never covers it. */
+  bottomInset?: number;
   /** Scrolls with the list, above the banner (the screen's title, search and filter bar). */
   header?: ReactElement;
   /** Notices from the pairing screens; sits above the first card, below the header. */
@@ -23,13 +27,18 @@ export type IdeaListProps = {
   empty: ReactElement;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
-  onReact: (id: string, anchor: Anchor) => void;
+  onReact: (id: string, anchor: Anchor, origin: HostInstance | null) => void;
   onOverflow: (id: string) => void;
 };
 
 type Actions = Pick<IdeaListProps, 'onEdit' | 'onDelete' | 'onReact' | 'onOverflow'>;
 
-type RowProps = Actions & { row: IdeaRow; editable: boolean; partnerName: string | null };
+type RowProps = Actions & {
+  row: IdeaRow;
+  editable: boolean;
+  partnerName: string | null;
+  caption: string | undefined;
+};
 
 /**
  * One list row. Memoised on what the card shows; the handlers are not compared because IdeaList passes
@@ -40,6 +49,7 @@ const Row = memo(
     row,
     editable,
     partnerName,
+    caption,
     onEdit,
     onDelete,
     onReact,
@@ -57,6 +67,7 @@ const Row = memo(
             row={row}
             editable={editable}
             partnerName={partnerName}
+            caption={caption}
             onEdit={onEdit}
             onDelete={onDelete}
             onReact={onReact}
@@ -70,7 +81,8 @@ const Row = memo(
     a.row.stamp === b.row.stamp &&
     a.row.id === b.row.id &&
     a.editable === b.editable &&
-    a.partnerName === b.partnerName,
+    a.partnerName === b.partnerName &&
+    a.caption === b.caption,
 );
 
 /** The list key: the idea id, so a row keeps its identity as ideas arrive above it. */
@@ -89,6 +101,8 @@ export function IdeaList({
   loading,
   editable,
   partnerName,
+  captions,
+  bottomInset = 0,
   header,
   banner,
   empty,
@@ -103,7 +117,8 @@ export function IdeaList({
   const stableEdit = useCallback((id: string) => latest.current.onEdit(id), []);
   const stableDelete = useCallback((id: string) => latest.current.onDelete(id), []);
   const stableReact = useCallback(
-    (id: string, anchor: Anchor) => latest.current.onReact(id, anchor),
+    (id: string, anchor: Anchor, origin: HostInstance | null) =>
+      latest.current.onReact(id, anchor, origin),
     [],
   );
   const stableOverflow = useCallback((id: string) => latest.current.onOverflow(id), []);
@@ -114,13 +129,14 @@ export function IdeaList({
         row={item}
         editable={editable}
         partnerName={partnerName}
+        caption={captions?.get(item.id)}
         onEdit={stableEdit}
         onDelete={stableDelete}
         onReact={stableReact}
         onOverflow={stableOverflow}
       />
     ),
-    [editable, partnerName, stableEdit, stableDelete, stableReact, stableOverflow],
+    [editable, partnerName, captions, stableEdit, stableDelete, stableReact, stableOverflow],
   );
 
   const top = useMemo(
@@ -161,7 +177,10 @@ export function IdeaList({
       windowSize={LIST_TUNING.windowSize}
       removeClippedSubviews={Platform.OS === 'android'}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingHorizontal: theme.space[4], paddingBottom: theme.space[6] }}
+      contentContainerStyle={{
+        paddingHorizontal: theme.space[4],
+        paddingBottom: theme.space[6] + bottomInset,
+      }}
     />
   );
 }

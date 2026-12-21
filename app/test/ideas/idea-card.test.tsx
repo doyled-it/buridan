@@ -65,7 +65,7 @@ function handlers(): Handlers {
 function card(
   row: IdeaRow,
   h: Handlers,
-  o: { editable?: boolean; partnerName?: string | null } = {},
+  o: { editable?: boolean; partnerName?: string | null; caption?: string } = {},
 ): ReactElement {
   return (
     <ThemeProvider scheme="light">
@@ -73,6 +73,7 @@ function card(
         row={row}
         editable={o.editable ?? true}
         partnerName={o.partnerName === undefined ? 'Alex' : o.partnerName}
+        caption={o.caption}
         {...h}
       />
     </ThemeProvider>
@@ -121,6 +122,16 @@ describe('IdeaCard', () => {
     expect(screen.getByText('Thai')).toBeTruthy();
     expect(screen.getByText('Love it')).toBeTruthy();
     expect(screen.getByTestId('kind-tile')).toBeTruthy();
+  });
+
+  it('a caption shows under the chips and is read with the card; no caption shows nothing', async () => {
+    const { row } = await thaiRow();
+    const view = await render(card(row, handlers()));
+    expect(screen.queryByTestId('card-caption')).toBeNull();
+    await view.rerender(card(row, handlers(), { caption: 'Checking that this saved' }));
+    expect(screen.getByTestId('card-caption')).toBeTruthy();
+    expect(screen.getByText('Checking that this saved')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Checking that this saved$/ })).toBeTruthy();
   });
 
   it('shows label chips and an overflow count', async () => {

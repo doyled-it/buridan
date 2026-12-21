@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
+import { IdeasView } from '../../ideas/components/IdeasView';
 
-// Stub: the iOS search tab is filled in by Task 24 (ideas-screens plan). Android has no search trigger.
+// The iOS system search tab (iOS 26.1 and later; Android and older iOS have no such trigger). It hosts
+// the same query input and the same list as the Ideas tab.
 export default function Search(): ReactElement {
-  return <View style={{ flex: 1 }} />;
+  return <IdeasView variant="search" />;
 }
