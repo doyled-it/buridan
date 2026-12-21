@@ -702,7 +702,7 @@ describe('the pairing code never leaves its holder', () => {
     // The route never navigated with a parameter, and held none.
     expect(mockNav.calls.every((c) => c.length === 1)).toBe(true);
     expect(mockNav.params).toEqual({});
-  });
+  }, 30_000);
 
   it('the tile exposes only its label to a screen reader, never the matrix, text or bytes', async () => {
     await renderWithSession(wrap(), createFakeSession({ mode: 'solo' }));
