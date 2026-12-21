@@ -341,6 +341,8 @@ export const COPY = {
     inviterAborted: 'The pairing was stopped. Nothing was shared.',
     // Stands in for a name when the screen does not know the other person's yet.
     yourPartner: PEER_FALLBACK,
+    // `clock_skew` when the relay did not say what time it is, so no number can be given.
+    clockWrongNoMinutes: "Your phone's clock looks wrong. Sync is paused until it is fixed.",
     // ---- the Us sheet (no mockup) ----
     usTitle: 'Us',
     you: 'You',
