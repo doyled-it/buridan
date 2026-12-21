@@ -10,7 +10,7 @@ import type { BootState } from '../../src/runtime/app-session';
 import { LaunchProvider } from '../../src/runtime/session-context';
 import type { Launch } from '../../src/runtime/launch';
 import { RootShell, routeGuards } from '../../src/shell/RootShell';
-import Tonight from '../../src/app/(tabs)/index';
+import Tonight from '../../src/app/(tabs)/tonight';
 import History from '../../src/app/(tabs)/history';
 import { ThemeProvider } from '../../src/theme/theme';
 import { TabsLayout } from '../../src/shell/TabsLayout';
@@ -174,7 +174,12 @@ describe('the tabs layout', () => {
   it('the tab labels are Tonight, Ideas, History', async () => {
     await tabs('ios');
     const names = screen.getAllByTestId(/^trigger-/).map((n) => n.props.testID as string);
-    expect(names.slice(0, 3)).toEqual(['trigger-index', 'trigger-ideas', 'trigger-history']);
+    // The bar order is Tonight, Ideas, History. The Ideas file is the tabs index route ("/"), so it
+    // is the tab selected on launch; Tonight keeps the first place in the bar.
+    expect(names.slice(0, 3)).toEqual(['trigger-tonight', 'trigger-index', 'trigger-history']);
+    expect(within(screen.getByTestId('trigger-tonight')).getByText('Tonight')).toBeTruthy();
+    expect(within(screen.getByTestId('trigger-index')).getByText('Ideas')).toBeTruthy();
+    expect(within(screen.getByTestId('trigger-history')).getByText('History')).toBeTruthy();
     expect(screen.getByText('Tonight')).toBeTruthy();
     expect(screen.getByText('Ideas')).toBeTruthy();
     expect(screen.getByText('History')).toBeTruthy();

@@ -12,7 +12,7 @@ import { COPY } from '../../src/ideas/copy';
 import { pendingSaves } from '../../src/ideas/pending-saves';
 import { hasSystemSearchTab } from '../../src/ideas/search-tab';
 import { ideasLabelFilter, ideasQuery } from '../../src/ideas/use-ideas-list';
-import Ideas from '../../src/app/(tabs)/ideas';
+import Ideas from '../../src/app/(tabs)/index';
 import Search from '../../src/app/(tabs)/search';
 import { ThemeProvider } from '../../src/theme/theme';
 import { ToastHost } from '../../src/ui/ToastHost';

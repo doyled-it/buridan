@@ -2,6 +2,13 @@
 // look, hit targets and VoiceOver and TalkBack behaviour. Icons are SF Symbols and Material symbols
 // (not the app's Lucide subset). On iOS 26.1 and later a fourth trigger takes the system search role
 // (`hasSystemSearchTab`); elsewhere the Ideas tab carries its own search bar.
+//
+// Landing tab: the Ideas screen is the route file `(tabs)/index`, so "/" opens it, on the first launch
+// after onboarding (the Stack.Protected guard swaps onboarding for the tabs and lands on "/") and on
+// every later launch. Tonight is a placeholder until decide-screens, which will revisit this. The bar
+// order is the order of the triggers below (Tonight, Ideas, History), not the file names, so it is
+// unchanged. expo-router's `unstable_settings.anchor` was not used: it only seeds a navigator that has
+// no target route, and a launch to "/" always has one.
 
 import type { ReactElement } from 'react';
 import { NativeTabs } from 'expo-router/native-tabs';
@@ -13,11 +20,11 @@ export function TabsLayout(): ReactElement {
   const theme = useTheme();
   return (
     <NativeTabs tintColor={theme.colors.accentText}>
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="tonight">
         <NativeTabs.Trigger.Label>{COPY.tabs.tonight}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'moon', selected: 'moon.fill' }} md="bedtime" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="ideas">
+      <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{COPY.tabs.ideas}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'lightbulb', selected: 'lightbulb.fill' }}

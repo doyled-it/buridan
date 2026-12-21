@@ -1,15 +1,10 @@
-import { Link } from 'expo-router';
 import type { ReactElement } from 'react';
-import { PlaceholderScreen } from '../../shell/PlaceholderScreen';
+import { IdeasView } from '../../ideas/components/IdeasView';
+import { usePendingSaveWatcher } from '../../ideas/use-pending-saves';
 
-// placeholder: replaced by decide-screens. Tonight is where picking will live.
-export default function Tonight(): ReactElement {
-  return (
-    <PlaceholderScreen>
-      {/* Only a build made with the flag has the route; elsewhere Metro folds this branch away. */}
-      {process.env.EXPO_PUBLIC_RUNTIME_CHECK === '1' ? (
-        <Link href="/runtime-check">Runtime check</Link>
-      ) : null}
-    </PlaceholderScreen>
-  );
+// The Ideas tab. The view is shared with the iOS search tab; only this screen settles pending saves,
+// so the "could not confirm" message shows once.
+export default function Ideas(): ReactElement {
+  usePendingSaveWatcher();
+  return <IdeasView variant="tab" />;
 }

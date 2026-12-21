@@ -9,7 +9,7 @@ import ReactNative from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { LIMITS, STARTER_IDEAS, opKey } from '@buridan/core';
 import type { FieldName, FieldValue, Kind, SqlDb, SqlTx } from '@buridan/core';
-import Ideas from '../../src/app/(tabs)/ideas';
+import Ideas from '../../src/app/(tabs)/index';
 import EditIdea from '../../src/app/idea/[id]';
 import NewIdea from '../../src/app/idea/new';
 import LabelsRoute from '../../src/app/labels';

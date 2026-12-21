@@ -10,7 +10,7 @@ import { OP, ideaView, listIdeas, opKey, reactionView } from '@buridan/core';
 import type { IdeaView, OpDraft } from '@buridan/core';
 import EditIdea from '../../src/app/idea/[id]';
 import NewIdea from '../../src/app/idea/new';
-import Ideas from '../../src/app/(tabs)/ideas';
+import Ideas from '../../src/app/(tabs)/index';
 import { resetCardModelCache } from '../../src/ideas/components/IdeaCard';
 import { COPY, deletedToast } from '../../src/ideas/copy';
 import { clearDraft, getDraft } from '../../src/ideas/draft-store';
