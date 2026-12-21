@@ -1,5 +1,11 @@
-import { useState, type ReactElement } from 'react';
-import { ActivityIndicator, Pressable, View, type ViewStyle } from 'react-native';
+import { useState, type ReactElement, type Ref } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  View,
+  type HostInstance,
+  type ViewStyle,
+} from 'react-native';
 import { Icon, type IconName } from '../icons/Icon';
 import { fontFamilies } from '../theme/fonts';
 import { AppText } from '../theme/AppText';
@@ -20,6 +26,8 @@ export type ButtonProps = {
   onDisabledPress?: () => void;
   /** Raises the touch height above the platform hit size. */
   minHeight?: number;
+  /** The pressable's native node, for a screen that moves accessibility focus to or back to the button. */
+  buttonRef?: Ref<HostInstance>;
   testID?: string;
 };
 
@@ -36,6 +44,7 @@ export function Button({
   loading = false,
   onDisabledPress,
   minHeight,
+  buttonRef,
   testID,
 }: ButtonProps): ReactElement {
   const theme = useTheme();
@@ -88,6 +97,7 @@ export function Button({
 
   return (
     <Pressable
+      ref={buttonRef}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}

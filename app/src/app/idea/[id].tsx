@@ -1,29 +1,86 @@
-import { useReducer, useState, type ReactElement } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { AccessibilityInfo, findNodeHandle, View, type HostInstance } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ideaView } from '@buridan/core';
 import type { IdeaView } from '@buridan/core';
-import { COPY } from '../../ideas/copy';
+import { ChangeKindPanel } from '../../ideas/components/ChangeKindPanel';
 import { FormFields } from '../../ideas/components/FormFields';
+import { FormFooter, ReadOnlyNotice } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
-import { formReducer, initialEdit, validateForm } from '../../ideas/form-model';
+import { COPY } from '../../ideas/copy';
+import { initialEdit } from '../../ideas/form-model';
 import { useSnapshot } from '../../ideas/session';
+import { useEditActions } from '../../ideas/use-edit-actions';
+import { useIdeaForm } from '../../ideas/use-idea-form';
 import { AppText } from '../../theme/AppText';
 import { useTheme } from '../../theme/theme';
+import { Button } from '../../ui/Button';
 
-function EditForm(p: { view: IdeaView; onClose: () => void }): ReactElement {
-  const [state, dispatch] = useReducer(formReducer, p.view, initialEdit);
-  const checked = validateForm(state);
+// Moves screen reader focus to a node, when it is there.
+function focusNode(node: HostInstance | null): void {
+  const handle = findNodeHandle(node);
+  if (typeof handle === 'number') AccessibilityInfo.setAccessibilityFocus(handle);
+}
+
+function EditForm(p: { view: IdeaView }): ReactElement {
+  const theme = useTheme();
+  const form = useIdeaForm(p.view.id, () => initialEdit(p.view));
+  const actions = useEditActions(form, p.view);
+  const headingRef = useRef<HostInstance>(null);
+  const toggleRef = useRef<HostInstance>(null);
+  const wasOpen = useRef(false);
+
+  // Focus moves into the panel when it opens and back to the Change kind button when it closes (Q6).
+  useEffect(() => {
+    if (actions.panelOpen) focusNode(headingRef.current);
+    else if (wasOpen.current) focusNode(toggleRef.current);
+    wasOpen.current = actions.panelOpen;
+  }, [actions.panelOpen]);
+
   return (
-    <FormScreen title={COPY.extra.editTitle} onClose={p.onClose}>
-      <FormFields state={state} dispatch={dispatch} errors={checked.ok ? {} : checked.errors} />
+    <FormScreen
+      title={COPY.extra.editTitle}
+      onClose={form.close}
+      notice={<ReadOnlyNotice form={form} />}
+      footer={<FormFooter form={form} />}
+    >
+      <FormFields state={form.state} dispatch={form.dispatch} errors={form.errors} />
+      <View style={{ gap: theme.space[3], paddingTop: theme.space[6] }}>
+        {actions.panelOpen ? (
+          <ChangeKindPanel
+            kinds={actions.otherKinds}
+            chosen={actions.chosen}
+            busy={form.busy}
+            onChoose={actions.choose}
+            onConfirm={actions.confirm}
+            onCancel={actions.closePanel}
+            headingRef={headingRef}
+          />
+        ) : actions.locked ? null : (
+          <Button
+            label={COPY.form.changeKind}
+            variant="secondary"
+            disabled={form.readOnly}
+            onPress={actions.openPanel}
+            buttonRef={toggleRef}
+            testID="change-kind"
+          />
+        )}
+        <Button
+          label={COPY.extra.deleteIdea}
+          icon="trash-2"
+          variant="destructive"
+          disabled={form.readOnly}
+          onPress={actions.remove}
+          testID="delete-idea"
+        />
+      </View>
     </FormScreen>
   );
 }
 
 // Edit an idea. The idea is read once when the screen opens, so a later change from the partner never
 // replaces what the person is typing. An id that is unknown or deleted shows a short message.
-// Task 26 adds Save, delete and the discard guard.
 export default function EditIdea(): ReactElement {
   const router = useRouter();
   const theme = useTheme();
@@ -33,15 +90,14 @@ export default function EditIdea(): ReactElement {
     const found = typeof id === 'string' ? ideaView(snapshot.model, id) : undefined;
     return found !== undefined && !found.deleted ? found : undefined;
   });
-  const close = (): void => router.back();
   if (view === undefined) {
     return (
-      <FormScreen title={COPY.extra.editTitle} onClose={close}>
+      <FormScreen title={COPY.extra.editTitle} onClose={() => router.back()}>
         <View testID="idea-not-found" style={{ paddingTop: theme.space[4] }}>
           <AppText>{COPY.extra.ideaNotFound}</AppText>
         </View>
       </FormScreen>
     );
   }
-  return <EditForm view={view} onClose={close} />;
+  return <EditForm view={view} />;
 }

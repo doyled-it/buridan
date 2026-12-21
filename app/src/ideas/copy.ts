@@ -114,6 +114,24 @@ export const COPY = {
     loadingIdeas: 'Loading your ideas',
     closeRow: 'Hide the delete button',
     addIdeaShort: 'Add idea',
+    addLinkNotes: 'Add a link or notes',
+    linkLabel: 'Link',
+    notesLabel: 'Notes',
+    openLink: 'Open link',
+    linkOpenFailed: 'Could not open the link.',
+    deleteIdea: 'Delete idea',
+    discardChanges: {
+      title: 'Discard your changes?',
+      action: 'Discard changes',
+      keep: 'Keep editing',
+    },
+    editUnconfirmed: 'Could not confirm that your changes saved. Try again.',
+    changeKindChoose: 'Change this idea to',
+    changeKindConfirm: (kindLabel: string) => `Change to ${kindLabel}`,
+    changeKindCancel: 'Cancel',
+    kindChanged: (name: string, kindLabel: string) => `Changed ${name} to ${kindLabel}.`,
+    fixFields: 'Check the fields marked above, then try again.',
+    secondCopy: 'A second copy of this idea may exist. Check your list.',
     addAgain: 'Add again',
     clearSearch: 'Clear search',
     editTitle: 'Edit idea',
@@ -158,6 +176,11 @@ export function deleted(name: string): string {
 // The toast text: its Undo is a button of its own, so the word is not repeated here.
 export function deletedToast(name: string): string {
   return `Deleted ${name}.`;
+}
+
+// The toast text: its Undo is a button of its own, so the word is not repeated here.
+export function addedToast(name: string): string {
+  return `Added ${name}.`;
 }
 
 export function unconfirmed(name: string): string {

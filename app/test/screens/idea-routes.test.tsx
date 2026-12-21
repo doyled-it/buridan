@@ -1,12 +1,15 @@
-// The add and edit routes, fields only (Task 25): what they read from the URL and the session, and
-// the Close button. Save, discard and delete arrive with Task 26.
+// The add and edit routes (Task 25): what they read from the URL and the session, and the Close
+// button. Save, discard, delete and Change kind are in idea-form-save.test.tsx (Task 26).
 
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { opKey } from '@buridan/core';
 import EditIdea from '../../src/app/idea/[id]';
 import NewIdea from '../../src/app/idea/new';
 import { COPY } from '../../src/ideas/copy';
+import { clearDraft } from '../../src/ideas/draft-store';
 import { ThemeProvider } from '../../src/theme/theme';
+import { ToastHost } from '../../src/ui/ToastHost';
 import { createFakeSession, SELF_DEVICE } from '../support/fake-session';
 import { renderWithSession } from '../support/render';
 import { mockFontScale, restoreFontScale } from '../support/text-scale';
@@ -15,27 +18,47 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockBack = jest.fn();
 const mockParams: { current: Record<string, string | string[]> } = { current: {} };
-jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: mockBack }),
-  useLocalSearchParams: () => mockParams.current,
-}));
+jest.mock('expo-router', () => {
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    useRouter: () => ({ back: mockBack }),
+    useLocalSearchParams: () => mockParams.current,
+    useNavigation: () => ({ setOptions: jest.fn() }),
+    useFocusEffect: (cb: () => void) => {
+      R.useEffect(() => cb(), [cb]);
+    },
+  };
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockFontScale(1);
   mockParams.current = {};
+  clearDraft('new');
 });
 afterEach(restoreFontScale);
 
-const wrap = (node: React.ReactElement) => <ThemeProvider scheme="light">{node}</ThemeProvider>;
+const wrap = (node: React.ReactElement) => (
+  <ThemeProvider scheme="light">
+    <ToastHost>{node}</ToastHost>
+  </ThemeProvider>
+);
 
 describe('idea routes', () => {
-  it('new reads filterKind and initialName and Close goes back', async () => {
+  it('new reads filterKind and initialName, and a form with a name asks before Close', async () => {
     mockParams.current = { filterKind: 'watch', initialName: 'Dune' };
     await renderWithSession(wrap(<NewIdea />));
     expect(screen.getByText(COPY.form.newTitle)).toBeTruthy();
     expect(screen.getByLabelText('Name').props.value).toBe('Dune');
     expect(screen.getByRole('radio', { name: 'Watch', checked: true })).toBeTruthy();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await fireEvent.press(screen.getByRole('button', { name: COPY.extra.closeForm }));
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('new Close goes back at once when nothing was typed', async () => {
+    await renderWithSession(wrap(<NewIdea />));
     await fireEvent.press(screen.getByRole('button', { name: COPY.extra.closeForm }));
     expect(mockBack).toHaveBeenCalledTimes(1);
   });

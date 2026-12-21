@@ -1,7 +1,8 @@
 // The fields of the add and edit form (ideas-screens design 6.4, mockup d-add): the name, the kind
 // chips and one control per field the kind shows. It holds no form state of its own; the route owns
 // a FormState and passes it in with the dispatch and the errors. Time of day and day type are never
-// drawn (design 14.1). Save, discard, delete, labels, link and notes belong to Task 26.
+// drawn (design 14.1). Save, discard and delete live in the route and FormScreen; link and notes are
+// one collapsed row (LinkNotes).
 
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -10,12 +11,20 @@ import type { FieldName, FieldValue, Kind } from '@buridan/core';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
+import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { TextField } from '../../ui/TextField';
 import { COPY } from '../copy';
 import { displayValue, KIND_LABEL } from '../display';
 import { displayedValue, visibleFields } from '../form-model';
 import type { FormAction, FormErrors, FormState } from '../form-model';
+import { LinkNotes } from './LinkNotes';
+
+// The labels row opens the label picker, which is Task 27. Until that picker exists the row is not
+// drawn at all (a row that does nothing is not shipped). The form keeps `state.labels` untouched, so
+// a draft and a save carry whatever labels the state already holds. Task 27 sets this to true and
+// passes `labelsSummary` and `onOpenLabels`.
+const LABEL_PICKER_READY: boolean = false;
 
 const KIND_ORDER: readonly Kind[] = ['eat', 'do', 'watch', 'chore'];
 // Chips are at least this tall on both platforms (design 7, Q8), above the 44 pt iOS minimum.
@@ -163,9 +172,19 @@ export type FormFieldsProps = {
   state: FormState;
   dispatch: (a: FormAction) => void;
   errors: FormErrors;
+  /** The labels on the idea as words, for the labels row (shown once the picker exists). */
+  labelsSummary?: string;
+  /** Opens the label picker (Task 27). */
+  onOpenLabels?: () => void;
 };
 
-export function FormFields({ state, dispatch, errors }: FormFieldsProps): ReactElement {
+export function FormFields({
+  state,
+  dispatch,
+  errors,
+  labelsSummary,
+  onOpenLabels,
+}: FormFieldsProps): ReactElement {
   const theme = useTheme();
   const { colors } = theme;
   const count = codePointCount(state.name);
@@ -244,6 +263,28 @@ export function FormFields({ state, dispatch, errors }: FormFieldsProps): ReactE
           />
         ),
       )}
+
+      {LABEL_PICKER_READY && onOpenLabels !== undefined ? (
+        <View style={{ gap: theme.space[2] }}>
+          <FieldHeading>{COPY.form.sections.labels}</FieldHeading>
+          <AppText tone="ink2">{labelsSummary ?? ''}</AppText>
+          <Button
+            label={COPY.extra.edit}
+            variant="secondary"
+            onPress={onOpenLabels}
+            testID="labels-edit"
+          />
+        </View>
+      ) : null}
+
+      <LinkNotes
+        link={state.link}
+        notes={state.notes}
+        linkError={errors.link}
+        notesError={errors.notes}
+        onLink={(value) => dispatch({ type: 'link', value })}
+        onNotes={(value) => dispatch({ type: 'notes', value })}
+      />
     </View>
   );
 }

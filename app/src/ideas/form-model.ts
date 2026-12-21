@@ -85,6 +85,12 @@ const HIDDEN_FIELDS: ReadonlySet<string> = new Set([
 // A plain pattern, not `new URL`: it needs nothing from Hermes and cannot disagree with core.
 const LINK_PATTERN = /^https?:\/\/[^/\s?#]+\S*$/i;
 
+/** True for an http or https address, the only kind of link the form makes tappable. */
+export function isWebLink(text: string): boolean {
+  const link = text.trim();
+  return link !== '' && LINK_PATTERN.test(link);
+}
+
 function kindFields(kind: Kind): FieldName[] {
   return Object.keys(KIND_DEFAULTS[kind]).filter(isFieldName);
 }
