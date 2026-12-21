@@ -127,6 +127,8 @@ export type SyncNoticeView = {
   readonly code: SyncUiNoticeCode;
   /** Stable per code and device: a dismissal or a first-seen time is stored under it. Never shown. */
   readonly key: string;
+  /** The public device id the notice names, or null. The alarm memory is keyed by it. Never shown. */
+  readonly device: string | null;
   readonly severity: NoticeSeverity;
   readonly text: string;
   /** The primary action the screen wires up. */
@@ -229,6 +231,7 @@ export function syncNoticeView(n: SyncUiNotice, ctx: NoticeCtx): SyncNoticeView 
   const view = {
     code: n.code,
     key: noticeKey(n),
+    device: n.device ?? null,
     severity: entry.alarm ? 'alarm' : SEVERITY[n.code],
     text: body,
     action: ACTION[n.code],

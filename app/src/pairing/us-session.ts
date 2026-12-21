@@ -10,6 +10,7 @@ import { listIdeas } from '@buridan/core';
 import type { ModelState, SyncStatus, SyncUiNotice } from '@buridan/core';
 import type { AppSession, Banner, BootState, Mode } from '../runtime/app-session';
 import { useLaunch } from '../runtime/session-context';
+import { noticeKey } from './notice-map';
 import { createFirstSeen } from './notice-seen';
 
 /** The parts of `AppSession` the Us sheet and the ended screens use. The fake session implements it. */
@@ -62,6 +63,11 @@ export interface UsSession {
   startNewSpace(): Promise<void>;
   /** Asks the sync client to connect now. Never rejects. */
   retrySync(): Promise<void>;
+  /**
+   * Hides one notice (by `noticeKey`) from the snapshots until it goes away and comes back. The session
+   * keeps it; this is the screen's own "OK" and survives nothing but the run.
+   */
+  dismissNotice(key: string): void;
   /** The joiner's ideas from before it joined, or null for anyone else. */
   earlierModel(): ModelState | null;
 }
@@ -79,6 +85,7 @@ export function adaptUs(app: UsPort): UsSession {
   let version = 0;
   let cached: UsSnapshot | null = null;
   const firstSeen = createFirstSeen();
+  const dismissed = new Set<string>();
   const listeners = new Set<() => void>();
 
   // Subscribed for the life of the session, so a read with no listener is never stale.
@@ -96,6 +103,9 @@ export function adaptUs(app: UsPort): UsSession {
     const partner = app.partner();
     const notices = app.notices().map((n) => Object.freeze({ ...n }));
     const nowMs = Number(app.nowMs());
+    // A dismissal ends when the notice does, so one that comes back shows again.
+    const live = new Set(notices.map(noticeKey));
+    for (const key of [...dismissed]) if (!live.has(key)) dismissed.delete(key);
     return {
       version,
       mode,
@@ -104,7 +114,7 @@ export function adaptUs(app: UsPort): UsSession {
       partner: partner === null ? null : { deviceId: partner.deviceId, name: partner.name },
       status: app.status(),
       banner: app.banner(),
-      notices: Object.freeze(notices),
+      notices: Object.freeze(notices.filter((n) => !dismissed.has(noticeKey(n)))),
       firstSeenMs: firstSeen.observe(notices, nowMs),
       unreachableSinceMs: since === null ? null : Number(since),
       ended:
@@ -131,6 +141,12 @@ export function adaptUs(app: UsPort): UsSession {
     deleteThisCopy: () => app.deleteThisCopy(),
     startNewSpace: () => app.startNewSpace(),
     retrySync: () => app.retrySync(),
+    dismissNotice(key) {
+      dismissed.add(key);
+      version += 1;
+      cached = null;
+      for (const l of [...listeners]) l();
+    },
     earlierModel: () => app.soloCopy(),
   };
   adapters.set(app, adapter);

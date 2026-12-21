@@ -375,6 +375,12 @@ export const COPY = {
     thisPhone: 'This phone',
     statusConnecting: 'Connecting',
     noNotices: 'Everything is working.',
+    // The text "Copy details" shows for `internal_error`: the code and the app version, nothing else
+    // (no key, name, id or text from the other phone). No clipboard package is installed, so it is
+    // shown for the person to select and copy.
+    noticeDetails: (code: string, version: string) => `Buridan ${version}: ${code}`,
+    // Shown next to a notice whose button could not open the settings or the store.
+    noticeActionFailed: 'Could not open that. Try again.',
     alarmTitle: 'Please check this',
     keepWaiting: 'Keep waiting',
     dismiss: 'OK',

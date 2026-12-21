@@ -1,10 +1,11 @@
 // The Us sheet's body (pairing-screens plan, Task 24; design 6.4, no mockup). A header with Close, a
 // scrolling body (so every row is reachable at 200 percent text) and the rows the model lists for the
 // mode. The partner's name is drawn by `PeerCard`, which sanitises it; there is no control to change
-// either name (rename is deferred). Notices are listed here with their words only; their actions are
-// Task 25's `NoticeBanner`.
+// either name (rename is deferred). Notices are listed as `NoticeBanner`s with their actions, and the
+// loud ones open the `AlarmSheet` once (Task 26). "Leave this list" from either goes through the sheet's
+// `open('leave')`, the same seam as the row.
 
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, type ReactElement, type RefObject } from 'react';
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -19,9 +20,15 @@ import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { announce } from '../../ui/feedback';
 import { COPY } from '../copy';
+import type { SyncNoticeView } from '../notice-map';
+import { useAlarmSheet, isAlarm } from '../use-alarm-sheet';
+import { noticeDetails, useNoticeActions } from '../use-notice-actions';
 import type { UsModel, UsRowKind } from '../us-model';
 import type { UsSheet as UsSheetState } from '../use-us-sheet';
+import { AlarmSheet } from './AlarmSheet';
+import { NoticeBanner } from './NoticeBanner';
 import { PeerCard } from './PeerCard';
 
 const ROW: Record<
@@ -79,8 +86,28 @@ function Connection({ model }: { model: UsModel }): ReactElement | null {
   );
 }
 
-function Notices({ model }: { model: UsModel }): ReactElement | null {
+/** Speaks a notice that appears while the sheet is open (iOS; Android reads the live region). Never moves focus. */
+function useAnnounceNew(notices: readonly SyncNoticeView[]): void {
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const now = new Set(notices.map((n) => n.key));
+    // The notices already there when the sheet opens are the sheet's content, not news.
+    if (known.current !== null) {
+      for (const n of notices) if (!known.current.has(n.key)) announce(n.text);
+    }
+    known.current = now;
+  }, [notices]);
+}
+
+function Notices(p: {
+  model: UsModel;
+  onLeave: () => void;
+  alarmTextRef: RefObject<HostInstance | null>;
+}): ReactElement | null {
+  const { model } = p;
   const theme = useTheme();
+  const actions = useNoticeActions({ onLeave: p.onLeave });
+  useAnnounceNew(model.notices);
   if (model.mode !== 'paired') return null;
   if (model.notices.length === 0) {
     return (
@@ -90,23 +117,17 @@ function Notices({ model }: { model: UsModel }): ReactElement | null {
     );
   }
   return (
-    <View accessibilityLiveRegion="polite" style={{ gap: theme.space[2] }}>
+    <View testID="us-notices" accessibilityLiveRegion="polite" style={{ gap: theme.space[3] }}>
       {model.notices.map((n) => (
-        <View
+        <NoticeBanner
           key={n.key}
-          testID={`us-notice-${n.code}`}
-          accessible
-          style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[2] }}
-        >
-          <Icon
-            name={n.severity === 'info' ? 'lightbulb' : 'triangle-alert'}
-            size={20}
-            color={theme.colors.ink}
-          />
-          <View style={{ flex: 1 }}>
-            <AppText>{n.text}</AppText>
-          </View>
-        </View>
+          view={n}
+          onAction={actions.run}
+          busy={actions.busyKey === n.key}
+          failed={actions.failedKey === n.key}
+          details={actions.detailsKey === n.key ? noticeDetails(n) : null}
+          textRef={isAlarm(n) ? p.alarmTextRef : undefined}
+        />
       ))}
     </View>
   );
@@ -116,6 +137,10 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
   const theme = useTheme();
   const { model } = sheet;
   const titleRef = useRef<HostInstance>(null);
+  const alarmTextRef = useRef<HostInstance>(null);
+  const alarm = useAlarmSheet(model.notices);
+  const open = sheet.open;
+  const leave = useCallback(() => open('leave'), [open]);
 
   // Focus moves into the sheet when it opens (Q6); the native sheet gives it back on close.
   useEffect(() => {
@@ -155,7 +180,7 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
       >
         <Names model={model} />
         <Connection model={model} />
-        <Notices model={model} />
+        <Notices model={model} onLeave={leave} alarmTextRef={alarmTextRef} />
         <View style={{ gap: theme.space[3] }}>
           {model.rows.map((row) => (
             <Button
@@ -169,6 +194,19 @@ export function UsSheet({ sheet }: { sheet: UsSheetState }): ReactElement {
           ))}
         </View>
       </ScrollView>
+      {alarm.alarm === null ? null : (
+        <AlarmSheet
+          text={alarm.alarm.text}
+          askLabel={alarm.alarm.actionLabels[0] ?? ''}
+          leaveLabel={alarm.alarm.actionLabels[1] ?? COPY.us.leave}
+          returnTo={alarmTextRef}
+          onAskFirst={alarm.close}
+          onLeave={() => {
+            alarm.close();
+            leave();
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
