@@ -111,7 +111,7 @@ describe('the unproven end', () => {
     ).toBeTruthy();
     expect(screen.getByText(COPY.tombstone.unprovenEnd)).toBeTruthy();
     // Editable: the add control is there, no read-only line, no ended actions.
-    expect(screen.getByTestId('add-idea-fab')).toBeTruthy();
+    expect(screen.getByRole('button', { name: IDEAS_COPY.extra.addIdea })).toBeTruthy();
     expect(screen.queryByTestId('read-only-notice')).toBeNull();
     expect(screen.queryByText(COPY.ended.deleteCopy)).toBeNull();
     expect(screen.queryByText(COPY.extra.startNewSpace)).toBeNull();
@@ -122,7 +122,7 @@ describe('the unproven end', () => {
     await renderWithSession(themed(<Ideas />), fake);
     expect(screen.getByText(COPY.extra.unprovenEndClock)).toBeTruthy();
     expect(screen.getByText(/your phone's clock may be wrong/)).toBeTruthy();
-    expect(screen.getByTestId('add-idea-fab')).toBeTruthy();
+    expect(screen.getByRole('button', { name: IDEAS_COPY.extra.addIdea })).toBeTruthy();
   });
 });
 
@@ -138,7 +138,7 @@ describe('cannot reach', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     // The list keeps its write controls.
-    expect(screen.getByTestId('add-idea-fab')).toBeTruthy();
+    expect(screen.getByRole('button', { name: IDEAS_COPY.extra.addIdea })).toBeTruthy();
     expect(screen.queryByTestId('read-only-notice')).toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe('cannot reach', () => {
     expect(screen.getByText(COPY.extra.leaveFailed)).toBeTruthy();
     expect(screen.queryByTestId('new-space-dialog')).toBeNull();
     // The list and the banner are still there, with write controls.
-    expect(screen.getByTestId('add-idea-fab')).toBeTruthy();
+    expect(screen.getByRole('button', { name: IDEAS_COPY.extra.addIdea })).toBeTruthy();
     expect(screen.getByRole('button', { name: COPY.extra.startNewSpace })).toBeTruthy();
     // A refusal has its own sentence.
     fake.failStartNewSpace('refused');
@@ -225,6 +225,7 @@ describe('the ended banners', () => {
     expect(screen.getByRole('button', { name: COPY.ended.deleteCopy })).toBeTruthy();
     // Read-only: no add control.
     expect(screen.queryByTestId('add-idea-fab')).toBeNull();
+    expect(screen.queryByRole('button', { name: IDEAS_COPY.extra.addIdea })).toBeNull();
   });
 
   it('a copy the person left names the date and says they left', async () => {

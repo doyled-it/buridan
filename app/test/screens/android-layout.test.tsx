@@ -8,7 +8,9 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Ideas from '../../src/app/(tabs)/index';
+import Tonight from '../../src/app/(tabs)/tonight';
 import { FormScreen } from '../../src/ideas/components/FormScreen';
+import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { androidTabBarProps } from '../../src/shell/tab-bar-style';
 import { colors } from '../../src/theme/colors.generated';
@@ -91,6 +93,21 @@ describe('the Ideas screen on Android', () => {
         </ToastHost>
       </ThemeProvider>,
       createFakeSession(),
+    );
+    const edges = screen.getAllByTestId('safe-area').map((n) => String(n.props.accessibilityHint));
+    expect(edges.some((e) => e.split(',').includes('top'))).toBe(true);
+  });
+});
+
+describe('the Tonight screen on Android', () => {
+  it('keeps the top inset, so the Us button clears the status bar', async () => {
+    Platform.OS = 'android';
+    await render(
+      <UsProvider session={adaptUs(createFakeSession())}>
+        <ThemeProvider scheme="dark">
+          <Tonight />
+        </ThemeProvider>
+      </UsProvider>,
     );
     const edges = screen.getAllByTestId('safe-area').map((n) => String(n.props.accessibilityHint));
     expect(edges.some((e) => e.split(',').includes('top'))).toBe(true);
