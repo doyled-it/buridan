@@ -23,7 +23,11 @@ database image after each.
 
 | Build | Path | Size | SHA-256 |
 |---|---|---|---|
-| Android flagged APK (`EXPO_PUBLIC_RUNTIME_CHECK=1`) | to be filled by the build step | | |
+| Android flagged APK (`EXPO_PUBLIC_RUNTIME_CHECK=1`, no dev relay) | `app/.scratch/scrub-flagged/buridan.apk` | 41,600,483 bytes | `e83069cc866ccb3363b5c79c43781343dff76c671e8aee04dd60e6ff9efff2ee` |
+
+Built from `feat/db-scrub` at the commit before this one, with `app/scripts/android-build.sh` (arm64, R8 and
+resource shrinking on). `verify-backup.mjs` passed in the build. The bundle holds the "Scrub check" button
+and its result strings. It has no pairing relay, so it is for this check only.
 
 ## Steps and expected result
 
