@@ -355,10 +355,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   );
 
   return (
-    <SafeAreaView
-      edges={Platform.OS === 'ios' ? ['top'] : []}
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-    >
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <IdeaList
         rows={rows}
         loading={list.state === 'loading'}
