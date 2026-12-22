@@ -325,7 +325,7 @@ export function containsBytes(hay: Uint8Array, needle: Uint8Array): boolean {
 }
 
 export type ScrubStage = {
-  /** The control: the planted marker was found in the image before the delete. */
+  /** The control: the planted key marker and partner name were both found in the image before the delete. */
   markerInImageBefore: boolean;
   markerInImageAfter: boolean;
   nameInImageAfter: boolean;
@@ -397,8 +397,12 @@ export async function runScrubCheck(p: {
   await store.commit({ solo: seededRecord(ideas) });
 
   async function walFrames(): Promise<number> {
-    const rows = await db.all<{ log: number | bigint }>('PRAGMA wal_checkpoint(PASSIVE)');
-    return Number(rows[0]?.log ?? -1);
+    const rows = await db.all<Record<string, number | bigint>>('PRAGMA wal_checkpoint(PASSIVE)');
+    const first = rows[0];
+    if (first === undefined) return -1;
+    // The columns are busy, log, checkpointed. Read `log` by position when a platform names them
+    // differently, so a differently named column cannot make the check fail.
+    return Number('log' in first ? first.log : Object.values(first)[1]);
   }
 
   /** Plants the key (rewritten three times), a sync set, a partner name and an end. */
@@ -413,6 +417,12 @@ export async function runScrubCheck(p: {
     await sql.setPartnerName(nameText);
     await sql.setEnded({ atMs: 1_800_000_000_000n, by: 'partner' });
     return { marker, name: asciiBytes(nameText), coupleId };
+  }
+
+  /** The control: both the key marker and the partner name are in the image before the delete. */
+  async function controlFound(planted: { marker: Uint8Array; name: Uint8Array }): Promise<boolean> {
+    const image = await p.image();
+    return containsBytes(image, planted.marker) && containsBytes(image, planted.name);
   }
 
   async function inspect(
@@ -431,7 +441,7 @@ export async function runScrubCheck(p: {
 
   // Stage one: what "Start a new list" does.
   const a = await plant();
-  const archiveBefore = containsBytes(await p.image(), a.marker);
+  const archiveBefore = await controlFound(a);
   const started = p.now();
   await store.commit({ pairing: null, dropSync: a.coupleId });
   await sql.clearEnded();
@@ -439,12 +449,13 @@ export async function runScrubCheck(p: {
   await sql.scrub();
   const scrubMs = p.now() - started;
   const archive = await inspect(a.marker, a.name, archiveBefore);
-  const freeRows = await db.all<{ freelist_count: number | bigint }>('PRAGMA freelist_count');
-  const freelistPagesAfter = Number(freeRows[0]?.freelist_count ?? 0);
+  const freeRows = await db.all<Record<string, number | bigint>>('PRAGMA freelist_count');
+  // One column; read it by position in case a platform names it differently.
+  const freelistPagesAfter = Number(Object.values(freeRows[0] ?? {})[0] ?? 0);
 
   // Stage two: a full wipe.
   const w = await plant();
-  const wipeBefore = containsBytes(await p.image(), w.marker);
+  const wipeBefore = await controlFound(w);
   await sql.wipe();
   const wipe = await inspect(w.marker, w.name, wipeBefore);
 

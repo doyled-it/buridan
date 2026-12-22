@@ -257,6 +257,48 @@ describe('runScrubCheck', () => {
     }
   }
 
+  /** A database that names the checkpoint and free page columns differently, as a platform may. */
+  class RenamedColumnsDb implements SqlDb {
+    constructor(readonly inner: NodeSqlDb) {}
+    run(sql: string, params?: SqlParam[]): Promise<void> {
+      return this.inner.run(sql, params);
+    }
+    async all<T>(sql: string, params?: SqlParam[]): Promise<T[]> {
+      const rows = await this.inner.all<Record<string, unknown>>(sql, params);
+      if (sql.includes('wal_checkpoint')) {
+        return rows.map((r) => {
+          const [busy, log, done] = Object.values(r);
+          return { c0: busy, c1: log, c2: done };
+        }) as unknown as T[];
+      }
+      if (sql.includes('freelist_count')) {
+        return rows.map((r) => ({ pages: Object.values(r)[0] })) as unknown as T[];
+      }
+      return rows as unknown as T[];
+    }
+    exec(sql: string): Promise<void> {
+      return this.inner.exec(sql);
+    }
+    transaction<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
+      return this.inner.transaction(fn);
+    }
+  }
+
+  it('reads the log frame count and free pages by position when the columns are named differently', async () => {
+    const file = filePath();
+    const db = new RenamedColumnsDb(open(file));
+    const r = await runScrubCheck({
+      openDb: async () => db,
+      image: imageOf(file),
+      random: counterRandom(),
+      now: () => 0,
+      ideas: 20,
+    });
+    expect(r.archive.walFramesAfter).toBe(0);
+    expect(r.wipe.walFramesAfter).toBe(0);
+    expect(r.pass).toBe(true);
+  });
+
   it('passes when the production sequence leaves nothing behind, with the control found first', async () => {
     const file = filePath();
     const db = open(file);
