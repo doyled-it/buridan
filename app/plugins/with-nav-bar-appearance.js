@@ -53,13 +53,14 @@ function patch(source) {
       'with-nav-bar-appearance: MainActivity.kt has no `super.onCreate(null)` line; update the plugin for the new template',
     );
   }
-  const close = source.lastIndexOf('\n}');
-  if (close < 0) throw new Error('with-nav-bar-appearance: MainActivity.kt has no closing brace');
+  if (source.lastIndexOf('\n}') < 0) {
+    throw new Error('with-nav-bar-appearance: MainActivity.kt has no closing brace');
+  }
 
   let out = source.replace(ON_CREATE, `${ON_CREATE}    ${MARKER}()\n`);
   const missing = IMPORTS.filter((name) => !out.includes(`import ${name}\n`));
   if (missing.length > 0) {
-    const anchor = out.indexOf('import ');
+    const anchor = out.search(/^import /m);
     const lines = missing.map((name) => `import ${name}\n`).join('');
     out = out.slice(0, anchor) + lines + out.slice(anchor);
   }
