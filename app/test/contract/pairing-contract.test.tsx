@@ -1676,12 +1676,14 @@ describe('dependency allowlist', () => {
     'react-native-screens',
   ];
   // Added by the stack below this branch (app runtime and ideas screens), each approved at its own gate.
+  // `expo-symbols` is the Android tab icon source for expo-router's native tabs (owner decision 2026-12-22).
   const STACK = [
     'expo-crypto',
     'expo-device',
     'expo-font',
     'expo-secure-store',
     'expo-sqlite',
+    'expo-symbols',
     'react-native-svg',
   ];
   // Added by the pairing screens: the QR drawing library and the camera. `expo-screen-capture` and
