@@ -7,7 +7,12 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "plugins": ["expo-router", "./plugins/with-no-backup.js", "./plugins/with-dev-network.js"],
+    "plugins": [
+      "expo-router",
+      "./plugins/with-no-backup.js",
+      "./plugins/with-dev-network.js",
+      "./plugins/with-window-background.js"
+    ],
     "ios": {
       "bundleIdentifier": "com.doyledit.buridan"
     },
