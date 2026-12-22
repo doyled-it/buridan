@@ -441,7 +441,7 @@
       "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13. The database holding the couple key is excluded from iOS backup and Android backup is off (owner, 2026-12-13); a space the relay cannot find only raises a banner, per protocol 5.2 as amended. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
       "release": "v0.1",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "qr-pairing"
       ],
@@ -457,6 +457,14 @@
         "G",
         "S",
         "M"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#33",
+          "url": "https://github.com/doyled-it/buridan/pull/33",
+          "state": "open",
+          "draft": true
+        }
       ]
     },
     {
@@ -464,7 +472,7 @@
       "title": "Add and browse ideas",
       "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "data-model",
         "visual-design",
@@ -482,14 +490,22 @@
         "S",
         "M"
       ],
-      "release": "v0.1"
+      "release": "v0.1",
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#35",
+          "url": "https://github.com/doyled-it/buridan/pull/35",
+          "state": "open",
+          "draft": true
+        }
+      ]
     },
     {
       "id": "pairing-screens",
       "title": "Pair two phones on screen",
       "detail": "In-app QR scanner and QR image, Allow and yes or no prompts; says before the scan that the joining phone's own ideas become a read-only copy. The camera scanner and QR renderer are new dependencies the owner approves first. It reports a space as gone only through the tombstone-verifying transport from app-runtime (the sync client treats space_deleted as an unverified hint, and a gone handshake stops it without verifying). An unverifiable tombstone keeps the copy editable with the warning \"the relay says the space was ended but could not prove it\"; only a verified leave_sig makes it read-only (owner, 2026-12-13, protocol 5.3 updated in #27). Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "qr-pairing",
         "visual-design",
@@ -507,7 +523,15 @@
         "S",
         "M"
       ],
-      "release": "v0.1"
+      "release": "v0.1",
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#37",
+          "url": "https://github.com/doyled-it/buridan/pull/37",
+          "state": "open",
+          "draft": true
+        }
+      ]
     },
     {
       "id": "decide-screens",
@@ -531,13 +555,32 @@
       "release": "v0.1"
     },
     {
+      "id": "db-scrub",
+      "title": "Scrub old keys from the phone database",
+      "detail": "After Start a new list, Leave or Wipe this copy, the old couple key and roster rows can stay in SQLite free pages and the WAL until the file is next compacted (SqlStore.dropSync and wipe skip VACUUM). Add a scrub in the core SqlStore and a clearEnded step, re-run the relay simulation, and check on the owner's Android phone that the old key bytes are gone from the file. Found in the app-runtime and pairing-screens final reviews; added by the owner 2026-12-21 as a v0.1 issue before the two weeks of real use. Touches key storage, so its review runs at high effort. Gate S here is that Android phone check only, as app-runtime narrows it; there is no new screen.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "to_do",
+      "depends_on": [
+        "pairing-screens"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "G",
+        "S",
+        "M"
+      ]
+    },
+    {
       "id": "first-use",
       "title": "Two weeks of real use",
       "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
-        "decide-screens"
+        "decide-screens",
+        "db-scrub"
       ],
       "gates": [
         "U"
@@ -722,7 +765,7 @@
     {
       "id": "launch-site",
       "title": "Website, privacy policy and store listings",
-      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey; meet the Google Play product requirements in force from February 15, 2027 (memory under the P90 thresholds, R8 shrinking if DEX passes 10 MB; see docs/research/07-google-play-requirements.md)",
+      "detail": "Donation links on the site and GitHub only, trader declarations, store builds without unsigned updates, a trademark search for the Buridan name and donkey; meet the Google Play product requirements in force from February 15, 2027 (memory under the P90 thresholds, R8 shrinking if DEX passes 10 MB; see docs/research/07-google-play-requirements.md); set the numeric App Store ID for the app's update-needed link on iOS (the update notice built in pairing-screens) (Android uses market://details?id=com.doyledit.buridan).",
       "epic": "launch",
       "status": "to_do",
       "depends_on": [
@@ -993,6 +1036,18 @@
       "title": "App build starts before the iPhone",
       "author": "claude",
       "text": "The owner signed in to Xcode on the Mac Mini (step 6) and chose to start the app build now. app-runtime, ideas-screens and pairing-screens no longer wait for the smoke build: each merges after its reviews, CI, the owner's Android phone and the iOS simulator, a narrower gate S than the legend's both real phones. The real-iPhone checks for all three run with the smoke build's iPhone half, which decide-screens now depends on."
+    },
+    {
+      "date": "Dec 21",
+      "title": "Three app issues built, waiting on the phone",
+      "author": "claude",
+      "text": "app-runtime (#33), ideas-screens (#35) and pairing-screens (#37, stacked) are built and reviewed with CI green; each waits on the owner's Android phone run and the iOS simulator. The owner approved the new pairing wording and added db-scrub, a v0.1 issue that clears old key traces from the phone database before the two weeks of real use."
+    },
+    {
+      "date": "Dec 21",
+      "title": "Token rules",
+      "author": "claude",
+      "text": "The owner set two token rules, recorded under orchestration.rules: a fresh Sonnet lead for each issue, closed when the issue is done, and a cap of two Opus 4.8 review rounds per task or final review (a third round is allowed for security, credential and privacy work)."
     }
   ],
   "agreed_by": "the owner",
@@ -1035,6 +1090,18 @@
       "parallel_epics": 2,
       "answered_by": "the owner",
       "answered_on": "2026-12-11"
-    }
+    },
+    "rules": [
+      {
+        "rule": "Fresh lead per issue: start a new Sonnet lead session for each issue and close it when that issue is done. Never re-brief one lead with issue after issue. Durable state stays in the roadmap and report files, so the next lead starts from those. A lead that has already handled more than one issue closes once its current issue is done.",
+        "answered_by": "the owner",
+        "answered_on": "2026-12-21"
+      },
+      {
+        "rule": "Review cap: each task, and the final whole-feature review, gets its first Opus 4.8 review and at most one Opus 4.8 re-review of its fixes. Later rounds on the same task or final review go to Sonnet, or Haiku for a one-file fix. Security, credential and privacy work may take a third Opus 4.8 round (owner clarified 2026-12-21: the cap applies to each task review and to the final review, not to the issue as a whole).",
+        "answered_by": "the owner",
+        "answered_on": "2026-12-21"
+      }
+    ]
   }
 }
