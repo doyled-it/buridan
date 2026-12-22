@@ -1,5 +1,7 @@
 import {
   VaultUnavailable,
+  canonicalState,
+  modelFromSolo,
   coupleIdOf,
   createDeviceKeys,
   createSqlStore,
@@ -138,6 +140,63 @@ describe('solo writes', () => {
     seen.mockClear();
     await s.write(draft(2));
     expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('a solo write costs the same few statements at 20 and at 400 ideas and does not replay the log', async () => {
+    const costs: number[] = [];
+    for (const n of [20, 400]) {
+      const fx = makeFixture();
+      const id = await seedIdentity(fx);
+      await seedSoloOps(fx, id, n);
+      const s = await sessionOf(fx);
+      expect(s.model().ideas.size).toBe(n);
+      await s.write(draft(n + 1));
+      const before = fx.db.statements;
+      const rowsBefore = fx.db.rowsRead;
+      expect(await s.write(draft(n + 2))).toEqual({ ok: true, counter: BigInt(n + 2) });
+      costs.push(fx.db.statements - before);
+      // No read of the whole record: a few head rows, not one per idea.
+      expect(fx.db.rowsRead - rowsBefore).toBeLessThanOrEqual(3);
+      expect(s.model().ideas.size).toBe(n + 2);
+    }
+    expect(costs[0]).toBe(costs[1]);
+    expect(costs[1]).toBeLessThanOrEqual(12);
+  });
+
+  it('the model after many solo writes is the model a fresh replay of the record builds', async () => {
+    const fx = makeFixture();
+    const id = await seedIdentity(fx);
+    const s = await sessionOf(fx);
+    const at = Number(fx.clockMs.value);
+    const ids: string[] = [];
+    for (let i = 1; i <= 12; i++) {
+      const r = await s.write(s.drafts().ideaCreate(at + i, 'eat', { name: `idea ${i}` }));
+      if (!r.ok) throw new Error('write failed');
+      ids.push(`${hexOf(id.deviceId)}:${r.counter}`);
+    }
+    await s.write(s.drafts().ideaEdit(at + 20, ids[2] as string, { name: 'renamed' }));
+    await s.write(s.drafts().ideaDelete(at + 21, ids[3] as string));
+    await s.write({ ...draft(99), type: 0x0001 });
+    const { store } = await createSqlStore(fx.db);
+    const replay = modelFromSolo(await store.loadSolo(id.deviceId), id.deviceId);
+    expect(canonicalState(s.model())).toEqual(canonicalState(replay.model));
+    expect((await sessionOf(fx)).model().ideas.size).toBe(s.model().ideas.size);
+  });
+
+  it('a boot that could not read the solo record falls back to reading it after a write', async () => {
+    const fx = makeFixture();
+    const id = await seedIdentity(fx);
+    await seedSoloOps(fx, id, 3);
+    const realTx = fx.db.transaction.bind(fx.db);
+    const spy = jest
+      .spyOn(fx.db, 'transaction')
+      .mockImplementationOnce((() => Promise.reject(new Error('read failed'))) as never);
+    const s = await sessionOf(fx);
+    spy.mockRestore();
+    expect(realTx).toBeDefined();
+    expect(s.model().ideas.size).toBe(0);
+    expect((await s.write(draft(4))).ok).toBe(true);
+    expect(s.model().ideas.size).toBe(4);
   });
 
   it('a write while readonly or lost returns read_only', async () => {

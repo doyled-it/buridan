@@ -17,6 +17,7 @@ import {
   coupleIdOf,
   createDeviceKeys,
   createRelayTransport,
+  applySoloOp,
   createSoloWriter,
   createState,
   createSyncClient,
@@ -243,6 +244,8 @@ export async function createControlledAppSession(p: {
   let sql: SqlStore | null = null;
   let hlc = new HlcClock(0n);
   let writer: SoloWriter | null = null;
+  /** True while `model` holds every op of the solo record, so a saved op can be added to it. */
+  let soloModelFresh = false;
   let client: SyncClient | null = null;
   let relay: Relay | null = null;
   let failures = 0;
@@ -679,9 +682,32 @@ export async function createControlledAppSession(p: {
     if (sql === null || selfId === null) return;
     try {
       model = modelFromSolo(await sql.store.loadSolo(selfId), selfId).model;
+      soloModelFresh = true;
     } catch {
       // Keep the model shown; the next load reads again.
     }
+  }
+
+  /**
+   * Shows a solo write that was just saved. The op goes into the model in place, as the sync driver
+   * does for a paired phone, so a write costs one op and not a replay of the whole record. Only a
+   * model built from the full record can take it: after a boot read that failed, or a write whose
+   * outcome is not known (`maybe_saved`), the record is read again.
+   */
+  async function showSoloWrite(
+    saved: { type: number; hlc: bigint; payload: string },
+    counter: bigint,
+  ): Promise<void> {
+    if (!soloModelFresh || selfId === null) {
+      await reloadSolo();
+      return;
+    }
+    applySoloOp(model, selfId, {
+      counter,
+      hlc: saved.hlc,
+      opType: saved.type,
+      payload: saved.payload,
+    });
   }
 
   /** A space that ended on an earlier run boots read-only, without a client or a relay call. */
@@ -766,6 +792,7 @@ export async function createControlledAppSession(p: {
             const solo = modelFromSolo(await sql.store.loadSolo(selfId), selfId);
             model = solo.model;
             hlc = solo.hlc;
+            soloModelFresh = true;
           } catch {
             model = createState();
           }
@@ -868,8 +895,23 @@ export async function createControlledAppSession(p: {
         }
         if (client !== null) return client.write(draft);
         if (writer === null) return { ok: false, reason: 'not_started' };
+        // The writer stores the payload text as of this call; keep the same text for the model.
+        let text = '';
+        try {
+          text = JSON.stringify(draft.payload) ?? '';
+        } catch {
+          // The writer refuses a draft it cannot serialize.
+        }
+        const saved = { type: draft.type, hlc: draft.hlc, payload: text };
         const r = await writer.write(draft);
-        if (r.ok || r.reason === 'maybe_saved') {
+        if (r.ok) {
+          await showSoloWrite(saved, r.counter);
+          notify();
+          return r;
+        }
+        if (r.reason === 'maybe_saved') {
+          // The op may or may not be in the record: read it, whatever the model held before.
+          soloModelFresh = false;
           await reloadSolo();
           notify();
           return r;
