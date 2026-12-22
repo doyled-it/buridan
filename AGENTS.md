@@ -258,3 +258,21 @@ between two equally good haystacks.
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
   form, fonts or the release build.
+
+## Build output and disk
+
+- Native builds write to a `.scratch/` folder (any `.scratch/` folder is git-ignored).
+  Check free disk before a native build: if the Avail column of `df -h ~` is under
+  20 GB, stop and tell the owner instead of building.
+- Keep at most the latest build per variant. A newer build of the same variant
+  supersedes the old one, so delete the old one. When a build is done, delete its scratch
+  home and workspace copy and keep only the APK or app and its logs.
+- Workers (the agents a lead dispatches) delete their scratch home and workspace copies
+  before reporting done. The latest build the owner still has to check stays, and the
+  report names its path.
+- Never keep credentials (Expo token, google-services.json, signing keys) in a build
+  scratch folder. Keep them in one private location outside the repo, with mode 600, and
+  pass them to scripts by path or environment variable.
+- Delete the simulator devices and emulator images you create once their test round is
+  done, by UDID with `xcrun simctl delete <UDID>`. Run `xcrun simctl delete unavailable`
+  only when no other session is using simulators.

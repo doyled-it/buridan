@@ -5,6 +5,7 @@
 import { createDeviceKeys } from '@buridan/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLaunch } from '../runtime/session-context';
 import {
   SCRATCH_DB_NAME,
@@ -117,131 +118,133 @@ export default function RuntimeCheck() {
   const deviceId = session.self().deviceId.slice(0, 8);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 24 }}>
-      <Text accessibilityRole="header">Runtime check</Text>
-      <Text>{`Boot state: ${boot}`}</Text>
-      <Text>{`Mode: ${session.mode}`}</Text>
-      <Text>{`Device id: ${deviceId === '' ? 'none' : deviceId}`}</Text>
-      <Text>{`Ideas: ${ideaCount}`}</Text>
+    <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ padding: 24 }}>
+        <Text accessibilityRole="header">Runtime check</Text>
+        <Text>{`Boot state: ${boot}`}</Text>
+        <Text>{`Mode: ${session.mode}`}</Text>
+        <Text>{`Device id: ${deviceId === '' ? 'none' : deviceId}`}</Text>
+        <Text>{`Ideas: ${ideaCount}`}</Text>
 
-      {boot === 'first_launch' || boot === 'keys_present_db_empty' ? (
+        {boot === 'first_launch' || boot === 'keys_present_db_empty' ? (
+          <Button
+            label="Create identity"
+            onPress={act(async () => {
+              await session.createIdentity('Runtime check');
+              say('Identity created');
+            })}
+          />
+        ) : null}
+
         <Button
-          label="Create identity"
+          label="Add test idea"
           onPress={act(async () => {
-            await session.createIdentity('Runtime check');
-            say('Identity created');
+            const n = session.model().ideas.size + 1;
+            const draft = session.drafts().ideaCreate(Number(session.nowMs()), 'eat', {
+              name: `Test idea ${n}`,
+            });
+            const r = await session.write(draft);
+            say(r.ok ? 'Test idea added' : `Test idea not added: ${r.reason}`);
           })}
         />
-      ) : null}
 
-      <Button
-        label="Add test idea"
-        onPress={act(async () => {
-          const n = session.model().ideas.size + 1;
-          const draft = session.drafts().ideaCreate(Number(session.nowMs()), 'eat', {
-            name: `Test idea ${n}`,
-          });
-          const r = await session.write(draft);
-          say(r.ok ? 'Test idea added' : `Test idea not added: ${r.reason}`);
-        })}
-      />
+        <Button label="Add 500 test ideas" onPress={bulkAdd(500)} />
+        <Button label="Add 5000 test ideas" onPress={bulkAdd(5000)} />
+        {progress === null ? null : <Text accessibilityLiveRegion="polite">{progress}</Text>}
 
-      <Button label="Add 500 test ideas" onPress={bulkAdd(500)} />
-      <Button label="Add 5000 test ideas" onPress={bulkAdd(5000)} />
-      {progress === null ? null : <Text accessibilityLiveRegion="polite">{progress}</Text>}
+        <Button
+          label="Run store atomicity test"
+          onPress={act(async () => {
+            const db = await openNamedDb(SCRATCH_DB_NAME);
+            say(`Atomicity test: ${await runAtomicityTest(db)}`);
+          })}
+        />
 
-      <Button
-        label="Run store atomicity test"
-        onPress={act(async () => {
-          const db = await openNamedDb(SCRATCH_DB_NAME);
-          say(`Atomicity test: ${await runAtomicityTest(db)}`);
-        })}
-      />
+        <Button
+          label="Stage the kill test"
+          onPress={act(async () => {
+            const db = await openNamedDb(SCRATCH_DB_NAME);
+            say(
+              'Kill test staged. The app should now close. If it does not, force-stop it, then open it again.',
+            );
+            await stageKillTest(db, crashTheProcess);
+          })}
+        />
 
-      <Button
-        label="Stage the kill test"
-        onPress={act(async () => {
-          const db = await openNamedDb(SCRATCH_DB_NAME);
-          say(
-            'Kill test staged. The app should now close. If it does not, force-stop it, then open it again.',
-          );
-          await stageKillTest(db, crashTheProcess);
-        })}
-      />
+        <Button
+          label="Seed 5000 ideas and time a cold start"
+          onPress={act(async () => {
+            say('Seeding 5000 ideas');
+            const r = await runColdStartTest({
+              openDb: () => openNamedDb(SCRATCH_DB_NAME),
+              now: () => performance.now(),
+            });
+            say(
+              `Cold start: ${r.coldStartMs.toFixed(0)} ms for ${r.ideas} ideas (${r.skipped} skipped, seeding ${r.seedMs.toFixed(0)} ms)`,
+            );
+          })}
+        />
 
-      <Button
-        label="Seed 5000 ideas and time a cold start"
-        onPress={act(async () => {
-          say('Seeding 5000 ideas');
-          const r = await runColdStartTest({
-            openDb: () => openNamedDb(SCRATCH_DB_NAME),
-            now: () => performance.now(),
-          });
-          say(
-            `Cold start: ${r.coldStartMs.toFixed(0)} ms for ${r.ideas} ideas (${r.skipped} skipped, seeding ${r.seedMs.toFixed(0)} ms)`,
-          );
-        })}
-      />
+        <Button
+          label="Time 100 signatures (seed read cost)"
+          onPress={act(async () => {
+            if (session.boot !== 'normal') {
+              say('Create an identity first');
+              return;
+            }
+            const r = await timeSignatures({
+              keys: createDeviceKeys(platform.vault, 'device'),
+              vault: platform.vault,
+              now: () => performance.now(),
+            });
+            say(
+              `${r.count} signatures: ${r.signMs.toFixed(0)} ms (${r.perSignatureMs.toFixed(1)} ms each); ${r.count} bare seed reads: ${r.readMs.toFixed(0)} ms`,
+            );
+          })}
+        />
 
-      <Button
-        label="Scrub check"
-        onPress={act(async () => {
-          say('Scrub check running');
-          const r = await runScrubCheck({
-            openDb: () => openNamedDb(SCRATCH_DB_NAME),
-            image: () => databaseImage(SCRATCH_DB_NAME),
-            random: (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
-            now: () => performance.now(),
-          });
-          const row = (name: string, s: typeof r.archive) =>
-            `${name}: control ${s.markerInImageBefore ? 'ok' : 'MISSING'}, key ${s.markerInImageAfter ? 'FOUND' : 'gone'}, name ${s.nameInImageAfter ? 'FOUND' : 'gone'}, log frames ${s.walFramesAfter}`;
-          say(row('Start a new list', r.archive));
-          say(row('Wipe', r.wipe));
-          say(
-            `Scrub: ${r.pass ? 'pass' : 'FAIL'} (${r.scrubMs.toFixed(0)} ms for ${r.ideas} ideas, ${r.freelistPagesAfter} free pages)`,
-          );
-        })}
-      />
+        <Button
+          label="Wipe this copy"
+          onPress={() => {
+            if (!confirmWipe) {
+              setConfirmWipe(true);
+              return;
+            }
+            setConfirmWipe(false);
+            session
+              .deleteThisCopy()
+              .then(() => say('Wiped. Back to first launch.'))
+              .catch((e: unknown) => say(`Wipe failed: ${errorLabel(e)}`));
+          }}
+        />
+        {confirmWipe ? (
+          <Text>Tap Wipe this copy again to delete everything on this phone.</Text>
+        ) : null}
 
-      <Button
-        label="Time 100 signatures (seed read cost)"
-        onPress={act(async () => {
-          if (session.boot !== 'normal') {
-            say('Create an identity first');
-            return;
-          }
-          const r = await timeSignatures({
-            keys: createDeviceKeys(platform.vault, 'device'),
-            vault: platform.vault,
-            now: () => performance.now(),
-          });
-          say(
-            `${r.count} signatures: ${r.signMs.toFixed(0)} ms (${r.perSignatureMs.toFixed(1)} ms each); ${r.count} bare seed reads: ${r.readMs.toFixed(0)} ms`,
-          );
-        })}
-      />
+        <Button
+          label="Scrub check"
+          onPress={act(async () => {
+            say('Scrub check running');
+            const r = await runScrubCheck({
+              openDb: () => openNamedDb(SCRATCH_DB_NAME),
+              image: () => databaseImage(SCRATCH_DB_NAME),
+              random: (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
+              now: () => performance.now(),
+            });
+            const row = (name: string, s: typeof r.archive) =>
+              `${name}: control ${s.markerInImageBefore ? 'ok' : 'MISSING'}, key ${s.markerInImageAfter ? 'FOUND' : 'gone'}, name ${s.nameInImageAfter ? 'FOUND' : 'gone'}, log frames ${s.walFramesAfter}`;
+            say(row('Start a new list', r.archive));
+            say(row('Wipe', r.wipe));
+            say(
+              `Scrub: ${r.pass ? 'pass' : 'FAIL'} (${r.scrubMs.toFixed(0)} ms for ${r.ideas} ideas, ${r.freelistPagesAfter} free pages)`,
+            );
+          })}
+        />
 
-      <Button
-        label="Wipe this copy"
-        onPress={() => {
-          if (!confirmWipe) {
-            setConfirmWipe(true);
-            return;
-          }
-          setConfirmWipe(false);
-          session
-            .deleteThisCopy()
-            .then(() => say('Wiped. Back to first launch.'))
-            .catch((e: unknown) => say(`Wipe failed: ${errorLabel(e)}`));
-        }}
-      />
-      {confirmWipe ? (
-        <Text>Tap Wipe this copy again to delete everything on this phone.</Text>
-      ) : null}
-
-      {results.map((line, i) => (
-        <Text key={i}>{line}</Text>
-      ))}
-    </ScrollView>
+        {results.map((line, i) => (
+          <Text key={i}>{line}</Text>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
