@@ -178,7 +178,9 @@ between two equally good haystacks.
   above the native tab bar when a tab screen has reported its bottom edge through `useToastAnchor()`
   (`app/src/ui/toast-anchor.ts`; a new tab screen root must call it). The strip behind the transparent system
   navigation bar is the window background, set to the `surface` token (light and dark) by
-  `app/plugins/with-window-background.js`, which reads `colors.generated.ts`. `app/test/screens/android-layout.test.tsx`
+  `app/plugins/with-window-background.js`, which reads `colors.generated.ts` and also sets the light or dark
+  status and navigation bar icons and turns off the navigation bar contrast scrim. `ThemedStatusBar` (root shell)
+  sets the status bar style from the app theme on Android. `app/test/screens/android-layout.test.tsx`
   pins these, and scans every `SafeAreaView` in `app/src` for a top edge on Android.
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the

@@ -10,6 +10,7 @@ import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/theme';
 import { ToastHost } from '../ui/ToastHost';
+import { ThemedStatusBar } from './ThemedStatusBar';
 
 /** Which Stack groups are reachable. Pure, so a test reads the values without a navigator. */
 export function routeGuards(boot: BootState): { onboarding: boolean; main: boolean } {
@@ -72,6 +73,7 @@ export function RootShell(): ReactElement {
   return (
     <AppIdeasSessionProvider>
       <ThemeProvider>
+        <ThemedStatusBar />
         <FontsGate>
           <ToastHost>
             <Routes />

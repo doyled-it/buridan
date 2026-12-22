@@ -10,6 +10,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Ideas from '../../src/app/(tabs)/index';
 import Onboarding from '../../src/app/onboarding';
 import { FormScreen } from '../../src/ideas/components/FormScreen';
+import { ThemedStatusBar } from '../../src/shell/ThemedStatusBar';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { androidTabBarProps } from '../../src/shell/tab-bar-style';
 import { colors } from '../../src/theme/colors.generated';
@@ -44,6 +45,17 @@ jest.mock('react-native/Libraries/Components/Keyboard/KeyboardAvoidingView', () 
     __esModule: true,
     default: ({ behavior, children }: { behavior?: string; children?: ReactNode }) =>
       R.createElement(V, { testID: 'kav', accessibilityHint: behavior ?? '' }, children),
+  };
+});
+
+// Shows the bar style the status bar was asked for.
+jest.mock('react-native/Libraries/Components/StatusBar/StatusBar', () => {
+  const { View: V } = jest.requireActual<typeof import('react-native')>('react-native');
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({ barStyle }: { barStyle?: string }) =>
+      R.createElement(V, { testID: 'status-bar', accessibilityHint: barStyle ?? '' }),
   };
 });
 
@@ -305,6 +317,33 @@ describe('the toast on Android', () => {
   it('leaves iOS where it was', async () => {
     Platform.OS = 'ios';
     expect(await showToast(true, 34)).toBe(16);
+  });
+});
+
+describe('the status bar on Android', () => {
+  // The system draws the clock and icons; they must contrast with the app's own background, which
+  // follows the app theme and not the Activity's default.
+  it.each([
+    ['light', 'dark-content'],
+    ['dark', 'light-content'],
+  ] as const)('in a %s theme asks for %s', async (scheme, style) => {
+    Platform.OS = 'android';
+    await render(
+      <ThemeProvider scheme={scheme}>
+        <ThemedStatusBar />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('status-bar').props.accessibilityHint).toBe(style);
+  });
+
+  it('leaves iOS to its own status bar handling', async () => {
+    Platform.OS = 'ios';
+    await render(
+      <ThemeProvider scheme="light">
+        <ThemedStatusBar />
+      </ThemeProvider>,
+    );
+    expect(screen.queryByTestId('status-bar')).toBeNull();
   });
 });
 

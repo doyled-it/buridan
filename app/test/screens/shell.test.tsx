@@ -29,6 +29,16 @@ jest.mock('../../src/theme/fonts', () => ({
   useAppFonts: () => mockFontsReady,
 }));
 
+jest.mock('react-native/Libraries/Components/StatusBar/StatusBar', () => {
+  const { View: V } = jest.requireActual<typeof import('react-native')>('react-native');
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({ barStyle }: { barStyle?: string }) =>
+      R.createElement(V, { testID: 'status-bar', accessibilityHint: barStyle ?? '' }),
+  };
+});
+
 jest.mock('expo-router', () => {
   const { Text: T, View: V } = jest.requireActual<typeof import('react-native')>('react-native');
   const R = jest.requireActual<typeof import('react')>('react');
@@ -100,6 +110,19 @@ describe('the root layout', () => {
     const text = fs.readFileSync(path.join(__dirname, '../../src/app/_layout.tsx'), 'utf8');
     const first = /^import\s[^;]*?from\s+'([^']+)'/m.exec(text);
     expect(first?.[1]).toBe('../runtime');
+  });
+
+  it('on Android the root shell themes the status bar icons (dark on the light theme)', async () => {
+    mockFontsReady = true;
+    const saved = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      await render(shell('normal'));
+      // The test runtime reports a light colour scheme.
+      expect(screen.getByTestId('status-bar').props.accessibilityHint).toBe('dark-content');
+    } finally {
+      Platform.OS = saved;
+    }
   });
 
   it('routeGuards opens onboarding only while the phone has no name yet', () => {
