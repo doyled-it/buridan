@@ -401,6 +401,22 @@ export type PersistedSolo = {
   sealedInto?: Uint8Array;
 };
 
+/** `PersistedSolo` without its ops: what a write needs to know to append, read in one statement. */
+export type PersistedSoloHead = Omit<PersistedSolo, 'ops'>;
+
+/**
+ * New solo ops to add to the record of `deviceId` (`StoreBatch.soloAppend`). The record must be at
+ * `fromCounter` (0n when it does not exist yet) and not sealed, `ops` are exactly counters
+ * `fromCounter + 1 .. localCounter` in order (at least one), and `hlc` replaces the record's.
+ */
+export type SoloAppend = {
+  deviceId: Uint8Array;
+  fromCounter: bigint;
+  localCounter: bigint;
+  hlc: bigint;
+  ops: PersistedPrePairingOp[];
+};
+
 /**
  * The end-of-space evidence (sync protocol 5.2): the handshakes the relay refused with `not_found`
  * since the last successful `ready`. The space counts as ended only after 24 hours of attempts
@@ -506,6 +522,13 @@ export type StoreBatch = {
    * the record sealed.
    */
   solo?: PersistedSolo;
+  /**
+   * Adds ops to the solo record without rewriting it: the cost is the size of the append, not of
+   * the record. The record must be at `fromCounter` and not sealed, and the batch must not also
+   * carry `solo`; the commit rejects with nothing applied otherwise. The result is the record a
+   * whole-record `solo` replace of the same ops would leave.
+   */
+  soloAppend?: SoloAppend;
 };
 
 export interface Store {
@@ -523,7 +546,7 @@ export interface Store {
   /**
    * Applies the whole batch or none of it: the pairing record, the dropped set and every part of
    * `sync` (receiver state, applied ops, outbox changes, cursor, counter and HLC, the two seq
-   * maps) and the solo record are written together or not at all, and a crash or a rejection
+   * maps) and the solo record (whole, or an append) are written together or not at all, and a crash or a rejection
    * leaves the old set, never a mix. The driver awaits it before running the next effect. The
    * caller may zero-fill the buffers it passed once the call settles, so an implementation must
    * copy them in (or serialize them before it resolves) and never keep a reference to a buffer it
@@ -535,6 +558,11 @@ export interface Store {
    * contract as `load`.
    */
   loadSolo(deviceId: Uint8Array): Promise<PersistedSolo | null>;
+  /**
+   * The same record without its ops, or null before the first solo write. One cheap read whose
+   * cost does not grow with the number of ops. The same copy contract as `load`.
+   */
+  loadSoloHead(deviceId: Uint8Array): Promise<PersistedSoloHead | null>;
 }
 
 // ---- Outbox ----

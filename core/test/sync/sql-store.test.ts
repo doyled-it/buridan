@@ -274,6 +274,91 @@ async function snapshot(store: Store): Promise<unknown> {
   };
 }
 
+// ---- solo append ----
+
+describe('SqlStore solo append', () => {
+  const appendOf = (from: bigint, hlc = 900n) => ({
+    soloAppend: {
+      deviceId: DEVICE_A.slice(),
+      fromCounter: from,
+      localCounter: from + 1n,
+      hlc,
+      ops: [{ counter: from + 1n, hlc, opType: 0x100, payload: `{"n":${from + 1n}}` }],
+    },
+  });
+
+  it('one appended op costs the same few statements at 100 and at 1000 ops, a replace costs one per op', async () => {
+    const counts: number[] = [];
+    for (const n of [100n, 1000n]) {
+      const { db, store } = await open();
+      await store.commit({ solo: soloOf(DEVICE_A, n) });
+      const before = db.totalStatements;
+      await store.commit(appendOf(n));
+      counts.push(db.totalStatements - before);
+    }
+    expect(counts[0]).toBe(counts[1]);
+    expect(counts[1]).toBeLessThanOrEqual(8);
+
+    const { db, store } = await open();
+    await store.commit({ solo: soloOf(DEVICE_A, 1000n) });
+    const before = db.totalStatements;
+    await store.commit({ solo: soloOf(DEVICE_A, 1001n) });
+    expect(db.totalStatements - before).toBeGreaterThan(1000);
+
+    const head = await open();
+    await head.store.commit({ solo: soloOf(DEVICE_A, 1000n) });
+    const headBefore = head.db.totalStatements;
+    await head.store.loadSoloHead(DEVICE_A);
+    expect(head.db.totalStatements - headBefore).toBe(1);
+  });
+
+  it('a failure after any statement of an append leaves the old record whole', async () => {
+    const probe = await open();
+    await seed(probe.store);
+    await probe.store.commit(appendOf(1n));
+    const last = probe.db.lastTransactionStatements;
+    expect(last).toBeGreaterThanOrEqual(3);
+
+    for (let cut = 1; cut <= last; cut++) {
+      const { db, store } = await open();
+      await seed(store);
+      const rawBefore = dump(db);
+      const before = await snapshot(store);
+      db.failNextStatement(cut);
+      await expect(store.commit(appendOf(1n))).rejects.toThrow('disk full');
+      expect(dump(db), `raw tables after a cut at statement ${cut}`).toEqual(rawBefore);
+      expect(await snapshot(store)).toEqual(before);
+      await store.commit(appendOf(1n));
+      expect((await store.loadSolo(DEVICE_A))?.ops.map((o) => o.counter)).toEqual([1n, 2n]);
+    }
+  });
+
+  it('a rejected append leaves every table byte for byte as it was, a sealed mark is kept by an append', async () => {
+    const { db, store } = await open();
+    await seed(store);
+    const before = dump(db);
+    await expect(store.commit(appendOf(0n))).rejects.toThrow();
+    await expect(store.commit(appendOf(5n))).rejects.toThrow();
+    expect(dump(db)).toEqual(before);
+  });
+
+  it('a duplicate counter in the table rolls the whole batch back, the sync part included', async () => {
+    const { db, store } = await open();
+    await store.commit({ solo: soloOf(DEVICE_A, 2n) });
+    // Plant a stray row the check cannot see (a counter ahead of the head), as a corrupted disk.
+    db.raw
+      .prepare(
+        'INSERT INTO solo_op (device_id, counter, hlc, op_type, payload) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(DEVICE_A, '3', '1', 0x100, '{}');
+    const before = dump(db);
+    await expect(
+      store.commit({ ...appendOf(2n), sync: { coupleId: COUPLE, since: 77n } }),
+    ).rejects.toThrow();
+    expect(dump(db)).toEqual(before);
+  });
+});
+
 // ---- atomicity ----
 
 describe('SqlStore atomicity', () => {
