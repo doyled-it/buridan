@@ -422,7 +422,11 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
   async function checkpointTruncate(): Promise<boolean> {
     const rows = await db.all<Row>('PRAGMA wal_checkpoint(TRUNCATE)');
     const first = rows[0];
-    return first === undefined || Number(first.busy) === 0;
+    if (first === undefined) return true;
+    // The first column is `busy` (0 when the truncate ran). Read it by position when a platform
+    // names the column differently, so a successful truncate is never reported as blocked.
+    const busy = 'busy' in first ? first.busy : Object.values(first)[0];
+    return Number(busy) === 0;
   }
 
   async function scrub(): Promise<void> {
