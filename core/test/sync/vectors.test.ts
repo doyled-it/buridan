@@ -1,5 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { hexToBytes } from '@noble/hashes/utils.js';
+import { decodeDR } from '../../src/sync/layouts';
+import { verifyTombstone } from '../../src/sync/tombstone';
 import { build, replay } from './vectors-build';
 import type { Doc, Negative } from './vectors-build';
 
@@ -17,6 +20,18 @@ const render = (doc: Doc): string => `${JSON.stringify(doc, null, 2)}\n`;
 const load = (): Doc => JSON.parse(readFileSync(FILE, 'utf8')) as Doc;
 
 const hdrFlipIds = Array.from({ length: 47 }, (_, i) => `hdr.flip.${String(i).padStart(2, '0')}`);
+
+// The leave tombstone vectors (app-runtime design 6.7): one valid, the exact skew bound,
+// and one mutation per reason.
+const TOMBSTONE_IDS = [
+  'tombstone.valid',
+  'tombstone.at_skew_bound',
+  'tombstone.malformed',
+  'tombstone.wrong_couple',
+  'tombstone.unknown_device',
+  'tombstone.bad_signature',
+  'tombstone.from_the_future',
+];
 
 // Every positive vector of spec section 8, by id.
 const POSITIVE_IDS = [
@@ -50,6 +65,7 @@ const POSITIVE_IDS = [
   'sig.http',
   'sig.ws',
   'sig.leave',
+  ...TOMBSTONE_IDS,
   'pair.derive',
   'pair.verifier',
   'pair.qr',
@@ -140,6 +156,52 @@ describe('sync 1a vectors', () => {
       if (!doc.negatives.some((n) => n.id === id)) missing.push(`negatives.${id}`);
     }
     expect(missing).toEqual([]);
+  });
+
+  it('every tombstone vector verifies as the committed file says, in the real function', () => {
+    const doc = load();
+    const setup = doc.negative_setups['recv.paired'];
+    if (setup === undefined) throw new Error('no recv.paired');
+    const roster = setup.roster.map((r) => ({
+      dr: decodeDR(hexToBytes(r.dr)),
+      status: r.status === 1 ? (1 as const) : (0 as const),
+      finalCounter: BigInt(r.final_counter),
+      authority: r.authority === 1 ? (1 as const) : (0 as const),
+    }));
+    const field = (id: string, name: string): string => {
+      const v = doc.vectors[id]?.[name];
+      if (typeof v !== 'string') throw new Error(`${id}.${name}`);
+      return v;
+    };
+    const wrong: string[] = [];
+    for (const id of TOMBSTONE_IDS) {
+      const r = verifyTombstone({
+        tombstone: {
+          coupleId: hexToBytes(field(id, 't_couple_id')),
+          deletedAtMs: BigInt(`0x${field(id, 't_deleted_at')}`),
+          deviceId: hexToBytes(field(id, 't_device_id')),
+          leaveSig: hexToBytes(field(id, 't_leave_sig')),
+        },
+        coupleId: hexToBytes(field(id, 'couple_id')),
+        roster,
+        nowMs: BigInt(`0x${field(id, 'now_ms')}`),
+      });
+      const got = r.ok ? 'ok' : r.reason;
+      if (got !== field(id, 'expect_text')) wrong.push(`${id}: ${got}`);
+    }
+    expect(wrong).toEqual([]);
+    // One vector per reason, so each reason is pinned by a committed input.
+    expect(TOMBSTONE_IDS.map((id) => field(id, 'expect_text')).sort()).toEqual(
+      [
+        'bad_signature',
+        'from_the_future',
+        'malformed',
+        'ok',
+        'ok',
+        'unknown_device',
+        'wrong_couple',
+      ].sort(),
+    );
   });
 
   it('has no duplicate negative ids and every negative states its outcome', () => {

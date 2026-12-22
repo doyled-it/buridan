@@ -564,6 +564,8 @@ describe('replayed and reordered pairing frames', () => {
     expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0, 1]);
     expect(await aRelay.joinStatuses()).toEqual(['final']);
     expect(b.joinerLog.paired).toEqual(['Alex']);
+    // Replayed frames on A's side never made B show "Paired with" again.
+    expect(b.joinerLog.confirming).toEqual(['Alex']);
     expect(b.joinerLog.startOver).toEqual([]);
   });
 

@@ -110,6 +110,8 @@ export type JoinerMemory =
       epoch: number;
       inviterName: string;
       roster: RosterEntry[];
+      /** True once `show_confirming` went out, so a CONFIRM retry never shows it twice. */
+      confirmingShown: boolean;
     };
 
 /**
@@ -156,6 +158,11 @@ export type JoinerEvent =
   | { type: 'welcome_failed'; code: WelcomeErrorCode }
   /** `POST confirm` was refused by the relay. */
   | { type: 'confirm_failed'; error: RelayErrorCode }
+  /**
+   * `POST confirm` was accepted by the relay (6.2 step 6). It can come again when a retried POST
+   * is accepted; the reducer shows "Paired with" once.
+   */
+  | { type: 'confirm_posted' }
   /** The `welcome_wait` timer fired. Counts only once WELCOME_WAIT has passed since approval. */
   | { type: 'welcome_wait_expired' }
   /**
@@ -225,6 +232,11 @@ export type JoinerEffect =
   | { type: 'wipe'; buffers: Uint8Array[] }
   /** `Keys.discard()`: the device keys of an abandoned pairing. */
   | { type: 'discard_keys' }
+  /**
+   * The relay accepted CONFIRM: "Paired with <inviterName>" while the inviter's human is asked
+   * to check it (6.2 steps 6 and 7). Nothing is stored for it. Once per join.
+   */
+  | { type: 'show_confirming'; inviterName: string }
   /** Pairing is stored: "Paired with <inviterName>". Never before `persist_paired` finished. */
   | { type: 'show_paired'; inviterName: string }
   /** "Start over". `welcomeCode` says which welcome check failed, when one did. */
@@ -683,6 +695,7 @@ function onWelcomeOpened(
     epoch: e.opened.epoch,
     inviterName: e.opened.inviterName,
     roster: e.opened.roster.map(cloneEntry),
+    confirmingShown: false,
   };
   const c = call(record, memory);
   return {
@@ -718,6 +731,16 @@ function onConfirmFailed(
   const l = live(state);
   if (!l || l.memory.stage !== 'confirming') return nothing(state);
   return startOver(state, reasonOf(e.error));
+}
+
+function onConfirmPosted(state: JoinerSessionState): JoinerStepResult {
+  const l = live(state);
+  // Only a verified welcome puts a pairing in `confirming`, and only the first answer shows it.
+  if (!l || l.memory.stage !== 'confirming' || l.memory.confirmingShown) return nothing(state);
+  return {
+    state: { persisted: l.record, memory: { ...l.memory, confirmingShown: true } },
+    effects: [{ type: 'show_confirming', inviterName: l.memory.inviterName }],
+  };
 }
 
 function onWelcomeFailed(
@@ -779,6 +802,8 @@ export function step(state: JoinerSessionState, event: JoinerEvent, now: bigint)
       return onWelcomeFailed(state, event);
     case 'confirm_failed':
       return onConfirmFailed(state, event);
+    case 'confirm_posted':
+      return onConfirmPosted(state);
     case 'welcome_wait_expired':
       return onWelcomeWaitExpired(state, now);
     case 'join_wait_expired':

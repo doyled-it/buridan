@@ -1,21 +1,13 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it } from 'vitest';
-import type {
-  Clock,
-  Keys,
-  Outbox,
-  PersistedPairing,
-  Random,
-  Store,
-  Timer,
-} from '../../src/sync/ports';
+import type { Clock, Keys, Outbox, Random, Store, Timer } from '../../src/sync/ports';
 import { makeDeviceRecord } from '../../src/sync';
 import { FakeClock, FakeKeys, FakeOutbox, FakeRandom, FakeStore, FakeTimer } from './fakes';
+import { inviterIdle, storeContract } from './store-contract';
 
-const inviterIdle = (nonceByte: number): PersistedPairing => ({
-  role: 'inviter',
-  phase: 'idle',
-  coupleNonce: new Uint8Array(32).fill(nonceByte),
+storeContract('FakeStore', async () => {
+  const store = new FakeStore();
+  return { store, failNextCommitAt: () => store.failNextCommit(new Error('disk full')) };
 });
 
 describe('pairing ports and their fakes', () => {
@@ -29,40 +21,6 @@ describe('pairing ports and their fakes', () => {
     const asKeys: Keys = new FakeKeys();
     const asOutbox: Outbox = new FakeOutbox();
     expect([asClock, asTimer, asRandom, asStore, asKeys, asOutbox]).toHaveLength(6);
-  });
-
-  it('FakeStore commit is atomic when it throws', async () => {
-    const store = new FakeStore();
-    expect(await store.load()).toBeNull();
-    await store.commit({ pairing: inviterIdle(1) });
-    expect(await store.load()).toEqual(inviterIdle(1));
-
-    store.failNextCommit(new Error('disk full'));
-    await expect(store.commit({ pairing: inviterIdle(2) })).rejects.toThrow('disk full');
-    expect(await store.load()).toEqual(inviterIdle(1));
-
-    // The failure is one-shot: the next commit applies, and null deletes the record.
-    await store.commit({ pairing: inviterIdle(3) });
-    expect(await store.load()).toEqual(inviterIdle(3));
-    await store.commit({ pairing: null });
-    expect(await store.load()).toBeNull();
-    // An empty batch leaves the record alone.
-    await store.commit({ pairing: inviterIdle(4) });
-    await store.commit({});
-    expect(await store.load()).toEqual(inviterIdle(4));
-  });
-
-  it('FakeStore keeps its own copy of what it stores and returns', async () => {
-    const store = new FakeStore();
-    const record = inviterIdle(7);
-    await store.commit({ pairing: record });
-    // A driver that zero-fills its buffer on wipe must not change what the store holds.
-    if (record.role === 'inviter') record.coupleNonce.fill(0);
-    const loaded = await store.load();
-    expect(loaded).toEqual(inviterIdle(7));
-    if (loaded?.role === 'inviter') loaded.coupleNonce.fill(0);
-    expect(await store.load()).toEqual(inviterIdle(7));
-    expect(store.commits).toBe(1);
   });
 
   it('FakeTimer fires in deadline order and cancel prevents firing', () => {
@@ -161,5 +119,14 @@ describe('pairing ports and their fakes', () => {
     expect(outbox.calls[0]?.coupleId).toEqual(coupleId);
     expect(outbox.calls[0]?.deviceAddFor).toEqual(dr);
     expect(outbox.calls[0]?.coupleKey).toEqual(coupleKey);
+  });
+
+  it('FakeStore counts the commits that applied, and a failed commit does not count', async () => {
+    const store = new FakeStore();
+    await store.commit({ pairing: inviterIdle(7) });
+    expect(store.commits).toBe(1);
+    store.failNextCommit(new Error('disk full'));
+    await expect(store.commit({ pairing: inviterIdle(8) })).rejects.toThrow('disk full');
+    expect(store.commits).toBe(1);
   });
 });

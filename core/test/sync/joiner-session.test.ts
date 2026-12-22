@@ -1000,6 +1000,79 @@ describe('JoinerSession: confirm and final', () => {
   });
 });
 
+// ---- show_confirming ----
+
+const CONFIRM_POSTED: JoinerEvent = { type: 'confirm_posted' };
+
+describe('JoinerSession: show_confirming', () => {
+  it('emits show_confirming once, when the relay accepted CONFIRM, with the inviter name opened from the welcome', () => {
+    const c = confirming(joined());
+    // Opening the welcome only sends CONFIRM; the relay has not said yes yet.
+    expect(types([...c.r1.effects, ...c.r2.effects])).not.toContain('show_confirming');
+    const r = run(c.state, CONFIRM_POSTED, NOW + 6000n);
+    expect(r.effects).toEqual([{ type: 'show_confirming', inviterName: 'Alex' }]);
+    // The pairing carries on: still confirming, still holding CK_1, nothing stored.
+    expect(r.state.memory).toMatchObject({ stage: 'confirming' });
+    expect(r.state.persisted).toBe(c.state.persisted);
+    expect(equalBytes((r.state.memory as { ck: Uint8Array }).ck, CK)).toBe(true);
+  });
+
+  it('never emits show_confirming before a verified welcome', () => {
+    const j = joined();
+    const scan = run(IDLE, { type: 'scanned', qr: QR.slice(), self: SELF, entropy: entropy() });
+    const keys = run(scan.state, { type: 'keys_ready', signPk: B.signPk, kemPk: B.kemPk });
+    const r1 = run(j.state, approved(goodWelcome(j)), NOW + 5000n);
+    const open = find(r1.effects, 'open_welcome');
+    const bad = run(r1.state, { type: 'welcome_failed', code: 'welcome_sig' }, NOW + 5000n);
+    // Idle, keys, posting, waiting and opening states, and a welcome that failed to open.
+    for (const state of [IDLE, scan.state, keys.state, j.state, r1.state, bad.state]) {
+      const r = run(state, CONFIRM_POSTED, NOW + 5000n);
+      expect(r.effects).toEqual([]);
+      expect(r.state).toBe(state);
+    }
+    // A welcome that opens but fails the reducer's own checks never reaches confirming either.
+    const opened = driverOpens(open);
+    if (opened.type !== 'welcome_opened') throw new Error('welcome did not open');
+    const wrongEpoch = run(r1.state, {
+      type: 'welcome_opened',
+      opened: { ...opened.opened, epoch: 2 },
+    });
+    expect(types(wrongEpoch.effects)).not.toContain('show_confirming');
+    expect(run(wrongEpoch.state, CONFIRM_POSTED).effects).toEqual([]);
+  });
+
+  it('does not emit it again on a CONFIRM retry', () => {
+    const c = confirming(joined());
+    const first = run(c.state, CONFIRM_POSTED, NOW + 6000n);
+    expect(types(first.effects)).toEqual(['show_confirming']);
+    // A retried POST that the relay accepts later answers the same event again.
+    const again = run(first.state, CONFIRM_POSTED, NOW + 16_000n);
+    expect(again.effects).toEqual([]);
+    expect(again.state).toBe(first.state);
+    // Polling carries on and nothing else re-emits it.
+    const pending = run(first.state, statusEvent({ status: 'pending' }), NOW + 17_000n);
+    expect(types(pending.effects)).toEqual(['poll_status']);
+  });
+
+  it('does not emit it after start over', () => {
+    const c = confirming(joined());
+    for (const over of [
+      { type: 'give_up' } as JoinerEvent,
+      { type: 'confirm_failed', error: 'pair_aborted' } as JoinerEvent,
+      statusEvent({ status: 'aborted' }),
+    ]) {
+      const dropped = run(c.state, over);
+      expect(dropped.state).toEqual(IDLE);
+      const late = run(dropped.state, CONFIRM_POSTED);
+      expect(late.effects).toEqual([]);
+      expect(late.state).toBe(dropped.state);
+    }
+    // After final the pairing is stored and a late answer changes nothing.
+    const done = run(c.state, FINAL);
+    expect(run(done.state, CONFIRM_POSTED).effects).toEqual([]);
+  });
+});
+
 // ---- the human and restarts ----
 
 describe('JoinerSession: give up and restart', () => {

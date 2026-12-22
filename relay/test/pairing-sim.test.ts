@@ -7,7 +7,7 @@ import { KNOWN_OP_TYPES, OP } from '@buridan/core';
 import { describe, expect, it } from 'vitest';
 import { NOW, toHex } from './fixtures';
 import { SIM_KNOWN_OPS, textOf } from './sim/phone';
-import { JOIN_POLL_MS, newCouple, useSim } from './sim/scenario';
+import { JOIN_POLL_MS, expectConfirmingBeforeYes, newCouple, useSim } from './sim/scenario';
 import type { Couple } from './sim/scenario';
 import { advance, eventually, quiesce, simNowMs } from './sim/world';
 
@@ -23,6 +23,7 @@ async function pairThrough(c: Couple): Promise<void> {
   await inviter.allow();
   await advance(JOIN_POLL_MS);
   await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+  await expectConfirmingBeforeYes(c);
   await inviter.yes();
   await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
   await advance(JOIN_POLL_MS);
@@ -60,6 +61,12 @@ describe('two phones against the real relay', () => {
     await advance(JOIN_POLL_MS);
     await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
     expect(a.inviterLog.yesno).toEqual([['Sam', 'Pixel 9']]);
+    // B already shows "Paired with Alex" (6.2 step 6), before A's human has said Yes, and has
+    // stored nothing: its record is still the joining one.
+    await expectConfirmingBeforeYes(c);
+    expect(b.joinerLog.confirming).toEqual(['Alex']);
+    expect(b.joinerLog.paired).toEqual([]);
+    expect((await b.store.load())?.phase).toBe('joining');
     // The welcome was deleted by B and the confirm was forwarded; nothing is registered yet.
     expect(await aRelay.joinStatuses()).toEqual(['approved']);
     expect((await aRelay.devices()).map((d) => d.slot)).toEqual([0]);
@@ -79,6 +86,8 @@ describe('two phones against the real relay', () => {
     await advance(JOIN_POLL_MS);
     await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
     expect(b.joinerLog.paired).toEqual(['Alex']);
+    // The final screen did not show "Paired with" a second time.
+    expect(b.joinerLog.confirming).toEqual(['Alex']);
 
     // Both phones are done, nothing is armed, nobody was warned.
     expect(inviter.phase()).toBe('final');
@@ -191,7 +200,8 @@ describe('two phones against the real relay', () => {
   });
 
   it('a restarted inviter in locked re-prompts Allow against the real relay', async () => {
-    const { a, b, inviter, joiner } = await newCouple('restart');
+    const c = await newCouple('restart');
+    const { a, b, inviter, joiner } = c;
     await inviter.start();
     await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
     await joiner.scan(a.inviterLog.qrs[0]!.slice());
@@ -211,6 +221,7 @@ describe('two phones against the real relay', () => {
     await again.allow();
     await advance(JOIN_POLL_MS);
     await eventually(() => a.inviterLog.yesno.length === 1, 'the Yes or No question');
+    await expectConfirmingBeforeYes(c);
     await again.yes();
     await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
     await advance(JOIN_POLL_MS);
@@ -236,6 +247,7 @@ describe('two phones against the real relay', () => {
     expect(b.transport.joinStatuses).toEqual(['approved', 'approved_gone']);
     expect(b.joinerLog.startOver).toEqual([]);
     expect(joiner.phase()).toBe('joining');
+    await expectConfirmingBeforeYes(c);
 
     await inviter.yes();
     await eventually(() => a.inviterLog.paired.length === 1, 'A paired');

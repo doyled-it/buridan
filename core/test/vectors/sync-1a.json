@@ -298,6 +298,76 @@
       "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd31a00",
       "sig": "282d13ce2bdc7b081cca63941e52ec34578c43e85c22175585230655d42574947a79f8d6762323ab86403e05b314911326d628f603d3921aaa1fac8927f60e0b"
     },
+    "tombstone.valid": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "t_deleted_at": "000001a25fd31a00",
+      "t_device_id": "e0c8f3912c872b3740deb31aa4da9c48",
+      "t_leave_sig": "282d13ce2bdc7b081cca63941e52ec34578c43e85c22175585230655d42574947a79f8d6762323ab86403e05b314911326d628f603d3921aaa1fac8927f60e0b",
+      "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd31a00",
+      "expect_text": "ok"
+    },
+    "tombstone.at_skew_bound": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "t_deleted_at": "000001a25fd89840",
+      "t_device_id": "e0c8f3912c872b3740deb31aa4da9c48",
+      "t_leave_sig": "81d68038199f0b3841513d2d4122ab70686816334791449beafd54e26fdc3e02530dde153547dc37a5d0405575f6d784b85cf2bb100627a0ddabcbfe7e548606",
+      "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd89840",
+      "expect_text": "ok"
+    },
+    "tombstone.malformed": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "t_deleted_at": "000001a25fd31a00",
+      "t_device_id": "e0c8f3912c872b3740deb31aa4da9c48",
+      "t_leave_sig": "282d13ce2bdc7b081cca63941e52ec34578c43e85c22175585230655d42574947a79f8d6762323ab86403e05b314911326d628f603d3921aaa1fac8927f60e",
+      "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd31a00",
+      "expect_text": "malformed"
+    },
+    "tombstone.wrong_couple": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "2ce1d80136845502bc940def9710ac5a",
+      "t_deleted_at": "000001a25fd31a00",
+      "t_device_id": "e0c8f3912c872b3740deb31aa4da9c48",
+      "t_leave_sig": "3e46f2739fa4823e91dfcd9e335f1435ddc727bb995815f22c8efc7693ed46e4f1caf4ee5269103505e4065b5b8f6a6a15ba16c93d14fcccf637b9f5195f3508",
+      "input": "6275726964616e2f76312f7369672f6c65617665002ce1d80136845502bc940def9710ac5a000001a25fd31a00",
+      "expect_text": "wrong_couple"
+    },
+    "tombstone.unknown_device": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "t_deleted_at": "000001a25fd31a00",
+      "t_device_id": "4974610685497e2a6338e66fd9eb1d33",
+      "t_leave_sig": "48178a9c2acdea874eeb945c182ceabd2666aa5a7b2d22f3cbe2564298dd37d5ef6fac254546caa6e8c300e7d42f536f088eb0f68584fbd5ca3c26b0a6f83a05",
+      "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd31a00",
+      "expect_text": "unknown_device"
+    },
+    "tombstone.bad_signature": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "t_deleted_at": "000001a25fd31a00",
+      "t_device_id": "e0c8f3912c872b3740deb31aa4da9c48",
+      "t_leave_sig": "292d13ce2bdc7b081cca63941e52ec34578c43e85c22175585230655d42574947a79f8d6762323ab86403e05b314911326d628f603d3921aaa1fac8927f60e0b",
+      "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd31a00",
+      "expect_text": "bad_signature"
+    },
+    "tombstone.from_the_future": {
+      "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "now_ms": "000001a25fd40460",
+      "t_couple_id": "59dff8df49987df13b83bcf90e8d74e0",
+      "t_deleted_at": "000001a25fd89841",
+      "t_device_id": "e0c8f3912c872b3740deb31aa4da9c48",
+      "t_leave_sig": "c13d7735d94f0a6113bf8b2ec2e183ff5367948687902390f992fd809930501da78028b8b8d7af1c46aa641147d7b593cd42bee6e10cee7a965fc1cf2c459e0e",
+      "input": "6275726964616e2f76312f7369672f6c656176650059dff8df49987df13b83bcf90e8d74e0000001a25fd89841",
+      "expect_text": "from_the_future"
+    },
     "pair.derive": {
       "s": "f7c86a483d8cf8704f75f35216206bec2e62ba46df3c22c3f49ee00e092cdbe8",
       "couple_id": "59dff8df49987df13b83bcf90e8d74e0",
