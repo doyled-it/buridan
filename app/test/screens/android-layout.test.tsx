@@ -1,0 +1,287 @@
+// Android layout rules the iOS simulator cannot show. Edge-to-edge is enforced on Android 15 and later
+// (targetSdk 36), so the app draws under the status bar and every screen that draws its own header must
+// keep its top inset; and the native tab bar is Material's default purple unless it is themed. These
+// tests render the screens as Android and read what they hand to the native pieces.
+
+import { useEffect, type ReactElement, type ReactNode } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import Ideas from '../../src/app/(tabs)/index';
+import { FormScreen } from '../../src/ideas/components/FormScreen';
+import { TabsLayout } from '../../src/shell/TabsLayout';
+import { androidTabBarProps } from '../../src/shell/tab-bar-style';
+import { colors } from '../../src/theme/colors.generated';
+import { ThemeProvider } from '../../src/theme/theme';
+import { ToastHost, useToast } from '../../src/ui/ToastHost';
+import { toastAnchor, useToastAnchor } from '../../src/ui/toast-anchor';
+import { createFakeSession } from '../support/fake-session';
+import { renderWithSession } from '../support/render';
+
+jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
+
+jest.mock('expo-router', () => {
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
+    useLocalSearchParams: () => ({}),
+    useNavigation: () => ({ setOptions: jest.fn() }),
+    useFocusEffect: (cb: () => void) => {
+      R.useEffect(() => cb(), [cb]);
+    },
+  };
+});
+
+// Shows the behavior the keyboard-avoiding wrapper was given.
+jest.mock('react-native/Libraries/Components/Keyboard/KeyboardAvoidingView', () => {
+  const { View: V } = jest.requireActual<typeof import('react-native')>('react-native');
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({ behavior, children }: { behavior?: string; children?: ReactNode }) =>
+      R.createElement(V, { testID: 'kav', accessibilityHint: behavior ?? '' }, children),
+  };
+});
+
+// Records the edges each safe-area view was asked to inset.
+jest.mock('react-native-safe-area-context', () => {
+  const { View: V } = jest.requireActual<typeof import('react-native')>('react-native');
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    SafeAreaView: ({ edges, children }: { edges?: string[]; children?: ReactNode }) =>
+      R.createElement(
+        V,
+        { testID: 'safe-area', accessibilityHint: (edges ?? []).join(',') },
+        children,
+      ),
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    SafeAreaInsetsContext: R.createContext(null),
+  };
+});
+
+const tabProps: { current: Record<string, unknown> } = { current: {} };
+jest.mock('expo-router/native-tabs', () => {
+  const R = jest.requireActual<typeof import('react')>('react');
+  const Trigger = (): null => null;
+  Trigger.Label = (): null => null;
+  Trigger.Icon = (): null => null;
+  const NativeTabs = (p: Record<string, unknown>) => {
+    tabProps.current = p;
+    return null;
+  };
+  NativeTabs.Trigger = Trigger;
+  void R;
+  return { NativeTabs };
+});
+
+const realOS = Platform.OS;
+afterEach(() => {
+  Platform.OS = realOS;
+  toastAnchor.clear();
+  jest.restoreAllMocks();
+});
+
+describe('the Ideas screen on Android', () => {
+  it('keeps the top inset, so the header clears the status bar', async () => {
+    Platform.OS = 'android';
+    await renderWithSession(
+      <ThemeProvider scheme="dark">
+        <ToastHost>
+          <Ideas />
+        </ToastHost>
+      </ThemeProvider>,
+      createFakeSession(),
+    );
+    const edges = screen.getAllByTestId('safe-area').map((n) => String(n.props.accessibilityHint));
+    expect(edges.some((e) => e.split(',').includes('top'))).toBe(true);
+  });
+});
+
+describe('the form, starter and labels sheets on Android', () => {
+  it('keep both the top and the bottom inset (full-screen cards under edge-to-edge)', async () => {
+    Platform.OS = 'android';
+    await render(
+      <ThemeProvider scheme="light">
+        <FormScreen title="Sheet" onClose={jest.fn()}>
+          {null}
+        </FormScreen>
+      </ThemeProvider>,
+    );
+    const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
+    expect(hint).toEqual(expect.arrayContaining(['top', 'bottom']));
+  });
+});
+
+describe('keyboard avoidance on Android', () => {
+  it('the form pads for the keyboard, because edge-to-edge no longer resizes the window', async () => {
+    Platform.OS = 'android';
+    await render(
+      <ThemeProvider scheme="light">
+        <FormScreen title="Sheet" onClose={jest.fn()} footer={<View />}>
+          {null}
+        </FormScreen>
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('kav').props.accessibilityHint).toBe('padding');
+  });
+});
+
+describe('the empty Ideas list on Android', () => {
+  it('has no floating Add idea button (the empty state has its own), and gets it with an idea', async () => {
+    Platform.OS = 'android';
+    const fake = createFakeSession();
+    const ui = (
+      <ThemeProvider scheme="dark">
+        <ToastHost>
+          <Ideas />
+        </ToastHost>
+      </ThemeProvider>
+    );
+    const first = await renderWithSession(ui, fake);
+    expect(screen.queryByTestId('add-idea-fab')).toBeNull();
+    expect(screen.getByText('Add an idea')).toBeTruthy();
+    await first.unmount();
+
+    const r = await fake.write(
+      fake.drafts().ideaCreate(Number(fake.nowMs()), 'eat', { name: 'Tacos at home' }),
+    );
+    if (!r.ok) throw new Error('create failed');
+    await renderWithSession(ui, fake);
+    expect(screen.getByTestId('add-idea-fab')).toBeTruthy();
+  });
+});
+
+function ToastProbe(): ReactElement {
+  const anchor = useToastAnchor();
+  const toast = useToast();
+  useEffect(() => {
+    toast.show({ message: 'Deleted Tacos at home.', onAction: () => {} });
+  }, []);
+  return <View testID="tab-content" ref={anchor.ref} onLayout={anchor.onLayout} />;
+}
+
+// The window is 2142 px tall; the tab screen ends at 1895 (the tab bar and the system navigation bar
+// are below it), the same numbers as the owner's phone.
+function mockWindowGeometry(): void {
+  jest.spyOn(View.prototype, 'measureInWindow').mockImplementation(function (
+    this: { props?: { testID?: string } },
+    ...args: unknown[]
+  ) {
+    const cb = args[0] as (x: number, y: number, w: number, h: number) => void;
+    if (this.props?.testID === 'toast-host') cb(0, 0, 960, 2142);
+    else cb(0, 0, 960, 1895);
+  });
+}
+
+async function showToast(withTabScreen: boolean, bottomInset: number): Promise<number> {
+  mockWindowGeometry();
+  await render(
+    <SafeAreaInsetsContext.Provider value={{ top: 0, left: 0, right: 0, bottom: bottomInset }}>
+      <ThemeProvider scheme="dark">
+        <ToastHost>{withTabScreen ? <ToastProbe /> : <ToastOnly />}</ToastHost>
+      </ThemeProvider>
+    </SafeAreaInsetsContext.Provider>,
+  );
+  await fireEvent(screen.getByTestId('toast-host'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 960, height: 2142 } },
+  });
+  if (withTabScreen) {
+    await fireEvent(screen.getByTestId('tab-content'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 960, height: 1895 } },
+    });
+  }
+  const style = StyleSheet.flatten(screen.getByTestId('toast').props.style) as { bottom: number };
+  return style.bottom;
+}
+
+function ToastOnly(): ReactElement {
+  const toast = useToast();
+  useEffect(() => {
+    toast.show({ message: 'Added 3 ideas.' });
+  }, []);
+  return <View />;
+}
+
+describe('the toast on Android', () => {
+  it('sits above the tab bar and the system navigation bar over a tab screen', async () => {
+    Platform.OS = 'android';
+    expect(await showToast(true, 48)).toBe(2142 - 1895 + 16);
+  });
+
+  it('clears the system navigation bar where there is no tab screen', async () => {
+    Platform.OS = 'android';
+    expect(await showToast(false, 48)).toBe(48 + 16);
+  });
+
+  it('forgets the tab screen when it unmounts', async () => {
+    Platform.OS = 'android';
+    mockWindowGeometry();
+    const view = await render(
+      <ThemeProvider scheme="dark">
+        <ToastHost>
+          <ToastProbe />
+        </ToastHost>
+      </ThemeProvider>,
+    );
+    await fireEvent(screen.getByTestId('tab-content'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 960, height: 1895 } },
+    });
+    expect(toastAnchor.get()).toBe(1895);
+    await view.unmount();
+    expect(toastAnchor.get()).toBeNull();
+  });
+
+  it('keeps the anchor of a screen that is still mounted when another one unmounts', async () => {
+    const a = Symbol('a');
+    const b = Symbol('b');
+    toastAnchor.report(a, 1800);
+    toastAnchor.report(b, 1900);
+    expect(toastAnchor.get()).toBe(1900);
+    toastAnchor.report(b, null);
+    expect(toastAnchor.get()).toBe(1800);
+    toastAnchor.report(a, null);
+    expect(toastAnchor.get()).toBeNull();
+  });
+
+  it('leaves iOS where it was', async () => {
+    Platform.OS = 'ios';
+    expect(await showToast(true, 34)).toBe(16);
+  });
+});
+
+describe('the Android tab bar', () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    it(`uses the ${scheme} design tokens, not Material purple`, () => {
+      const c = colors[scheme];
+      const props = androidTabBarProps(c);
+      expect(props.backgroundColor).toBe(c.surface);
+      expect(props.indicatorColor).toBe(c.chipSel);
+      expect(props.tintColor).toBe(c.accentText);
+      expect(props.iconColor).toEqual({ default: c.ink2, selected: c.accentText });
+      expect(props.labelStyle).toEqual({
+        default: { color: c.ink2 },
+        selected: { color: c.accentText },
+      });
+    });
+  }
+
+  it('is passed to NativeTabs on Android only', async () => {
+    Platform.OS = 'android';
+    await render(
+      <ThemeProvider scheme="dark">
+        <TabsLayout />
+      </ThemeProvider>,
+    );
+    expect(tabProps.current.backgroundColor).toBe(colors.dark.surface);
+    expect(tabProps.current.indicatorColor).toBe(colors.dark.chipSel);
+
+    Platform.OS = 'ios';
+    await render(
+      <ThemeProvider scheme="dark">
+        <TabsLayout />
+      </ThemeProvider>,
+    );
+    expect(tabProps.current.backgroundColor).toBeUndefined();
+    expect(tabProps.current.indicatorColor).toBeUndefined();
+  });
+});

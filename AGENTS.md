@@ -230,6 +230,13 @@ between two equally good haystacks.
   `require` and which is therefore a pinned app dependency. The iOS simulator and the screen tests (which fake
   `expo-router/native-tabs`) never exercise it; `app/test/android-tab-icons.test.ts` pins the dependency, its
   resolution from expo-router and every `md` name. Any Android-only code path needs a check on an Android build.
+- Android is edge-to-edge (no top inset, no window resize for the keyboard). Every screen root that draws
+  its own header uses a `SafeAreaView` with a `top` edge, a form or onboarding `KeyboardAvoidingView` uses
+  `behavior="padding"` on both platforms, and the tab bar colours come from `app/src/shell/tab-bar-style.ts`
+  (Android only; iOS keeps its own bar). The toast host lifts the toast above the system navigation bar, and
+  above the native tab bar when a tab screen has reported its bottom edge through `useToastAnchor()`
+  (`app/src/ui/toast-anchor.ts`; a new tab screen root must call it). `app/test/screens/android-layout.test.tsx`
+  pins these.
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
   form, fonts or the release build.
