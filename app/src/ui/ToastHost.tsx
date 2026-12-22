@@ -6,15 +6,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { COPY } from '../ideas/copy';
 import { fontFamilies } from '../theme/fonts';
 import { AppText } from '../theme/AppText';
 import { useLargeText, useReducedMotion, useTheme } from '../theme/theme';
 import { announce } from './feedback';
+import { toastAnchor, type ViewRef } from './toast-anchor';
 
 export type ToastSpec = {
   message: string;
@@ -60,6 +63,11 @@ export function ToastHost({
   bottomOffset?: number;
 }): ReactElement {
   const theme = useTheme();
+  // The context, not the hook: the hook throws without a provider (a bare host in a test).
+  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const hostRef = useRef<ViewRef | null>(null);
+  const [hostBottom, setHostBottom] = useState<number | null>(null);
+  const anchor = useSyncExternalStore(toastAnchor.subscribe, toastAnchor.get);
   const reducedMotion = useReducedMotion();
   const largeText = useLargeText();
   const [active, setActive] = useState<Active | null>(null);
@@ -133,12 +141,29 @@ export function ToastHost({
     toast.onAction?.();
   };
 
+  // Android is edge-to-edge: the toast must clear the system navigation bar, and over a tab screen the
+  // native tab bar too (the screen's bottom edge is the tab bar's top edge).
+  const lift =
+    Platform.OS !== 'android'
+      ? 0
+      : anchor !== null && hostBottom !== null
+        ? Math.max(0, hostBottom - anchor)
+        : bottomInset;
+
   const { colors } = theme;
   const hasAction = active?.onAction != null;
 
   return (
     <ToastContext.Provider value={api}>
-      <View style={{ flex: 1 }}>
+      <View
+        testID="toast-host"
+        ref={hostRef}
+        style={{ flex: 1 }}
+        onLayout={() => {
+          if (Platform.OS !== 'android') return;
+          hostRef.current?.measureInWindow((_x, y, _w, h) => setHostBottom(y + h));
+        }}
+      >
         {children}
         {active != null ? (
           <Animated.View
@@ -147,7 +172,7 @@ export function ToastHost({
               position: 'absolute',
               left: SIDE_MARGIN,
               right: SIDE_MARGIN,
-              bottom: bottomOffset,
+              bottom: bottomOffset + lift,
               opacity: reducedMotion ? 1 : opacity,
               flexDirection: largeText ? 'column' : 'row',
               alignItems: largeText ? 'stretch' : 'center',

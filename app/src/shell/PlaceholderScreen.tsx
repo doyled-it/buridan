@@ -6,11 +6,15 @@ import { COPY } from '../ideas/copy';
 import { AppText } from '../theme/AppText';
 import { useTheme } from '../theme/theme';
 import { Buri } from '../ui/Buri';
+import { useToastAnchor } from '../ui/toast-anchor';
 
 export function PlaceholderScreen({ children }: { children?: ReactNode }): ReactElement {
   const theme = useTheme();
+  const toastAnchored = useToastAnchor();
   return (
     <View
+      ref={toastAnchored.ref}
+      onLayout={toastAnchored.onLayout}
       style={{
         flex: 1,
         alignItems: 'center',

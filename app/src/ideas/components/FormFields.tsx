@@ -210,7 +210,9 @@ export function FormFields({
           error={errors.name}
           multiline
           compact
-          autoFocus={!readOnly}
+          // A new idea opens on the name; an existing one does not, so the keyboard stays down and the
+          // Delete button is in reach.
+          autoFocus={!readOnly && !editing}
           readOnly={readOnly}
           testID="name-input"
         />

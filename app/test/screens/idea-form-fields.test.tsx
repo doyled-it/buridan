@@ -80,6 +80,12 @@ describe('FormFields', () => {
     expect(nameInput().props.autoFocus).toBe(true);
   });
 
+  it('the name field is not focused when an existing idea is opened (the keyboard would cover Delete)', async () => {
+    const created = initialCreate({ filterKind: 'eat', lastKind: null });
+    await render(<Harness initial={{ ...created, mode: 'edit' }} />);
+    expect(nameInput().props.autoFocus).toBe(false);
+  });
+
   it('typing "Thai takeout" selects Eat and shows the guess hint; tapping Do hides the hint and keeps Do while typing more', async () => {
     await open('watch');
     expect(screen.queryByText(COPY.form.kindHint)).toBeNull();
