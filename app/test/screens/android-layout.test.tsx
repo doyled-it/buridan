@@ -122,19 +122,19 @@ describe('the first launch screen on Android', () => {
 // Where the edges depend on the platform, the Android branch (after the `:`) is the one read.
 describe('every SafeAreaView in the app source', () => {
   const root = path.join(__dirname, '../../src');
+  // A directory is anything that is not a .tsx file and can be listed; other files are skipped.
   const walk = (dir: string): string[] =>
-    fs
-      .readdirSync(dir)
-      .flatMap((name) =>
-        name.includes('.')
-          ? [path.join(dir, name)]
-          : fs.readdirSync(path.join(dir, name)).length > 0
-            ? walk(path.join(dir, name))
-            : [],
-      )
-      .filter((f) => f.endsWith('.tsx'));
+    fs.readdirSync(dir).flatMap((name) => {
+      const p = path.join(dir, name);
+      if (name.endsWith('.tsx')) return [p];
+      try {
+        return walk(p);
+      } catch {
+        return [];
+      }
+    });
   const usages = walk(root).flatMap((file) =>
-    [...fs.readFileSync(file, 'utf8').matchAll(/<SafeAreaView\b([^>]*)>/g)].map((m) => ({
+    [...fs.readFileSync(file, 'utf8').matchAll(/<SafeAreaView\b((?:[^>]|=>)*)>/g)].map((m) => ({
       file: file.slice(root.length + 1),
       props: m[1] ?? '',
     })),
