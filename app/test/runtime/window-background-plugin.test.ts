@@ -50,6 +50,26 @@ describe('the window background plugin', () => {
     expect(styles).toContain('android:navigationBarColor');
   });
 
+  it('sets light or dark system bar icons per theme, and no contrast scrim over the navigation bar', async () => {
+    const { project, values, night } = setup();
+    await runPlugins(project, (config) => withWindowBackground(config));
+    const styles = fs.readFileSync(path.join(values, 'styles.xml'), 'utf8');
+    // Dark icons on the light theme (a light bar), light icons on the dark theme: the bool differs.
+    expect(styles).toContain(
+      '<item name="android:windowLightStatusBar">@bool/buridan_light_system_bars</item>',
+    );
+    expect(styles).toContain(
+      '<item name="android:windowLightNavigationBar">@bool/buridan_light_system_bars</item>',
+    );
+    expect(styles).toContain('<item name="android:enforceNavigationBarContrast">false</item>');
+    expect(fs.readFileSync(path.join(values, 'buridan_system_bars.xml'), 'utf8')).toContain(
+      '<bool name="buridan_light_system_bars">true</bool>',
+    );
+    expect(fs.readFileSync(path.join(night, 'buridan_system_bars.xml'), 'utf8')).toContain(
+      '<bool name="buridan_light_system_bars">false</bool>',
+    );
+  });
+
   it('is idempotent', async () => {
     const { project, values, night } = setup();
     await runPlugins(project, (config) => withWindowBackground(config));
@@ -57,12 +77,14 @@ describe('the window background plugin', () => {
       fs.readFileSync(path.join(values, 'styles.xml'), 'utf8'),
       fs.readFileSync(path.join(values, 'colors.xml'), 'utf8'),
       fs.readFileSync(path.join(night, 'colors.xml'), 'utf8'),
+      fs.readFileSync(path.join(night, 'buridan_system_bars.xml'), 'utf8'),
     ];
     await runPlugins(project, (config) => withWindowBackground(withWindowBackground(config)));
     expect([
       fs.readFileSync(path.join(values, 'styles.xml'), 'utf8'),
       fs.readFileSync(path.join(values, 'colors.xml'), 'utf8'),
       fs.readFileSync(path.join(night, 'colors.xml'), 'utf8'),
+      fs.readFileSync(path.join(night, 'buridan_system_bars.xml'), 'utf8'),
     ]).toEqual(first);
     expect(first[0]?.match(/android:windowBackground/g)).toHaveLength(1);
   });

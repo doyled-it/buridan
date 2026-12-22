@@ -8,6 +8,11 @@
 // the tab bar uses (`src/shell/tab-bar-style.ts`), so bar and strip read as one. It is read from the
 // generated theme file, so a token change reaches the build without editing this file.
 //
+// The same plugin sets the system bar icons to match. A light bar needs dark icons: the status bar
+// icons and the navigation bar icons (`windowLightStatusBar`, `windowLightNavigationBar`) follow a
+// bool resource that is true in `values` and false in `values-night`. `enforceNavigationBarContrast`
+// is off so a 3-button navigation bar shows the window background and not a translucent scrim over it.
+//
 // Running it twice gives the same files. Plain CommonJS on purpose: Expo loads config plugins in Node.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,9 +22,12 @@ const {
   withAndroidColors,
   withAndroidColorsNight,
   withAndroidStyles,
+  withDangerousMod,
 } = require('expo/config-plugins');
 
 const COLOR_NAME = 'buridan_window_background';
+const BOOL_NAME = 'buridan_light_system_bars';
+const BOOLS_FILE = 'buridan_system_bars.xml';
 const TOKEN = 'surface';
 
 function tokenOf(source, scheme) {
@@ -55,15 +63,42 @@ function withWindowBackground(config) {
     });
     return cfg;
   });
-  return withAndroidStyles(config, (cfg) => {
-    cfg.modResults = AndroidConfig.Styles.assignStylesValue(cfg.modResults, {
-      add: true,
-      parent: AndroidConfig.Styles.getAppThemeGroup(),
-      name: 'android:windowBackground',
-      value: `@color/${COLOR_NAME}`,
-    });
+  config = withAndroidStyles(config, (cfg) => {
+    const parent = AndroidConfig.Styles.getAppThemeGroup();
+    const items = [
+      ['android:windowBackground', `@color/${COLOR_NAME}`],
+      ['android:windowLightStatusBar', `@bool/${BOOL_NAME}`],
+      ['android:windowLightNavigationBar', `@bool/${BOOL_NAME}`],
+      ['android:enforceNavigationBarContrast', 'false'],
+    ];
+    for (const [name, itemValue] of items) {
+      cfg.modResults = AndroidConfig.Styles.assignStylesValue(cfg.modResults, {
+        add: true,
+        parent,
+        name,
+        value: itemValue,
+      });
+    }
     return cfg;
   });
+
+  return withDangerousMod(config, [
+    'android',
+    async (cfg) => {
+      const res = path.join(cfg.modRequest.platformProjectRoot, 'app/src/main/res');
+      for (const [dir, light] of [
+        ['values', true],
+        ['values-night', false],
+      ]) {
+        fs.mkdirSync(path.join(res, dir), { recursive: true });
+        fs.writeFileSync(
+          path.join(res, dir, BOOLS_FILE),
+          `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <bool name="${BOOL_NAME}">${light}</bool>\n</resources>\n`,
+        );
+      }
+      return cfg;
+    },
+  ]);
 }
 
 module.exports = withWindowBackground;
