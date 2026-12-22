@@ -132,8 +132,9 @@ between two equally good haystacks.
   next to it. Never honour `ended` without checking it against the pairing record.
 - Scrubbing old key bytes (`core/src/sync/sql-store.ts`): `SqlStore.scrub()` runs `VACUUM` and a truncating
   `PRAGMA wal_checkpoint(TRUNCATE)`, rejects with `ScrubIncompleteError` while the checkpoint is busy, and
-  clears `meta['scrub_pending']`. `commit` with `pairing: null` or a `dropSync`, `clearEnded()` and
-  `clearPartnerName()` set that flag in their own transaction (with `secure_delete` on); `commit` then
+  clears `meta['scrub_pending']`. `commit` with `pairing: null` (which also deletes `meta['partner_name']` in that transaction) or a
+  `dropSync`, `clearEnded()` and `clearPartnerName()` set that flag in their own transaction (with
+  `secure_delete` on); `commit` then
   scrubs inline, and `createSqlStore` finishes an interrupted scrub at open, ignoring a failure. `wipe()`
   scrubs itself (`VACUUM`, then a truncating checkpoint). Overwriting a pairing record with a new one is
   not scrubbed (owner decision 2026-12-22). `core/test/sync/sql-store.test.ts` searches the raw files

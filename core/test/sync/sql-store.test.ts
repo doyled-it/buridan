@@ -1025,6 +1025,23 @@ describe('SqlStore scrub', () => {
     if (existsSync(wal)) expect(readFileSync(wal).length).toBe(0);
   });
 
+  it('a commit that removes the pairing record removes the partner name in the same transaction', async () => {
+    const o = await open();
+    await plant(o);
+    await o.setPartnerName(WAL_PARTNER);
+    expect(anywhere(o.path, partnerBytes)).toBe(true);
+    await o.store.commit({ pairing: null });
+    expect(await o.partnerName()).toBeNull();
+    expect(anywhere(o.path, partnerBytes)).toBe(false);
+  });
+
+  it('a commit that keeps the pairing record keeps the partner name', async () => {
+    const o = await open();
+    await o.setPartnerName(WAL_PARTNER);
+    await o.store.commit({ pairing: inviterIdle(3) });
+    expect(await o.partnerName()).toBe(WAL_PARTNER);
+  });
+
   it('clearEnded and clearPartnerName remove the rows and a scrub removes their bytes', async () => {
     const o = await open();
     await o.setPartnerName(WAL_PARTNER);

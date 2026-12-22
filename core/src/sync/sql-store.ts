@@ -499,6 +499,9 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
       await db.transaction(async (tx) => {
         if (sensitive) await tx.run('PRAGMA secure_delete = ON');
         for (const step of steps) await step(tx);
+        // The partner's name belongs to the pairing record: it goes in the same transaction, so a
+        // kill after the commit cannot leave the old name as a live row that no scrub removes.
+        if (batch.pairing === null) await tx.run("DELETE FROM meta WHERE k = 'partner_name'");
         if (sensitive) await tx.run(SCRUB_FLAG_SQL);
       });
       if (sensitive) await scrubQuietly();
