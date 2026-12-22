@@ -18,6 +18,7 @@ function launchWith(boot: string, stop: () => Promise<void> = async () => undefi
     openNamedDb: async () => {
       throw new Error('not used');
     },
+    databaseImage: async () => new Uint8Array(0),
   };
 }
 

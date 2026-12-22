@@ -12,6 +12,7 @@ import {
   readKillTestReport,
   runAtomicityTest,
   runColdStartTest,
+  runScrubCheck,
   stageKillTest,
   timeSignatures,
 } from '../runtime/self-test';
@@ -41,7 +42,7 @@ function Button({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 export default function RuntimeCheck() {
-  const { session, platform, openNamedDb } = useLaunch();
+  const { session, platform, openNamedDb, databaseImage } = useLaunch();
   const [, rerender] = useState(0);
   const [results, setResults] = useState<string[]>([]);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -178,6 +179,26 @@ export default function RuntimeCheck() {
           });
           say(
             `Cold start: ${r.coldStartMs.toFixed(0)} ms for ${r.ideas} ideas (${r.skipped} skipped, seeding ${r.seedMs.toFixed(0)} ms)`,
+          );
+        })}
+      />
+
+      <Button
+        label="Scrub check"
+        onPress={act(async () => {
+          say('Scrub check running');
+          const r = await runScrubCheck({
+            openDb: () => openNamedDb(SCRATCH_DB_NAME),
+            image: () => databaseImage(SCRATCH_DB_NAME),
+            random: (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
+            now: () => performance.now(),
+          });
+          const row = (name: string, s: typeof r.archive) =>
+            `${name}: control ${s.markerInImageBefore ? 'ok' : 'MISSING'}, key ${s.markerInImageAfter ? 'FOUND' : 'gone'}, name ${s.nameInImageAfter ? 'FOUND' : 'gone'}, log frames ${s.walFramesAfter}`;
+          say(row('Start a new list', r.archive));
+          say(row('Wipe', r.wipe));
+          say(
+            `Scrub: ${r.pass ? 'pass' : 'FAIL'} (${r.scrubMs.toFixed(0)} ms for ${r.ideas} ideas, ${r.freelistPagesAfter} free pages)`,
           );
         })}
       />

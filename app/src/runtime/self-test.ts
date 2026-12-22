@@ -12,6 +12,8 @@ import type {
   FieldValue,
   Keys,
   Kind,
+  PersistedJoin,
+  PersistedPairing,
   PersistedSolo,
   SecretVault,
   SqlDb,
@@ -300,4 +302,158 @@ export async function addTestIdeas(p: {
     if (written < p.count) await pause();
   }
   return { ok: true, written };
+}
+
+// -- Scrub check --------------------------------------------------------------------------------
+// The in-app proof that "Start a new list" and a wipe leave no old couple key, partner name or log
+// frame behind. It runs the production sequence on the scratch database only. Markers and names are
+// random per run and never leave this function: not in the result, a message or a log line.
+
+/** True when `needle` occurs in `hay`. An empty needle is never found. */
+export function containsBytes(hay: Uint8Array, needle: Uint8Array): boolean {
+  if (needle.length === 0 || needle.length > hay.length) return false;
+  const first = needle[0] as number;
+  const last = hay.length - needle.length;
+  let at = hay.indexOf(first, 0);
+  while (at !== -1 && at <= last) {
+    let i = 1;
+    while (i < needle.length && hay[at + i] === needle[i]) i += 1;
+    if (i === needle.length) return true;
+    at = hay.indexOf(first, at + 1);
+  }
+  return false;
+}
+
+export type ScrubStage = {
+  /** The control: the planted marker was found in the image before the delete. */
+  markerInImageBefore: boolean;
+  markerInImageAfter: boolean;
+  nameInImageAfter: boolean;
+  /** Frames left in the log (the `log` column of a passive checkpoint). */
+  walFramesAfter: number;
+};
+
+export type ScrubCheckResult = {
+  archive: ScrubStage;
+  wipe: ScrubStage;
+  /** The delete commit, the two clears and the scrub, in milliseconds. */
+  scrubMs: number;
+  freelistPagesAfter: number;
+  ideas: number;
+  pass: boolean;
+};
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function asciiBytes(text: string): Uint8Array {
+  return Uint8Array.from(text, (c) => c.charCodeAt(0));
+}
+
+function standInJoin(): PersistedJoin {
+  const fill = (n: number, len: number): Uint8Array => new Uint8Array(len).fill(n);
+  return {
+    joinId: fill(0x11, 16),
+    drJoiner: fill(0x12, 1265),
+    nameNonce: fill(0x13, 24),
+    nameCt: fill(0x14, 40),
+    mac: fill(0x15, 32),
+    sigJoin: fill(0x16, 64),
+    joinerName: 'Scratch',
+    joinerModel: 'Scratch',
+  };
+}
+
+function finalPairing(random: (n: number) => Uint8Array, ck: Uint8Array): PersistedPairing {
+  return {
+    role: 'inviter',
+    phase: 'final',
+    coupleNonce: random(32),
+    join: standInJoin(),
+    coupleKeyCk: ck,
+    prePairingEnqueued: true,
+  };
+}
+
+function stageOk(s: ScrubStage): boolean {
+  return (
+    s.markerInImageBefore && !s.markerInImageAfter && !s.nameInImageAfter && s.walFramesAfter === 0
+  );
+}
+
+export async function runScrubCheck(p: {
+  openDb: () => Promise<SqlDb>;
+  image: () => Promise<Uint8Array>;
+  random: (n: number) => Uint8Array;
+  now: () => number;
+  ideas?: number;
+}): Promise<ScrubCheckResult> {
+  const ideas = p.ideas ?? 5000;
+  const db = await p.openDb();
+  const sql = await createSqlStore(db);
+  const store = sql.store;
+  await sql.wipe();
+  await store.commit({ solo: seededRecord(ideas) });
+
+  async function walFrames(): Promise<number> {
+    const rows = await db.all<{ log: number | bigint }>('PRAGMA wal_checkpoint(PASSIVE)');
+    return Number(rows[0]?.log ?? -1);
+  }
+
+  /** Plants the key (rewritten three times), a sync set, a partner name and an end. */
+  async function plant(): Promise<{ marker: Uint8Array; name: Uint8Array; coupleId: Uint8Array }> {
+    const marker = p.random(32);
+    const coupleId = p.random(16);
+    const nameText = `n${hex(p.random(12))}`;
+    await store.commit({ pairing: finalPairing(p.random, marker) });
+    await store.commit({ pairing: finalPairing(p.random, p.random(32)) });
+    await store.commit({ pairing: finalPairing(p.random, marker) });
+    await store.commit({ sync: { coupleId, since: 5n, localCounter: 3n } });
+    await sql.setPartnerName(nameText);
+    await sql.setEnded({ atMs: 1_800_000_000_000n, by: 'partner' });
+    return { marker, name: asciiBytes(nameText), coupleId };
+  }
+
+  async function inspect(
+    marker: Uint8Array,
+    name: Uint8Array,
+    before: boolean,
+  ): Promise<ScrubStage> {
+    const image = await p.image();
+    return {
+      markerInImageBefore: before,
+      markerInImageAfter: containsBytes(image, marker),
+      nameInImageAfter: containsBytes(image, name),
+      walFramesAfter: await walFrames(),
+    };
+  }
+
+  // Stage one: what "Start a new list" does.
+  const a = await plant();
+  const archiveBefore = containsBytes(await p.image(), a.marker);
+  const started = p.now();
+  await store.commit({ pairing: null, dropSync: a.coupleId });
+  await sql.clearEnded();
+  await sql.clearPartnerName();
+  await sql.scrub();
+  const scrubMs = p.now() - started;
+  const archive = await inspect(a.marker, a.name, archiveBefore);
+  const freeRows = await db.all<{ freelist_count: number | bigint }>('PRAGMA freelist_count');
+  const freelistPagesAfter = Number(freeRows[0]?.freelist_count ?? 0);
+
+  // Stage two: a full wipe.
+  const w = await plant();
+  const wipeBefore = containsBytes(await p.image(), w.marker);
+  await sql.wipe();
+  const wipe = await inspect(w.marker, w.name, wipeBefore);
+
+  return {
+    archive,
+    wipe,
+    scrubMs,
+    freelistPagesAfter,
+    ideas,
+    pass: stageOk(archive) && stageOk(wipe),
+  };
 }
