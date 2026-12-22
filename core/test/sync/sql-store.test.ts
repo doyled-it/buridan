@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import { makeDeviceRecord } from '../../src/sync/layouts';
@@ -12,7 +13,7 @@ import type {
   StoreBatch,
 } from '../../src/sync/ports';
 import { SCHEMA_VERSION } from '../../src/sync/sql-schema';
-import { StoreSchemaError, createSqlStore } from '../../src/sync/sql-store';
+import { ScrubIncompleteError, StoreSchemaError, createSqlStore } from '../../src/sync/sql-store';
 import { NodeSqlDb } from './sql-db-node';
 import {
   AUTHOR_A,
@@ -919,43 +920,48 @@ describe('SqlStore wipe', () => {
 // A wipe has to leave nothing recoverable in the files: not in free pages of the main file and
 // not in the write-ahead log. The couple key and idea text are planted, replaced a few times
 // (so older copies sit in free pages and WAL frames) and then searched for in the raw bytes.
+const PLANTED_KEY = Uint8Array.from({ length: 32 }, (_, i) => (i * 37 + 11) & 0xff);
+const PLANTED_TEXT = 'linger-check-idea-text-0123456789';
+const textBytes = new TextEncoder().encode(PLANTED_TEXT);
+
+function fileHas(path: string, needle: Uint8Array): boolean {
+  const hay = readFileSync(path);
+  return Buffer.from(hay).includes(Buffer.from(needle));
+}
+
+function anywhere(path: string, needle: Uint8Array): boolean {
+  const wal = `${path}-wal`;
+  return fileHas(path, needle) || (existsSync(wal) && fileHas(wal, needle));
+}
+
+function paired(ck: Uint8Array): PersistedPairing {
+  return {
+    role: 'inviter',
+    phase: 'final',
+    coupleNonce: NONCE,
+    join: JOIN,
+    coupleKeyCk: ck,
+    prePairingEnqueued: true,
+  };
+}
+
+async function plant(o: Opened): Promise<void> {
+  await o.store.commit({ pairing: paired(PLANTED_KEY) });
+  // Older versions of the rows end up in free pages and in the log.
+  await o.store.commit({ pairing: paired(bytes(0x77, 32)) });
+  await o.store.commit({ pairing: paired(PLANTED_KEY) });
+  const solo = soloOf(DEVICE_A, 40n);
+  for (const op of solo.ops) op.payload = `{"text":"${PLANTED_TEXT}-${op.counter}"}`;
+  await o.store.commit({ solo });
+  await o.store.commit({ solo: { ...soloOf(DEVICE_A, 1n) } });
+}
+
 describe('SqlStore wipe scrubs the files', () => {
-  const PLANTED_KEY = Uint8Array.from({ length: 32 }, (_, i) => (i * 37 + 11) & 0xff);
-  const PLANTED_TEXT = 'linger-check-idea-text-0123456789';
-  const textBytes = new TextEncoder().encode(PLANTED_TEXT);
-
-  function fileHas(path: string, needle: Uint8Array): boolean {
-    const hay = readFileSync(path);
-    return Buffer.from(hay).includes(Buffer.from(needle));
-  }
-
-  async function plant(o: Opened): Promise<void> {
-    const paired = (ck: Uint8Array): PersistedPairing => ({
-      role: 'inviter',
-      phase: 'final',
-      coupleNonce: NONCE,
-      join: JOIN,
-      coupleKeyCk: ck,
-      prePairingEnqueued: true,
-    });
-    await o.store.commit({ pairing: paired(PLANTED_KEY) });
-    // Older versions of the rows end up in free pages and in the log.
-    await o.store.commit({ pairing: paired(bytes(0x77, 32)) });
-    await o.store.commit({ pairing: paired(PLANTED_KEY) });
-    const solo = soloOf(DEVICE_A, 40n);
-    for (const op of solo.ops) op.payload = `{"text":"${PLANTED_TEXT}-${op.counter}"}`;
-    await o.store.commit({ solo });
-    await o.store.commit({ solo: { ...soloOf(DEVICE_A, 1n) } });
-  }
-
   it('the planted values are in the files before the wipe (the check can fail)', async () => {
     const o = await open();
     await plant(o);
-    const wal = `${o.path}-wal`;
-    const anywhere = (n: Uint8Array): boolean =>
-      fileHas(o.path, n) || (existsSync(wal) && fileHas(wal, n));
-    expect(anywhere(PLANTED_KEY)).toBe(true);
-    expect(anywhere(textBytes)).toBe(true);
+    expect(anywhere(o.path, PLANTED_KEY)).toBe(true);
+    expect(anywhere(o.path, textBytes)).toBe(true);
   });
 
   it('leaves neither the key nor the text in the database file or the log after a wipe', async () => {
@@ -989,5 +995,114 @@ describe('SqlStore wipe scrubs the files', () => {
     expect(await again.store.load()).toBeNull();
     await again.store.commit({ pairing: inviterIdle(2) });
     expect(await again.store.load()).toEqual(inviterIdle(2));
+  });
+});
+
+describe('SqlStore scrub', () => {
+  const WAL_PARTNER = 'linger-partner-name-0123';
+  const partnerBytes = new TextEncoder().encode(WAL_PARTNER);
+
+  /** A db whose VACUUM throws, once or always. */
+  class VacuumFailingDb extends NodeSqlDb {
+    failures = 1;
+    override exec(sql: string): Promise<void> {
+      if (sql === 'VACUUM' && this.failures > 0) {
+        this.failures -= 1;
+        return Promise.reject(new Error('injected'));
+      }
+      return super.exec(sql);
+    }
+  }
+
+  it('a deleting commit leaves no key in the file or the log', async () => {
+    const o = await open();
+    await plant(o);
+    await o.store.commit({ sync: fullBatch() });
+    expect(anywhere(o.path, PLANTED_KEY)).toBe(true);
+    await o.store.commit({ pairing: null, dropSync: COUPLE });
+    expect(anywhere(o.path, PLANTED_KEY)).toBe(false);
+    const wal = `${o.path}-wal`;
+    if (existsSync(wal)) expect(readFileSync(wal).length).toBe(0);
+  });
+
+  it('clearEnded and clearPartnerName remove the rows and a scrub removes their bytes', async () => {
+    const o = await open();
+    await o.setPartnerName(WAL_PARTNER);
+    await o.setEnded({ atMs: 9n, by: 'partner' });
+    await o.setPartnerName(`${WAL_PARTNER}-b`);
+    expect(anywhere(o.path, partnerBytes)).toBe(true);
+    await o.clearEnded();
+    await o.clearPartnerName();
+    await o.scrub();
+    expect(await o.ended()).toBeNull();
+    expect(await o.partnerName()).toBeNull();
+    expect(anywhere(o.path, partnerBytes)).toBe(false);
+  });
+
+  it('a legacy 0:self ended row reads as an end of time 0 and clearEnded removes it', async () => {
+    const o = await open();
+    o.db.raw.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('ended', '0:self')");
+    expect(await o.ended()).toEqual({ atMs: 0n, by: 'self' });
+    await o.clearEnded();
+    expect(await o.ended()).toBeNull();
+  });
+
+  it('a kill between the commit and the scrub is finished at the next open', async () => {
+    const path = tempPath();
+    const db = new VacuumFailingDb(path);
+    dbs.push(db);
+    const made = await createSqlStore(db);
+    const o = { path, db, ...made } as Opened;
+    await plant(o);
+    await o.store.commit({ pairing: null });
+    expect(dump(db)).toContain('meta {"k":"scrub_pending","v":"1"}');
+    expect(anywhere(path, PLANTED_KEY)).toBe(true);
+    const again = await open(path);
+    expect(anywhere(path, PLANTED_KEY)).toBe(false);
+    expect(dump(again.db).some((r) => r.includes('scrub_pending'))).toBe(false);
+  });
+
+  it('scrub rejects while a reader blocks the truncating checkpoint', async () => {
+    const o = await open();
+    await plant(o);
+    const reader = new DatabaseSync(o.path);
+    try {
+      reader.exec('BEGIN');
+      reader.prepare('SELECT * FROM meta').all();
+      await o.store.commit({ pairing: paired(bytes(0x55, 32)) });
+      await expect(o.scrub()).rejects.toThrow('scrub incomplete');
+      await expect(o.scrub()).rejects.toBeInstanceOf(ScrubIncompleteError);
+      reader.exec('COMMIT');
+      await expect(o.scrub()).resolves.toBeUndefined();
+    } finally {
+      reader.close();
+    }
+  });
+
+  it('a failing scrub at open does not stop the open', async () => {
+    const path = tempPath();
+    const first = await open(path);
+    first.db.raw.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('scrub_pending', '1')");
+    const db = new VacuumFailingDb(path);
+    db.failures = Number.POSITIVE_INFINITY;
+    dbs.push(db);
+    const made = await createSqlStore(db);
+    expect(await made.store.load()).toBeNull();
+    expect(dump(db)).toContain('meta {"k":"scrub_pending","v":"1"}');
+  });
+
+  it('commit with pairing null on an empty database and two scrubs in a row succeed', async () => {
+    const o = await open();
+    await o.store.commit({ pairing: null });
+    await o.scrub();
+    await o.scrub();
+    expect(dump(o.db).some((r) => r.includes('scrub_pending'))).toBe(false);
+  });
+
+  it('an ordinary commit does not scrub or set the flag', async () => {
+    const o = await open();
+    await o.store.commit({ solo: soloOf(DEVICE_A, 2n) });
+    expect(dump(o.db).some((r) => r.includes('scrub_pending'))).toBe(false);
+    expect(o.db.writeLog).not.toContain('VACUUM');
   });
 });

@@ -98,7 +98,30 @@ export type SqlStore = {
    * gone (the caller repeats the wipe).
    */
   wipe(): Promise<void>;
+  /**
+   * Rewrites the file (`VACUUM`) and truncates the log, so no deleted value stays in free pages or
+   * log frames. Rejects with `ScrubIncompleteError` when the truncating checkpoint stays busy (a
+   * reader holds the log); it never reports success then. On success it clears `meta.scrub_pending`.
+   * A commit that deletes the pairing record or a sync set sets that flag in its own transaction
+   * and scrubs after it; `createSqlStore` finishes an interrupted scrub at the next open. `wipe`
+   * needs no flag, it scrubs itself.
+   */
+  scrub(): Promise<void>;
+  /** Removes the `ended` row (also an old build's `0:self`). Sets the scrub flag; does not scrub. */
+  clearEnded(): Promise<void>;
+  /** Removes the kept partner name. Sets the scrub flag; does not scrub. */
+  clearPartnerName(): Promise<void>;
 };
+
+/** The truncating checkpoint stayed busy, so old bytes may remain. The message holds no value. */
+export class ScrubIncompleteError extends Error {
+  constructor() {
+    super('scrub incomplete');
+    this.name = 'ScrubIncompleteError';
+  }
+}
+
+const SCRUB_FLAG_SQL = "INSERT OR REPLACE INTO meta (k, v) VALUES ('scrub_pending', '1')";
 
 type Row = Record<string, unknown>;
 
@@ -396,6 +419,43 @@ function decodeSolo(head: Row, opRows: Row[]): PersistedSolo {
 export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
   await openAndMigrate(db);
 
+  async function checkpointTruncate(): Promise<boolean> {
+    const rows = await db.all<Row>('PRAGMA wal_checkpoint(TRUNCATE)');
+    const first = rows[0];
+    return first === undefined || Number(first.busy) === 0;
+  }
+
+  async function scrub(): Promise<void> {
+    await db.exec('VACUUM');
+    if (!(await checkpointTruncate()) && !(await checkpointTruncate())) {
+      throw new ScrubIncompleteError();
+    }
+    await db.run("DELETE FROM meta WHERE k = 'scrub_pending'");
+    // The flag delete itself leaves a log frame. It holds nothing sensitive, so a busy result here
+    // is fine; this only leaves the log empty on the usual path.
+    await checkpointTruncate().catch(() => false);
+  }
+
+  /** A scrub whose failure must not fail the caller; the flag stays for the next open. */
+  async function scrubQuietly(): Promise<void> {
+    try {
+      await scrub();
+    } catch {
+      // The flag is still set, so the next open tries again.
+    }
+  }
+
+  async function deleteMeta(key: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.run('PRAGMA secure_delete = ON');
+      await tx.run('DELETE FROM meta WHERE k = ?', [key]);
+      await tx.run(SCRUB_FLAG_SQL);
+    });
+  }
+
+  const pending = await db.all<Row>("SELECT 1 AS x FROM meta WHERE k = 'scrub_pending'");
+  if (pending.length > 0) await scrubQuietly();
+
   const store: Store = {
     async load(): Promise<PersistedPairing | null> {
       const rows = await db.all<Row>('SELECT body FROM pairing WHERE id = 1');
@@ -431,9 +491,13 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
     async commit(batch: StoreBatch): Promise<void> {
       const steps = planBatch(batch);
       if (steps.length === 0) return;
+      const sensitive = batch.dropSync !== undefined || batch.pairing === null;
       await db.transaction(async (tx) => {
+        if (sensitive) await tx.run('PRAGMA secure_delete = ON');
         for (const step of steps) await step(tx);
+        if (sensitive) await tx.run(SCRUB_FLAG_SQL);
       });
+      if (sensitive) await scrubQuietly();
     },
 
     async loadSolo(deviceId: Uint8Array): Promise<PersistedSolo | null> {
@@ -540,6 +604,16 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
           return id;
         }),
       );
+    },
+
+    scrub,
+
+    async clearEnded(): Promise<void> {
+      await deleteMeta('ended');
+    },
+
+    async clearPartnerName(): Promise<void> {
+      await deleteMeta('partner_name');
     },
 
     async wipe(): Promise<void> {
