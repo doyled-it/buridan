@@ -235,8 +235,10 @@ between two equally good haystacks.
   `behavior="padding"` on both platforms, and the tab bar colours come from `app/src/shell/tab-bar-style.ts`
   (Android only; iOS keeps its own bar). The toast host lifts the toast above the system navigation bar, and
   above the native tab bar when a tab screen has reported its bottom edge through `useToastAnchor()`
-  (`app/src/ui/toast-anchor.ts`; a new tab screen root must call it). `app/test/screens/android-layout.test.tsx`
-  pins these.
+  (`app/src/ui/toast-anchor.ts`; a new tab screen root must call it). The strip behind the transparent system
+  navigation bar is the window background, set to the `surface` token (light and dark) by
+  `app/plugins/with-window-background.js`, which reads `colors.generated.ts`. `app/test/screens/android-layout.test.tsx`
+  pins these, and scans every `SafeAreaView` in `app/src` for a top edge on Android.
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
   form, fonts or the release build.

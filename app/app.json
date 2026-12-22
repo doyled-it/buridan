@@ -18,7 +18,8 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "./plugins/with-window-background.js"
     ],
     "ios": {
       "bundleIdentifier": "com.doyledit.buridan"

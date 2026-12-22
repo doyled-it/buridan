@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Ideas from '../../src/app/(tabs)/index';
+import Onboarding from '../../src/app/onboarding';
 import Tonight from '../../src/app/(tabs)/tonight';
 import { FormScreen } from '../../src/ideas/components/FormScreen';
 import { adaptUs, UsProvider } from '../../src/pairing/us-session';
@@ -18,7 +19,10 @@ import { ThemeProvider } from '../../src/theme/theme';
 import { ToastHost, useToast } from '../../src/ui/ToastHost';
 import { toastAnchor, useToastAnchor } from '../../src/ui/toast-anchor';
 import { createFakeSession } from '../support/fake-session';
+import { fs, path } from '../runtime/plugin-fixture';
 import { renderWithSession } from '../support/render';
+
+declare const __dirname: string;
 
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
@@ -53,7 +57,7 @@ jest.mock('react-native-safe-area-context', () => {
     SafeAreaView: ({ edges, children }: { edges?: string[]; children?: ReactNode }) =>
       R.createElement(
         V,
-        { testID: 'safe-area', accessibilityHint: (edges ?? []).join(',') },
+        { testID: 'safe-area', accessibilityHint: edges === undefined ? 'all' : edges.join(',') },
         children,
       ),
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -112,6 +116,61 @@ describe('the Tonight screen on Android', () => {
     const edges = screen.getAllByTestId('safe-area').map((n) => String(n.props.accessibilityHint));
     expect(edges.some((e) => e.split(',').includes('top'))).toBe(true);
   });
+});
+
+describe('the first launch screen on Android', () => {
+  it('keeps every inset and pads for the keyboard, so Start our list stays above it', async () => {
+    Platform.OS = 'android';
+    const fake = createFakeSession({ boot: 'first_launch' });
+    await renderWithSession(
+      <ThemeProvider scheme="dark">
+        <Onboarding />
+      </ThemeProvider>,
+      fake,
+    );
+    // No `edges` prop: every edge is inset.
+    expect(screen.getByTestId('safe-area').props.accessibilityHint).toBe('all');
+    expect(screen.getByTestId('kav').props.accessibilityHint).toBe('padding');
+  });
+});
+
+// Every screen root that insets for the system bars, found by reading the source, so a new screen or
+// a later edit cannot bring back an iOS-only inset. A `SafeAreaView` without `edges` insets every edge.
+// Where the edges depend on the platform, the Android branch (after the `:`) is the one read.
+describe('every SafeAreaView in the app source', () => {
+  const root = path.join(__dirname, '../../src');
+  // A directory is anything that is not a .tsx file and can be listed; other files are skipped.
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir).flatMap((name) => {
+      const p = path.join(dir, name);
+      if (name.endsWith('.tsx')) return [p];
+      try {
+        return walk(p);
+      } catch {
+        return [];
+      }
+    });
+  const usages = walk(root).flatMap((file) =>
+    [...fs.readFileSync(file, 'utf8').matchAll(/<SafeAreaView\b((?:[^>]|=>)*)>/g)].map((m) => ({
+      file: file.slice(root.length + 1),
+      props: m[1] ?? '',
+    })),
+  );
+
+  it('finds the screens it is meant to check', () => {
+    expect(usages.length).toBeGreaterThanOrEqual(3);
+    expect(usages.map((u) => u.file)).toContain('app/onboarding.tsx');
+  });
+
+  it.each(usages.map((u) => [u.file, u.props] as const))(
+    '%s keeps the top inset on Android',
+    (_f, props) => {
+      const edges = /edges=\{([\s\S]*?)\}(?=\s|$)/.exec(props)?.[1];
+      if (edges === undefined) return;
+      const android = edges.includes('Platform.OS') ? edges.slice(edges.lastIndexOf(':')) : edges;
+      expect(android).toContain("'top'");
+    },
+  );
 });
 
 describe('the form, starter and labels sheets on Android', () => {
