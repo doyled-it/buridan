@@ -167,6 +167,10 @@ between two equally good haystacks.
   of that route.
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
+- The native tab bar draws Android icons (`md=`) through `expo-symbols`, which expo-router loads with a bare
+  `require` and which is therefore a pinned app dependency. The iOS simulator and the screen tests (which fake
+  `expo-router/native-tabs`) never exercise it; `app/test/android-tab-icons.test.ts` pins the dependency, its
+  resolution from expo-router and every `md` name. Any Android-only code path needs a check on an Android build.
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
   form, fonts or the release build.
