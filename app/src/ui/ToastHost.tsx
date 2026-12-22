@@ -161,7 +161,9 @@ export function ToastHost({
         style={{ flex: 1 }}
         onLayout={() => {
           if (Platform.OS !== 'android') return;
-          hostRef.current?.measureInWindow((_x, y, _w, h) => setHostBottom(y + h));
+          hostRef.current?.measureInWindow((_x, y, _w, h) => {
+            if (h > 0) setHostBottom(y + h);
+          });
         }}
       >
         {children}

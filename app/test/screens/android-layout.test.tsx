@@ -77,7 +77,7 @@ jest.mock('expo-router/native-tabs', () => {
 const realOS = Platform.OS;
 afterEach(() => {
   Platform.OS = realOS;
-  toastAnchor.set(null);
+  toastAnchor.clear();
   jest.restoreAllMocks();
 });
 
@@ -228,6 +228,18 @@ describe('the toast on Android', () => {
     });
     expect(toastAnchor.get()).toBe(1895);
     await view.unmount();
+    expect(toastAnchor.get()).toBeNull();
+  });
+
+  it('keeps the anchor of a screen that is still mounted when another one unmounts', async () => {
+    const a = Symbol('a');
+    const b = Symbol('b');
+    toastAnchor.report(a, 1800);
+    toastAnchor.report(b, 1900);
+    expect(toastAnchor.get()).toBe(1900);
+    toastAnchor.report(b, null);
+    expect(toastAnchor.get()).toBe(1800);
+    toastAnchor.report(a, null);
     expect(toastAnchor.get()).toBeNull();
   });
 

@@ -9,15 +9,29 @@ import { Platform, type View } from 'react-native';
 
 export type ViewRef = ComponentRef<typeof View>;
 
+// Each mounted tab screen reports under its own key, so one unmounting does not clear another's value.
+// The most recent report wins.
+const reports = new Map<symbol, number>();
 let bottom: number | null = null;
 const listeners = new Set<() => void>();
 
+function publish(): void {
+  const last = [...reports.values()].pop() ?? null;
+  if (last === bottom) return;
+  bottom = last;
+  listeners.forEach((l) => l());
+}
+
 export const toastAnchor = {
   get: (): number | null => bottom,
-  set(next: number | null): void {
-    if (next === bottom) return;
-    bottom = next;
-    listeners.forEach((l) => l());
+  report(owner: symbol, next: number | null): void {
+    reports.delete(owner);
+    if (next !== null) reports.set(owner, next);
+    publish();
+  },
+  clear(): void {
+    reports.clear();
+    publish();
   },
   subscribe(l: () => void): () => void {
     listeners.add(l);
@@ -28,10 +42,14 @@ export const toastAnchor = {
 /** Spread the result onto a tab screen's root `View`: `<View ref={a.ref} onLayout={a.onLayout} />`. */
 export function useToastAnchor(): { ref: RefObject<ViewRef | null>; onLayout: () => void } {
   const ref = useRef<ViewRef | null>(null);
+  const owner = useRef(Symbol('toast-anchor')).current;
   const measure = (): void => {
     if (Platform.OS !== 'android') return;
-    ref.current?.measureInWindow((_x, y, _w, h) => toastAnchor.set(y + h));
+    // An unattached view answers with zeros; ignore that.
+    ref.current?.measureInWindow((_x, y, _w, h) => {
+      if (h > 0) toastAnchor.report(owner, y + h);
+    });
   };
-  useEffect(() => () => toastAnchor.set(null), []);
+  useEffect(() => () => toastAnchor.report(owner, null), [owner]);
   return { ref, onLayout: measure };
 }
