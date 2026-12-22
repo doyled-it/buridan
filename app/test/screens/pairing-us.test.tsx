@@ -248,7 +248,10 @@ describe('the avatars button', () => {
 
   it('the Us sheet focus returns to the avatars button on close', async () => {
     const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation();
-    await renderWithSession(themed(<Ideas />), createFakeSession({ partnerName: 'Alex' }));
+    // One idea, so the list has its floating add control (the empty list has its own button instead).
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await fake.write(fake.drafts().ideaCreate(Number(fake.nowMs()), 'eat', { name: 'Tacos' }));
+    await renderWithSession(themed(<Ideas />), fake);
     expect(focus).not.toHaveBeenCalled();
     const button = screen.getByRole('button', { name: 'Us' });
     await fireEvent.press(button);

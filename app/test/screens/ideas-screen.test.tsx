@@ -316,8 +316,10 @@ describe('the Ideas tab', () => {
 });
 
 describe('the add controls, starter link and navigation', () => {
-  it('Android shows the FAB "Add idea", which opens the form', async () => {
-    await openIdeas();
+  it('Android shows the FAB "Add idea" over a list with ideas, and it opens the form', async () => {
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await add(fake, 'eat', { name: 'Thai takeout' });
+    await openIdeas(fake);
     expect(screen.queryByTestId('add-idea')).toBeNull();
     await fireEvent.press(screen.getByTestId('add-idea-fab'));
     expect(mockPush).toHaveBeenLastCalledWith('/idea/new');
@@ -349,7 +351,9 @@ describe('the add controls, starter link and navigation', () => {
 
   it('focus returns to the add control when the screen regains focus, not on first focus', async () => {
     const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation();
-    await openIdeas();
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await add(fake, 'eat', { name: 'Thai takeout' });
+    await openIdeas(fake);
     expect(focus).not.toHaveBeenCalled();
     await act(async () => mockFocus.cb?.());
     expect(focus).toHaveBeenCalledTimes(1);

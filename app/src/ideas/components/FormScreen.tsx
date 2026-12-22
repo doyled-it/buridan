@@ -67,10 +67,9 @@ export function FormScreen(p: {
       // The iOS form sheet has no status bar behind it; Android draws full screen.
       edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {/* Padding on both platforms: Android is edge-to-edge (targetSdk 36), so the window no longer
+          resizes for the keyboard and the footer would stay under it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View
           style={{
             flexDirection: 'row',

@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, findNodeHandle, Platform, View, type HostInstance } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, View, type HostInstance } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { UsHeaderButton } from '../../pairing/components/UsHeaderButton';
@@ -22,10 +22,7 @@ export default function Tonight(): ReactElement {
     }, []),
   );
   return (
-    <SafeAreaView
-      edges={Platform.OS === 'ios' ? ['top'] : []}
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-    >
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <View
         style={{
           flexDirection: 'row',

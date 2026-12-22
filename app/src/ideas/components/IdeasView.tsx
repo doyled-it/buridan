@@ -34,6 +34,7 @@ import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/TextField';
 import { useToast } from '../../ui/ToastHost';
+import { useToastAnchor } from '../../ui/toast-anchor';
 import { COPY, deletedToast } from '../copy';
 import { createReactionOverlay } from '../reaction-model';
 import type { ReactionOverlay } from '../reaction-model';
@@ -116,6 +117,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const theme = useTheme();
   const router = useRouter();
   const toast = useToast();
+  const toastAnchored = useToastAnchor();
   const session = useIdeasSession();
   const snapshot = useSnapshot();
   const list = useIdeasList(variant);
@@ -326,7 +328,8 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   );
 
   const fab =
-    tab && caps.canAdd && Platform.OS !== 'ios' ? (
+    // The empty list has its own "Add an idea" button (mockup e-empty shows no floating button).
+    tab && caps.canAdd && Platform.OS !== 'ios' && list.state !== 'empty' ? (
       <Pressable
         ref={addControl}
         testID="add-idea-fab"
@@ -369,7 +372,9 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
 
   return (
     <SafeAreaView
-      edges={Platform.OS === 'ios' ? ['top'] : []}
+      ref={toastAnchored.ref}
+      onLayout={toastAnchored.onLayout}
+      edges={['top']}
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
     >
       <IdeaList

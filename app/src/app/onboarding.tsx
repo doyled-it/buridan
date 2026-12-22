@@ -3,7 +3,7 @@
 // guard flips on the boot state the session publishes, which is what leaves this route.
 
 import { useRef, useState, type ReactElement } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COPY } from '../ideas/copy';
 import { validateDisplayName } from '../ideas/name';
@@ -77,10 +77,7 @@ export default function Onboarding(): ReactElement {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
-      >
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           testID="onboarding-scroll"
           keyboardShouldPersistTaps="handled"
