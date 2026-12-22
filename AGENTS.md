@@ -125,13 +125,23 @@ between two equally good haystacks.
   otherwise (pinned by `app/test/metro-config.test.ts`). Nothing else may import either file.
 - "Start a new list" on an ended copy is `AppSession.archiveEndedAndStartSolo()` (`app/src/runtime/`,
   record built by `archive-ended.ts`): one `Store.commit` writes the ended copy's live ideas as this
-  device's solo record and removes the pairing record and the couple's sync set. `SqlStore` cannot
-  delete `meta['ended']`, so afterwards it is overwritten with `0:self` (`ENDED_CLEARED`, no end), and
-  `enterEndedIfRecorded` ignores a real `ended` row that has no final pairing record next to it. Never
-  honour `ended` without checking it against the pairing record. A core `clearEnded()` would replace the
-  sentinel.
-- `SqlStore.wipe()` also runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)` so no stored value
-  stays in free pages or the log; `core/test/sync/sql-store.test.ts` searches the raw files.
+  device's solo record and removes the pairing record and the couple's sync set. Afterwards it calls
+  `SqlStore.clearEnded()` (deletes `meta['ended']`), `clearPartnerName()` and `scrub()`, each in its own
+  try/catch. A `0:self` row (`ENDED_CLEARED`) is what older builds left; it is only read now, as "no end",
+  and boot deletes it. `enterEndedIfRecorded` ignores a real `ended` row that has no final pairing record
+  next to it. Never honour `ended` without checking it against the pairing record.
+- Scrubbing old key bytes (`core/src/sync/sql-store.ts`): `SqlStore.scrub()` runs `VACUUM` and a truncating
+  `PRAGMA wal_checkpoint(TRUNCATE)`, rejects with `ScrubIncompleteError` while the checkpoint is busy, and
+  clears `meta['scrub_pending']`. `commit` with `pairing: null` or a `dropSync`, `clearEnded()` and
+  `clearPartnerName()` set that flag in their own transaction (with `secure_delete` on); `commit` then
+  scrubs inline, and `createSqlStore` finishes an interrupted scrub at open, ignoring a failure. `wipe()`
+  scrubs itself (`VACUUM`, then a truncating checkpoint). Overwriting a pairing record with a new one is
+  not scrubbed (owner decision 2026-12-22). `core/test/sync/sql-store.test.ts` searches the raw files
+  after each path.
+- The runtime check route has a "Scrub check" button (`runScrubCheck` in `self-test.ts`, on the scratch
+  database only). It plants random markers through the real store, runs the production delete sequence and
+  a wipe, and reports whether `expoDatabaseImage()` (`serializeAsync`) still holds a marker and how many
+  log frames remain. Steps and results: `docs/superpowers/plans/db-scrub-checks.md`.
 - Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with
   `UPDATE_VECTORS=1 pnpm --filter @buridan/core test`. The independent Python
   check is `pip install --require-hashes -r core/vectors-check/requirements.txt`
