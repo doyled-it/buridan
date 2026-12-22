@@ -11,7 +11,8 @@
       "expo-router",
       "./plugins/with-no-backup.js",
       "./plugins/with-dev-network.js",
-      "./plugins/with-window-background.js"
+      "./plugins/with-window-background.js",
+      "./plugins/with-nav-bar-appearance.js"
     ],
     "ios": {
       "bundleIdentifier": "com.doyledit.buridan"

@@ -50,7 +50,7 @@ describe('the window background plugin', () => {
     expect(styles).toContain('android:navigationBarColor');
   });
 
-  it('sets light or dark system bar icons per theme and leaves navigation bar contrast to React Native', async () => {
+  it('sets light or dark system bar icons per theme, and no contrast scrim over the navigation bar', async () => {
     const { project, values, night } = setup();
     await runPlugins(project, (config) => withWindowBackground(config));
     const styles = fs.readFileSync(path.join(values, 'styles.xml'), 'utf8');
@@ -61,9 +61,9 @@ describe('the window background plugin', () => {
     expect(styles).toContain(
       '<item name="android:windowLightNavigationBar">@bool/buridan_light_system_bars</item>',
     );
-    // With contrast left at its default (enforced), React Native's own startup code sets the navigation
-    // bar button colour from the system theme. Turning it off made the buttons stay white in light mode.
-    expect(styles).not.toContain('enforceNavigationBarContrast');
+    // The system scrim is purple-tinted in dark mode on the owner's phone. The button colour is then set
+    // by the MainActivity plugin (with-nav-bar-appearance.js).
+    expect(styles).toContain('<item name="android:enforceNavigationBarContrast">false</item>');
     expect(fs.readFileSync(path.join(values, 'buridan_system_bars.xml'), 'utf8')).toContain(
       '<bool name="buridan_light_system_bars">true</bool>',
     );
