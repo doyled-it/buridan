@@ -10,10 +10,11 @@
 //
 // The same plugin sets the system bar icons to match. A light bar needs dark icons: the status bar
 // icons and the navigation bar icons (`windowLightStatusBar`, `windowLightNavigationBar`) follow a
-// bool resource that is true in `values` and false in `values-night`. `enforceNavigationBarContrast` is
-// left at its default on purpose: React Native's edge-to-edge startup sets the navigation bar button
-// colour from the system theme only while it is enforced. With it off the buttons stayed white in
-// light mode on a phone.
+// bool resource that is true in `values` and false in `values-night`. `enforceNavigationBarContrast`
+// is off so a 3-button navigation bar shows the window background: with it on, the system scrim is
+// purple-tinted in dark mode on the owner's phone. React Native sets the navigation bar button colour
+// only while contrast is enforced, and the theme attribute alone left the buttons white in light mode,
+// so plugins/with-nav-bar-appearance.js sets the button colour from MainActivity.
 //
 // Running it twice gives the same files. Plain CommonJS on purpose: Expo loads config plugins in Node.
 const fs = require('node:fs');
@@ -71,6 +72,7 @@ function withWindowBackground(config) {
       ['android:windowBackground', `@color/${COLOR_NAME}`],
       ['android:windowLightStatusBar', `@bool/${BOOL_NAME}`],
       ['android:windowLightNavigationBar', `@bool/${BOOL_NAME}`],
+      ['android:enforceNavigationBarContrast', 'false'],
     ];
     for (const [name, itemValue] of items) {
       cfg.modResults = AndroidConfig.Styles.assignStylesValue(cfg.modResults, {
