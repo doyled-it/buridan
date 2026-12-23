@@ -15,10 +15,11 @@
 // The generated native projects end up in `<outDir>/ws/app/android` and `<outDir>/ws/app/ios`.
 // `BURIDAN_DEV_RELAY` (read by plugins/with-dev-network.js) is passed through from the environment
 // as it is; the wrapper scripts set it only for `--dev-relay`.
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyAround } from './copy-around.mjs';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(appRoot, '..');
@@ -92,19 +93,13 @@ const skip = (root) => (src) => {
   const top = rel.split(path.sep)[0];
   return !['.scratch', 'android', 'ios', '.expo', 'test', 'coverage'].includes(top);
 };
-cpSync(path.join(repoRoot, 'core'), path.join(ws, 'core'), {
-  recursive: true,
-  verbatimSymlinks: true,
-  filter: skip(path.join(repoRoot, 'core')),
+// The output folder may sit inside either tree (by default it is app/.scratch), and `cpSync` refuses to
+// copy a folder into its own subfolder, so `copyAround` leaves the output folder out as it copies.
+copyAround(path.join(repoRoot, 'core'), path.join(ws, 'core'), {
+  avoid: out,
+  keep: skip(path.join(repoRoot, 'core')),
 });
-// The app folder is copied entry by entry: the scratch folder usually sits inside it, and Node's
-// cpSync refuses to copy a folder into its own subfolder before the filter is consulted.
-mkdirSync(path.join(ws, 'app'), { recursive: true });
-for (const entry of readdirSync(appRoot)) {
-  const src = path.join(appRoot, entry);
-  if (!skip(appRoot)(src)) continue;
-  cpSync(src, path.join(ws, 'app', entry), { recursive: true, verbatimSymlinks: true });
-}
+copyAround(appRoot, path.join(ws, 'app'), { avoid: out, keep: skip(appRoot) });
 
 const args = ['node_modules/expo/bin/cli', 'prebuild', '--no-install', '--clean'];
 if (platform !== 'all') args.push('--platform', platform);
