@@ -361,6 +361,17 @@ describe('the add controls, starter link and navigation', () => {
     expect(ReactNative.findNodeHandle(fab as never)).toBeDefined();
   });
 
+  it('the search field is a search bar: a magnifier, the placeholder inside the field, no label above', async () => {
+    setPlatform('android', '15');
+    await openIdeas();
+    const input = screen.getByTestId('search-input');
+    expect(input.props.placeholder).toBe(COPY.list.searchPlaceholder);
+    expect(input.props.accessibilityLabel).toBe(COPY.list.searchPlaceholder);
+    expect(screen.getByTestId('search-icon', { includeHiddenElements: true })).toBeTruthy();
+    // The words show once, inside the field (the accessible name is on the input, not a second text).
+    expect(screen.queryByText(COPY.list.searchPlaceholder)).toBeNull();
+  });
+
   it('the search bar shows on Android and on iOS before 26.1, and not with the system search tab', async () => {
     await openIdeas();
     expect(screen.getByTestId('search-input')).toBeTruthy();

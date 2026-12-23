@@ -142,6 +142,8 @@ describe('guessKind', () => {
 
   it('the highest unique score wins', () => {
     expect(guessKind('board game night')).toBe('do');
+    // The plural scores like the singular (the iOS simulator run saw Watch here: that was the form's fallback kind).
+    expect(guessKind('Board games')).toBe('do');
     expect(guessKind('Pizza and a pasta movie')).toBe('eat');
   });
 

@@ -259,6 +259,15 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   resume, focus, theme change) and throws when the template changes. `ThemedStatusBar` (root shell) sets the
   status bar style from the app theme on Android. `app/test/screens/android-layout.test.tsx`
   pins these, and scans every `SafeAreaView` in `app/src` for a top edge on Android.
+- Navigators follow the theme: `RootShell` wraps the stack in `ThemeProvider` with `navigationTheme(scheme)` and sets
+  `contentStyle: sceneStyle(scheme)` (`app/src/shell/nav-theme.ts`), so no scene, card container or tab scene shows
+  expo-router's default light grey in dark mode. A new navigator or stack needs the same. The starter sheet opens at
+  full height at large text (`starterSheetDetents` in `app/src/shell/sheet-options.ts`).
+- iOS form sheets: `KeyboardAvoidingView` measures against the wrong origin inside a sheet, so `FormScreen` pads
+  itself with `useKeyboardCover()` (`app/src/ui/keyboard-padding.ts`) and Android keeps `KeyboardAvoidingView`. The
+  toast lifts above the iOS tab bar from `useToastAnchor()` (measured gap plus the safe-area inset the tab screen
+  sees). A dirty or saving form holds against the iOS swipe down through `usePreventRemove` in `useIdeaForm`; the
+  callback shows the same discard alert as Close and `finish()` lifts the hold before `router.back()`.
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
   form, fonts or the release build.

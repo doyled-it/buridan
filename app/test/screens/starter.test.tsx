@@ -15,6 +15,7 @@ import { orderStarter } from '../../src/ideas/starter-model';
 import { LaunchProvider } from '../../src/runtime/session-context';
 import type { Launch } from '../../src/runtime/launch';
 import { ThemeProvider } from '../../src/theme/theme';
+import { typeScale } from '../../src/theme/tokens';
 import { ToastHost } from '../../src/ui/ToastHost';
 import { createFakeSession, SELF_DEVICE } from '../support/fake-session';
 import type { FakeSession } from '../support/fake-session';
@@ -335,6 +336,22 @@ describe('the starter stack', () => {
     expect(screen.getByTestId('starter-card').props.accessibilityLabel).toMatch(/^Card 1 of 40\. /);
     await press('starter-keep');
     expect(screen.getByText('Idea 2 of 40 · 1 kept')).toBeTruthy();
+  });
+
+  it('at font scale 2 the card name keeps the heading size at normal text', async () => {
+    mockFontScale(1);
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    const normal = StyleSheet.flatten(screen.getByTestId('starter-name').props.style).fontSize;
+    expect(normal).toBe(typeScale.xxl);
+  });
+
+  it('at font scale 2 the card name is the title size', async () => {
+    mockFontScale(2);
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    const large = StyleSheet.flatten(screen.getByTestId('starter-name').props.style).fontSize;
+    expect(large).toBe(typeScale.lg);
   });
 
   it('at font scale 2 the buttons stay on screen and the card text wraps', async () => {

@@ -17,7 +17,7 @@ import {
   type MutableRefObject,
 } from 'react';
 import { Alert, BackHandler } from 'react-native';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, usePreventRemove, useRouter } from 'expo-router';
 import { useToast } from '../ui/ToastHost';
 import { useCapabilities } from './capabilities';
 import { addedToast, COPY } from './copy';
@@ -80,7 +80,6 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   const session = useIdeasSession();
   const caps = useCapabilities();
   const router = useRouter();
-  const navigation = useNavigation();
   const toast = useToast();
 
   const [state, rawDispatch] = useReducer(formReducer, key, (k) => {
@@ -104,8 +103,8 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   const readOnly = !mayWrite || readOnlyHit;
 
   // Latest values for the callbacks that outlive a render (the back button, the toast actions).
-  const latest = useRef({ router, toast, navigation });
-  latest.current = { router, toast, navigation };
+  const latest = useRef({ router, toast });
+  latest.current = { router, toast };
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -116,11 +115,18 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
     else clearDraft(key);
   }, [state, key]);
 
-  // iOS: a dirty sheet cannot be dragged down (the native modalInPresentation), so the prompt is the
-  // only way out. Android's card ignores it harmlessly. While a write runs the form is held too.
-  useEffect(() => {
-    latest.current.navigation.setOptions({ gestureEnabled: !dirty && !busy });
-  }, [dirty, busy]);
+  // iOS: a dirty sheet (or one with a write running) holds against the swipe down. The native dismiss is
+  // cancelled and the navigator calls back, and the callback asks the same discard question as Close
+  // and the Android back button, instead of the sheet silently refusing. `leaving` lifts the hold once
+  // the user has chosen to go (Discard, or a save that finished), or the navigator would stop the
+  // `router.back()` too. Android's card gets the same hold, harmlessly: its back button is handled below.
+  const [leaving, setLeaving] = useState(false);
+  const onPrevented = useRef<() => void>(() => undefined);
+  const disablePrevention = usePreventRemove((dirty || busy) && !leaving, () =>
+    onPrevented.current(),
+  );
+  const leave = useRef(disablePrevention);
+  leave.current = disablePrevention;
 
   const begin = useCallback((): boolean => {
     if (inFlight.current) return false;
@@ -136,6 +142,8 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   const finish = useCallback((): void => {
     closed.current = true;
     clearDraft(key);
+    setLeaving(true);
+    leave.current();
     latest.current.router.back();
   }, [key]);
 
@@ -182,6 +190,9 @@ export function useIdeaForm(key: string, init: () => FormState): IdeaForm {
   };
   const closeRef = useRef(close);
   closeRef.current = close;
+  onPrevented.current = () => {
+    if (!inFlight.current) close();
+  };
 
   // The Android back button asks the same question. A clean form lets the system go back; a running
   // write holds the form. Only while this screen is focused, so a screen opened over it keeps its own back.

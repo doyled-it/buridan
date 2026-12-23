@@ -37,7 +37,15 @@ jest.mock('expo-router', () => {
   Stack.Protected = ({ guard, children }: { guard: boolean; children?: ReactNode }) =>
     R.createElement(V, { testID: `protected-${String(guard)}` }, children);
   Stack.Screen = ({ name }: { name: string }) => R.createElement(T, null, `screen:${name}`);
-  return { Stack, useRouter: () => mockRouter, router: mockRouter };
+  const ThemeProvider = ({ children }: { children?: ReactNode }) =>
+    R.createElement(R.Fragment, null, children);
+  return {
+    Stack,
+    ThemeProvider,
+    DefaultTheme: { fonts: {} },
+    useRouter: () => mockRouter,
+    router: mockRouter,
+  };
 });
 
 beforeEach(() => {

@@ -68,6 +68,7 @@ export function ToastHost({
   const hostRef = useRef<ViewRef | null>(null);
   const [hostBottom, setHostBottom] = useState<number | null>(null);
   const anchor = useSyncExternalStore(toastAnchor.subscribe, toastAnchor.get);
+  const tabInset = useSyncExternalStore(toastAnchor.subscribe, toastAnchor.getInset);
   const reducedMotion = useReducedMotion();
   const largeText = useLargeText();
   const [active, setActive] = useState<Active | null>(null);
@@ -142,13 +143,15 @@ export function ToastHost({
   };
 
   // Android is edge-to-edge: the toast must clear the system navigation bar, and over a tab screen the
-  // native tab bar too (the screen's bottom edge is the tab bar's top edge).
+  // native tab bar too (the screen's bottom edge is the tab bar's top edge). On iOS the toast clears the
+  // tab bar over a tab screen only: the larger of the gap below the screen and the inset it sees.
+  const gap = anchor !== null && hostBottom !== null ? Math.max(0, hostBottom - anchor) : null;
   const lift =
-    Platform.OS !== 'android'
-      ? 0
-      : anchor !== null && hostBottom !== null
-        ? Math.max(0, hostBottom - anchor)
-        : bottomInset;
+    Platform.OS === 'android'
+      ? (gap ?? bottomInset)
+      : anchor !== null
+        ? Math.max(gap ?? 0, tabInset)
+        : 0;
 
   const { colors } = theme;
   const hasAction = active?.onAction != null;
@@ -160,7 +163,6 @@ export function ToastHost({
         ref={hostRef}
         style={{ flex: 1 }}
         onLayout={() => {
-          if (Platform.OS !== 'android') return;
           hostRef.current?.measureInWindow((_x, y, _w, h) => {
             if (h > 0) setHostBottom(y + h);
           });

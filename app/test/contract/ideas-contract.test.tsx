@@ -78,14 +78,13 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
-const mockSetOptions = jest.fn();
 const mockParams: { current: Record<string, string | string[]> } = { current: {} };
 jest.mock('expo-router', () => {
   const R = jest.requireActual<typeof import('react')>('react');
   return {
     useRouter: () => ({ push: mockPush, back: mockBack }),
     useLocalSearchParams: () => mockParams.current,
-    useNavigation: () => ({ setOptions: mockSetOptions }),
+    usePreventRemove: () => jest.fn(),
     useFocusEffect: (cb: () => void) => {
       R.useEffect(() => cb(), [cb]);
     },

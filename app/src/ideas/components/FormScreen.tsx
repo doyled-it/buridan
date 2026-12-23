@@ -10,6 +10,7 @@ import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
+import { useKeyboardCover } from '../../ui/keyboard-padding';
 import { announce } from '../../ui/feedback';
 import { COPY } from '../copy';
 
@@ -61,15 +62,25 @@ export function FormScreen(p: {
   footer?: ReactNode;
 }): ReactElement {
   const theme = useTheme();
+  const cover = useKeyboardCover();
+  // iOS: with the keyboard up the sheet's bottom is the window's bottom, so the keyboard's own height is
+  // the whole padding and the home-indicator inset is dropped (the keyboard already covers that strip).
+  const iosEdges = cover === null ? (['bottom'] as const) : ([] as const);
+  const Body = Platform.OS === 'ios' ? View : KeyboardAvoidingView;
+  const bodyProps =
+    Platform.OS === 'ios'
+      ? { style: { flex: 1, paddingBottom: cover ?? 0 } }
+      : { style: { flex: 1 }, behavior: 'padding' as const };
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
       // The iOS form sheet has no status bar behind it; Android draws full screen.
-      edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
+      edges={Platform.OS === 'ios' ? iosEdges : ['top', 'bottom']}
     >
-      {/* Padding on both platforms: Android is edge-to-edge (targetSdk 36), so the window no longer
-          resizes for the keyboard and the footer would stay under it. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {/* Android is edge-to-edge (targetSdk 36), so the window no longer resizes for the keyboard and the
+          footer would stay under it: KeyboardAvoidingView pads there. On iOS that component measures
+          against the wrong origin inside a sheet (see ui/keyboard-padding.ts), so the sheet pads itself. */}
+      <Body testID="form-body" {...bodyProps}>
         <View
           style={{
             flexDirection: 'row',
@@ -117,7 +128,7 @@ export function FormScreen(p: {
             {p.footer}
           </View>
         ) : null}
-      </KeyboardAvoidingView>
+      </Body>
     </SafeAreaView>
   );
 }
