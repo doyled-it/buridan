@@ -2,7 +2,8 @@
 // notification (the Ideas and Search tabs, the starter check, the starter stack) used to rebuild and
 // re-sort it; they now share one array per snapshot. The snapshot object is the adapter's one per
 // version (`session.ts`), and the model behind it is mutated in place, so the cache is keyed on the
-// snapshot and never on the model.
+// snapshot and never on the model. The list is fixed on the first read of a snapshot, so call it with
+// the current snapshot (a snapshot kept across a notification may be read for the first time too late).
 
 import { listIdeas } from '@buridan/core';
 import type { IdeaView } from '@buridan/core';
