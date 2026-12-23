@@ -1,7 +1,7 @@
 // Task 26: Save, discard, errors, delete and Change kind in the add and edit form. The routes run over
 // the fake session (a real DraftWriter and the real data model), with expo-router replaced by spies.
 // The form is a native sheet in the app; here only what it asks of the router is observable: `back`,
-// `push` and `setOptions({ gestureEnabled })`.
+// `push` and `usePreventRemove`.
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Alert, BackHandler, Linking, Platform } from 'react-native';
@@ -33,14 +33,15 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
-const mockSetOptions = jest.fn();
+const mockDisablePrevention = jest.fn();
+const mockPreventRemove = jest.fn((_prevent: boolean, _cb?: () => void) => mockDisablePrevention);
 const mockParams: { current: Record<string, string | string[]> } = { current: {} };
 jest.mock('expo-router', () => {
   const R = jest.requireActual<typeof import('react')>('react');
   return {
     useRouter: () => ({ back: mockBack, push: mockPush }),
     useLocalSearchParams: () => mockParams.current,
-    useNavigation: () => ({ setOptions: mockSetOptions }),
+    usePreventRemove: (prevent: boolean, cb?: () => void) => mockPreventRemove(prevent, cb),
     useFocusEffect: (cb: () => void) => {
       R.useEffect(() => cb(), [cb]);
     },
@@ -507,13 +508,15 @@ describe('a session that cannot write', () => {
 });
 
 describe('leaving the form', () => {
-  it('a dirty form blocks the swipe-down and shows the discard prompt with the two buttons', async () => {
+  const lastPrevent = (): boolean | undefined => mockPreventRemove.mock.lastCall?.[0];
+
+  it('a dirty form holds the sheet and shows the discard prompt with the two buttons', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await openNew();
     // Clean: the sheet can be dragged down.
-    expect(mockSetOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
+    expect(lastPrevent()).toBe(false);
     await typeName('Thai takeout');
-    expect(mockSetOptions).toHaveBeenLastCalledWith({ gestureEnabled: false });
+    expect(lastPrevent()).toBe(true);
     await fireEvent.press(screen.getByRole('button', { name: COPY.extra.closeForm }));
     expect(alert).toHaveBeenCalledTimes(1);
     expect(alert.mock.calls[0]?.[0]).toBe(COPY.discard.title);
@@ -524,7 +527,28 @@ describe('leaving the form', () => {
     expect(mockBack).not.toHaveBeenCalled();
     // Emptying the name makes it clean again.
     await typeName('');
-    expect(mockSetOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
+    expect(lastPrevent()).toBe(false);
+  });
+
+  it('a swipe down on a dirty form asks the same discard question, and Discard lets it go', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await openNew();
+    await typeName('Thai takeout');
+    // The native swipe is cancelled and the navigator reports it through the prevent-remove callback.
+    const onPrevented = mockPreventRemove.mock.lastCall?.[1];
+    expect(onPrevented).toBeDefined();
+    await act(async () => onPrevented?.());
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert.mock.calls[0]?.[0]).toBe(COPY.discard.title);
+    expect(mockBack).not.toHaveBeenCalled();
+    const discard = alertButtons().find((b) => b.text === COPY.discard.action);
+    await act(async () => discard?.onPress?.());
+    // Prevention is lifted before the sheet goes, or the navigator would stop it again.
+    expect(mockDisablePrevention).toHaveBeenCalledTimes(1);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockDisablePrevention.mock.invocationCallOrder[0]).toBeLessThan(
+      mockBack.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('Keep editing returns to the form with the text intact', async () => {
