@@ -12,6 +12,11 @@ export class NodeSqlDb implements SqlDb {
   readonly writeLog: string[] = [];
   /** How many statements the last transaction ran (injected failures included). */
   lastTransactionStatements = 0;
+  /**
+   * Every call that would cross the native bridge on a phone: each `run`, `all` and `exec`, in or
+   * out of a transaction, plus the BEGIN and COMMIT (or ROLLBACK) of each transaction.
+   */
+  totalStatements = 0;
   private tail: Promise<unknown> = Promise.resolve();
   private failAt: number | null = null;
 
@@ -47,17 +52,22 @@ export class NodeSqlDb implements SqlDb {
 
   run(sql: string, params?: SqlParam[]): Promise<void> {
     return this.enqueue(() => {
+      this.totalStatements += 1;
       this.writeLog.push(sql);
       this.runRaw(sql, params);
     });
   }
 
   all<T>(sql: string, params?: SqlParam[]): Promise<T[]> {
-    return this.enqueue(() => this.allRaw<T>(sql, params));
+    return this.enqueue(() => {
+      this.totalStatements += 1;
+      return this.allRaw<T>(sql, params);
+    });
   }
 
   exec(sql: string): Promise<void> {
     return this.enqueue(() => {
+      this.totalStatements += 1;
       this.writeLog.push(sql);
       this.raw.exec(sql);
     });
@@ -66,6 +76,7 @@ export class NodeSqlDb implements SqlDb {
   transaction<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
     return this.enqueue(async () => {
       this.writeLog.push('transaction');
+      this.totalStatements += 2;
       this.lastTransactionStatements = 0;
       const afterStatement = (): void => {
         this.lastTransactionStatements += 1;
@@ -76,10 +87,12 @@ export class NodeSqlDb implements SqlDb {
       };
       const tx: SqlTx = {
         run: async (sql, params) => {
+          this.totalStatements += 1;
           this.runRaw(sql, params);
           afterStatement();
         },
         all: async <R>(sql: string, params?: SqlParam[]) => {
+          this.totalStatements += 1;
           const rows = this.allRaw<R>(sql, params);
           afterStatement();
           return rows;
