@@ -12,6 +12,7 @@ import type { Launch } from '../../src/runtime/launch';
 import { RootShell, routeGuards } from '../../src/shell/RootShell';
 import Tonight from '../../src/app/(tabs)/tonight';
 import History from '../../src/app/(tabs)/history';
+import { colors } from '../../src/theme/colors.generated';
 import { ThemeProvider } from '../../src/theme/theme';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { COPY } from '../../src/ideas/copy';
@@ -42,14 +43,38 @@ jest.mock('react-native/Libraries/Components/StatusBar/StatusBar', () => {
 jest.mock('expo-router', () => {
   const { Text: T, View: V } = jest.requireActual<typeof import('react-native')>('react-native');
   const R = jest.requireActual<typeof import('react')>('react');
-  const Stack = ({ children }: { children?: ReactNode }) =>
-    R.createElement(V, { testID: 'stack' }, children);
+  const Stack = ({
+    children,
+    screenOptions,
+  }: {
+    children?: ReactNode;
+    screenOptions?: { contentStyle?: { backgroundColor?: string } };
+  }) =>
+    R.createElement(
+      V,
+      { testID: 'stack', accessibilityHint: screenOptions?.contentStyle?.backgroundColor ?? '' },
+      children,
+    );
   Stack.Protected = ({ guard, children }: { guard: boolean; children?: ReactNode }) =>
     R.createElement(V, { testID: `protected-${String(guard)}` }, children);
   Stack.Screen = ({ name }: { name: string }) => R.createElement(T, null, `screen:${name}`);
   const Link = ({ href, children }: { href: string; children?: ReactNode }) =>
     R.createElement(T, { accessibilityRole: 'link', accessibilityHint: href }, children);
-  return { Stack, Link };
+  // The navigation theme provider shows the background colour it was given.
+  const ThemeProvider = ({
+    value,
+    children,
+  }: {
+    value: { colors: { background: string } };
+    children?: ReactNode;
+  }) =>
+    R.createElement(
+      V,
+      { testID: 'nav-theme', accessibilityHint: value.colors.background },
+      children,
+    );
+  const DefaultTheme = { fonts: {} };
+  return { Stack, Link, ThemeProvider, DefaultTheme };
 });
 
 jest.mock('expo-router/native-tabs', () => {
@@ -123,6 +148,15 @@ describe('the root layout', () => {
     } finally {
       Platform.OS = saved;
     }
+  });
+
+  it('the navigators get the token theme, so no scene is light grey in dark mode', async () => {
+    mockFontsReady = true;
+    await render(shell('normal'));
+    // The test runtime reports a light colour scheme.
+    expect(screen.getByTestId('nav-theme').props.accessibilityHint).toBe(colors.light.bg);
+    expect(screen.getByTestId('stack').props.accessibilityHint).toBe(colors.light.bg);
+    expect(within(screen.getByTestId('nav-theme')).getByTestId('stack')).toBeTruthy();
   });
 
   it('routeGuards opens onboarding only while the phone has no name yet', () => {
