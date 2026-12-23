@@ -8,9 +8,10 @@ import { Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
 import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
-import { ThemeProvider, useTheme } from '../theme/theme';
+import { ThemeProvider, useLargeText, useTheme } from '../theme/theme';
 import { ToastHost } from '../ui/ToastHost';
 import { navigationTheme, sceneStyle } from './nav-theme';
+import { starterSheetDetents } from './sheet-options';
 import { ThemedStatusBar } from './ThemedStatusBar';
 
 /** Which Stack groups are reachable. Pure, so a test reads the values without a navigator. */
@@ -54,6 +55,11 @@ const labelsScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = form
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot);
   const { scheme } = useTheme();
+  const large = useLargeText();
+  const starterOptions: ComponentProps<typeof Stack.Screen>['options'] =
+    Platform.OS === 'ios'
+      ? { ...formScreenOptions, sheetAllowedDetents: starterSheetDetents(large) }
+      : formScreenOptions;
   // Only routes that exist are declared; a screen for a missing file would warn. The navigation theme
   // and `contentStyle` paint every scene with the `bg` token (light and dark), so no transition shows
   // the navigator's own default (light grey) behind a screen.
@@ -68,7 +74,7 @@ function Routes(): ReactElement {
           <Stack.Screen name="idea/new" options={formScreenOptions} />
           <Stack.Screen name="idea/[id]" options={formScreenOptions} />
           <Stack.Screen name="labels" options={labelsScreenOptions} />
-          <Stack.Screen name="starter" options={formScreenOptions} />
+          <Stack.Screen name="starter" options={starterOptions} />
         </Stack.Protected>
       </Stack>
     </NavigationThemeProvider>

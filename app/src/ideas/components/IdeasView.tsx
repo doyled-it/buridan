@@ -273,7 +273,15 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
           <AppText variant="heading" accessibilityRole="header">
             {COPY.list.title}
           </AppText>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.space[2],
+              // When the pair wraps under a large title, space-between leaves it at the start.
+              marginLeft: 'auto',
+            }}
+          >
             {starterLeft ? (
               <Button
                 testID="starter-link"

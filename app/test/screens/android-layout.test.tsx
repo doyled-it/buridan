@@ -113,6 +113,23 @@ describe('the Ideas screen on Android', () => {
   });
 });
 
+describe('the Ideas header on iOS', () => {
+  it('keeps the Starter ideas link and the plus at the right edge when they wrap under the title', async () => {
+    Platform.OS = 'ios';
+    await renderWithSession(
+      <ThemeProvider scheme="light">
+        <ToastHost>
+          <Ideas />
+        </ToastHost>
+      </ThemeProvider>,
+      createFakeSession(),
+    );
+    // A wrapped flex row with space-between leaves a lone item at the start; auto margin pushes it right.
+    const group = screen.getByTestId('add-idea').parent;
+    expect(StyleSheet.flatten(group?.props.style).marginLeft).toBe('auto');
+  });
+});
+
 describe('the first launch screen on Android', () => {
   it('keeps every inset and pads for the keyboard, so Start our list stays above it', async () => {
     Platform.OS = 'android';
