@@ -138,13 +138,14 @@ describe('Buri', () => {
     );
     const compact = (d: string): string => d.replace(/([A-Z]) /g, '$1');
     const mane = /d="(M [^"]*L 160 84 L166 74[^"]*)"/.exec(svg);
-    expect(mane).not.toBeNull();
+    const maneD = mane?.[1] ?? '';
+    expect(maneD).not.toBe('');
     // One path, not a tuft plus a separate neck strip: it starts in the forelock (x below 150).
-    expect(Number(/^M ([\d.]+)/.exec(mane![1])![1])).toBeLessThan(150);
+    expect(Number(/^M ([\d.]+)/.exec(maneD)?.[1])).toBeLessThan(150);
     for (const scheme of ['light', 'dark'] as const) {
       jest.spyOn(ReactNative, 'useColorScheme').mockReturnValue(scheme);
       await render(<Buri pose="empty" size={220} accessibilityLabel={`Buri ${scheme}`} />);
-      expect(compact(JSON.stringify(screen.toJSON()))).toContain(compact(mane![1]));
+      expect(compact(JSON.stringify(screen.toJSON()))).toContain(compact(maneD));
       jest.restoreAllMocks();
     }
   });
