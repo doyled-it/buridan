@@ -110,7 +110,11 @@ between two equally good haystacks.
   `receiver-codec.ts` (the only place wire items reach the data model), the write helpers
   `solo-writer.ts` and `prepairing-outbox.ts`, and `initial-sync.ts` (the joiner's first state).
   Ports are in `ports.ts`: `SyncTransport` for the relay socket and `Store.loadSync`,
-  `Store.loadSolo` and `Store.commit` for the disk. The signing key never enters the client; it
+  `Store.loadSolo`, `Store.loadSoloHead` and `Store.commit` for the disk. A solo write commits
+  `StoreBatch.soloAppend` (a constant number of statements); only the pre-pairing outbox replaces the
+  whole record with `solo`. The app session adds a saved solo op to its model with `applySoloOp`
+  instead of replaying the record. `SOLO_BENCH=1 pnpm --filter @buridan/core exec vitest run
+test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. The signing key never enters the client; it
   only calls `Keys.sign`.
 - The two-client sync simulation is `relay/test/sim/sync-phone.ts` (a phone per boot, with
   kill and reboot) with `relay/test/sync-sim*.test.ts` (`sync-sim.test.ts` for convergence and

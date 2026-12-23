@@ -14,7 +14,7 @@ import type { Roster } from '../ops';
 import { applyOp, createState } from '../state';
 import type { ModelState } from '../state';
 import { isDataOpType, toModelOp } from './model-bridge';
-import type { PersistedSolo } from './ports';
+import type { PersistedPrePairingOp, PersistedSolo } from './ports';
 
 export type SoloModel = {
   model: ModelState;
@@ -24,6 +24,34 @@ export type SoloModel = {
   skipped: number;
 };
 
+/**
+ * Applies one stored solo op to `model` in place, the same way `modelFromSolo` replays it:
+ * `applied` is false for an op that did not convert or did not apply (it is left out of the model).
+ * An app that has just saved an op calls this instead of replaying the whole record.
+ */
+export function applySoloOp(
+  model: ModelState,
+  selfDeviceId: Uint8Array,
+  o: PersistedPrePairingOp,
+): { applied: boolean } {
+  if (!isDataOpType(o.opType)) return { applied: false };
+  const self = bytesToHex(selfDeviceId);
+  const m = toModelOp({
+    device: self,
+    counter: o.counter,
+    hlc: o.hlc,
+    opType: o.opType,
+    flags: 0,
+    vv: [],
+    payload: utf8ToBytes(o.payload),
+  });
+  if (!m.ok) return { applied: false };
+  const roster: Roster = (device) => (device === self ? 0 : undefined);
+  const r = applyOp(model, m.op, roster);
+  // `unsupported` is kept by the model (a newer app version may read it), so it is not skipped.
+  return { applied: !(r.status === 'rejected' || r.status === 'ignored') };
+}
+
 export function modelFromSolo(rec: PersistedSolo | null, selfDeviceId: Uint8Array): SoloModel {
   const model = createState();
   let top = 0n;
@@ -31,31 +59,9 @@ export function modelFromSolo(rec: PersistedSolo | null, selfDeviceId: Uint8Arra
   if (rec === null) return { model, hlc: new HlcClock(0n), skipped };
 
   if (isHlc(rec.hlc)) top = rec.hlc;
-  const self = bytesToHex(selfDeviceId);
-  const roster: Roster = (device) => (device === self ? 0 : undefined);
-
   for (const o of rec.ops) {
     if (isHlc(o.hlc) && o.hlc > top) top = o.hlc;
-    if (!isDataOpType(o.opType)) {
-      skipped += 1;
-      continue;
-    }
-    const m = toModelOp({
-      device: self,
-      counter: o.counter,
-      hlc: o.hlc,
-      opType: o.opType,
-      flags: 0,
-      vv: [],
-      payload: utf8ToBytes(o.payload),
-    });
-    if (!m.ok) {
-      skipped += 1;
-      continue;
-    }
-    const r = applyOp(model, m.op, roster);
-    // `unsupported` is kept by the model (a newer app version may read it), so it is not skipped.
-    if (r.status === 'rejected' || r.status === 'ignored') skipped += 1;
+    if (!applySoloOp(model, selfDeviceId, o).applied) skipped += 1;
   }
   return { model, hlc: new HlcClock(top), skipped };
 }

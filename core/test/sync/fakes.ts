@@ -14,6 +14,7 @@ import type {
   PersistedOutboxEntry,
   PersistedPairing,
   PersistedSolo,
+  PersistedSoloHead,
   PersistedSync,
   Random,
   Store,
@@ -146,6 +147,18 @@ export class FakeStore implements Store {
     return Promise.resolve(rec ? this.dup(rec) : null);
   }
 
+  loadSoloHead(deviceId: Uint8Array): Promise<PersistedSoloHead | null> {
+    const rec = this.solos.get(bytesToHex(deviceId));
+    if (!rec) return Promise.resolve(null);
+    const head: PersistedSoloHead = {
+      deviceId: rec.deviceId,
+      localCounter: rec.localCounter,
+      hlc: rec.hlc,
+    };
+    if (rec.sealedInto !== undefined) head.sealedInto = rec.sealedInto;
+    return Promise.resolve(this.dup(head));
+  }
+
   commit(batch: StoreBatch): Promise<void> {
     // Stage everything on copies and swap in one step: the stored state is never half-written.
     let nextRecord = this.record;
@@ -163,6 +176,31 @@ export class FakeStore implements Store {
     if (batch.solo) {
       nextSolos = new Map(this.solos);
       nextSolos.set(bytesToHex(batch.solo.deviceId), this.dup(batch.solo));
+    }
+    if (batch.solo && batch.soloAppend) {
+      return Promise.reject(new TypeError('a batch carries a solo record or a solo append'));
+    }
+    if (batch.soloAppend) {
+      const a = batch.soloAppend;
+      const key = bytesToHex(a.deviceId);
+      const rec = this.solos.get(key);
+      if (rec?.sealedInto !== undefined) return Promise.reject(new Error('solo record is sealed'));
+      if ((rec?.localCounter ?? 0n) !== a.fromCounter) {
+        return Promise.reject(new Error('solo record is not at the append counter'));
+      }
+      const ordered =
+        a.ops.length > 0 &&
+        a.fromCounter + BigInt(a.ops.length) === a.localCounter &&
+        a.ops.every((o, i) => o.counter === a.fromCounter + BigInt(i + 1));
+      if (!ordered)
+        return Promise.reject(new RangeError('solo append does not match its counters'));
+      nextSolos = new Map(this.solos);
+      nextSolos.set(key, {
+        deviceId: this.dup(a.deviceId),
+        localCounter: a.localCounter,
+        hlc: a.hlc,
+        ops: [...(rec?.ops ?? []), ...this.dup(a.ops)],
+      });
     }
     const failure = this.failure;
     if (failure) {
