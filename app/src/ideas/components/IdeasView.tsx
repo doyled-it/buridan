@@ -24,7 +24,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ideaView, listIdeas } from '@buridan/core';
+import { ideaView } from '@buridan/core';
 import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
@@ -41,6 +41,7 @@ import { useCapabilities } from '../capabilities';
 import { useIdeasSession, useSnapshot } from '../session';
 import { remainingCards } from '../starter-model';
 import { useSkippedKeys } from '../starter-skipped';
+import { liveIdeasFor } from '../live-ideas';
 import { useIdeasList } from '../use-ideas-list';
 import { usePendingSaves } from '../use-pending-saves';
 import { deleteIdea, restoreIdea, setReaction } from '../write-flow';
@@ -174,7 +175,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     () =>
       caps.canAdd &&
       skippedKeys !== null &&
-      remainingCards(listIdeas(model), skippedKeys).length > 0,
+      remainingCards(liveIdeasFor(snapshot), skippedKeys).length > 0,
     [caps.canAdd, skippedKeys, snapshot.version],
   );
 

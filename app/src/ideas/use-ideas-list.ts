@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { listLabels } from '@buridan/core';
 import type { Kind } from '@buridan/core';
 import { COPY, noResults } from './copy';
-import { deriveRows, describeNoResults, listState, pruneFilters } from './derive';
+import { deriveRows, describeNoResults, listStateFrom, pruneFilters } from './derive';
+import { liveIdeasFor } from './live-ideas';
 import type { Filters, IdeaRow } from './derive';
 import { needsOnboarding, useSnapshot } from './session';
 import { createQueryStore } from './query-store';
@@ -57,7 +58,7 @@ export interface IdeasList {
   toggleLabel(id: string): void;
   setQuery(q: string): void;
   clear(): void;
-  state: ReturnType<typeof listState> | 'loading';
+  state: ReturnType<typeof listStateFrom> | 'loading';
   noResultsText: string | null;
 }
 
@@ -95,13 +96,16 @@ export function useIdeasList(scope: 'tab' | 'search' = 'tab'): IdeasList {
   }, [narrow, filters.labelIds, storedLabels]);
 
   const loading = needsOnboarding(snapshot.boot);
+  // The live ideas are built once per notification and shared with every other screen (live-ideas.ts);
+  // the state comes from the row count, so it costs nothing beyond the rows.
+  const live = useMemo(() => (loading ? [] : liveIdeasFor(snapshot)), [snapshot, loading]);
   const rows = useMemo(
-    () => (loading ? [] : deriveRows(model, slot, filters)),
-    [version, slot, filters, loading],
+    () => (loading ? [] : deriveRows(model, slot, filters, live)),
+    [live, slot, filters, loading],
   );
   const state = useMemo<IdeasList['state']>(
-    () => (loading ? 'loading' : listState(model, filters)),
-    [version, filters, loading],
+    () => (loading ? 'loading' : listStateFrom(live.length, rows.length)),
+    [live, rows, loading],
   );
 
   const noResultsText = useMemo(() => {

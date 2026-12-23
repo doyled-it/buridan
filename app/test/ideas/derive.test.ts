@@ -1,10 +1,11 @@
-import { opKey } from '@buridan/core';
+import { listIdeas, opKey } from '@buridan/core';
 import type { FieldName, FieldValue, Kind, Reaction } from '@buridan/core';
 import {
   createQueryStore,
   describeNoResults,
   deriveRows,
   listState,
+  listStateFrom,
   normalizeForSearch,
   pruneFilters,
 } from '../../src/ideas/derive';
@@ -199,6 +200,22 @@ describe('filters and states', () => {
     expect(listState(s.model(), { ...NONE, kind: 'eat' })).toBe('list');
     expect(listState(s.model(), { ...NONE, kind: 'watch' })).toBe('no_results');
     expect(listState(s.model(), { ...NONE, query: 'zzz' })).toBe('no_results');
+  });
+
+  it('listStateFrom and the shared live list agree with listState and the unshared rows', async () => {
+    const s = createFakeSession();
+    await add(s, 'eat', { name: 'Pizza' });
+    await add(s, 'watch', { name: 'Heat' });
+    const live = listIdeas(s.model());
+    for (const f of [NONE, { ...NONE, kind: 'eat' as const }, { ...NONE, query: 'zzz' }]) {
+      const rows = deriveRows(s.model(), 0, f, live);
+      expect(rows).toEqual(deriveRows(s.model(), 0, f));
+      expect(listStateFrom(live.length, rows.length)).toBe(listState(s.model(), f, live));
+      expect(listState(s.model(), f, live)).toBe(listState(s.model(), f));
+    }
+    expect(listStateFrom(0, 0)).toBe('empty');
+    expect(listStateFrom(3, 0)).toBe('no_results');
+    expect(listStateFrom(3, 2)).toBe('list');
   });
 
   it('a deleted-only list is empty', async () => {
