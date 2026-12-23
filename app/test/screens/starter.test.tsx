@@ -402,13 +402,20 @@ describe('swipeAction', () => {
 });
 
 describe('the Ideas tab starter item', () => {
-  async function openIdeas(db: SqlDb) {
+  // The header item waits for the first idea (an empty list has Browse starter ideas instead), so the
+  // item tests open a list with one idea; the empty-state tests ask for none.
+  async function openIdeas(db: SqlDb, withIdea = true) {
+    const fake = createFakeSession();
+    if (withIdea) {
+      // A name no starter card has, so the card the test leaves in the pack stays unmatched.
+      fake.loadSaved((w) => [w.ideaCreate(Number(fake.nowMs()), 'do', { name: 'Visit grandma' })]);
+    }
     return renderWithSession(
       app(
         <Ideas />,
         launchOver(async () => db),
       ),
-      createFakeSession(),
+      fake,
     );
   }
 
@@ -439,14 +446,14 @@ describe('the Ideas tab starter item', () => {
 
   it('the empty state offers Browse starter ideas while cards remain', async () => {
     const { db } = createFakeDb();
-    await openIdeas(db);
+    await openIdeas(db, false);
     expect(await screen.findByRole('button', { name: COPY.empty.browseStarter })).toBeTruthy();
   });
 
   it('the empty state drops Browse starter ideas once every card is kept or skipped', async () => {
     const { db, rows } = createFakeDb();
     rows.set(SELF_DEVICE, new Set(STARTER_IDEAS.map((c) => c.key)));
-    await openIdeas(db);
+    await openIdeas(db, false);
     await act(async () => {
       await Promise.resolve();
     });

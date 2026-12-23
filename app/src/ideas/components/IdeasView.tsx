@@ -202,6 +202,11 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     [tab, pending, snapshot.version],
   );
 
+  // An empty list has nothing to filter and its own starter entry (Browse starter ideas), so the chips
+  // and the header's Starter ideas action wait for the first idea. A filter that leaves nothing is
+  // `no_results`, not empty, so its chips stay.
+  const listEmpty = list.state === 'empty';
+
   const starterLeft = useMemo(
     () =>
       caps.canAdd &&
@@ -313,7 +318,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
               marginLeft: 'auto',
             }}
           >
-            {starterLeft ? (
+            {starterLeft && !listEmpty ? (
               <Button
                 testID="starter-link"
                 variant="quiet"
@@ -327,7 +332,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
         </View>
       ) : null}
       {searchBar}
-      {tab ? (
+      {tab && !listEmpty ? (
         <FilterBar
           kind={list.filters.kind}
           onKind={list.setKind}

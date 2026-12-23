@@ -315,6 +315,48 @@ describe('the Ideas tab', () => {
   });
 });
 
+describe('the empty list', () => {
+  it.each([
+    ['android', '15'],
+    ['ios', '26.1'],
+  ] as const)(
+    'hides the filter chips and the Starter ideas action on %s, and keeps Add an idea and Browse starter ideas',
+    async (os, version) => {
+      setPlatform(os, version);
+      await openIdeas(createFakeSession({ partnerName: 'Alex' }));
+      expect(screen.getByTestId('empty-list')).toBeTruthy();
+      expect(screen.queryByTestId('filter-bar-row')).toBeNull();
+      expect(screen.queryByTestId('starter-link')).toBeNull();
+      expect(screen.getByRole('button', { name: COPY.extra.addIdea })).toBeTruthy();
+      expect(screen.getByRole('button', { name: COPY.empty.browseStarter })).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['android', '15'],
+    ['ios', '26.1'],
+  ] as const)('shows them once the first idea exists on %s', async (os, version) => {
+    setPlatform(os, version);
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await openIdeas(fake);
+    expect(screen.queryByTestId('filter-bar-row')).toBeNull();
+    await act(async () => {
+      await add(fake, 'eat', { name: 'Thai takeout' });
+    });
+    expect(screen.getByTestId('filter-bar-row')).toBeTruthy();
+    expect(screen.getByTestId('starter-link')).toBeTruthy();
+  });
+
+  it('keeps the chips when a filter leaves nothing, so the filter can be changed', async () => {
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await add(fake, 'eat', { name: 'Thai takeout' });
+    await openIdeas(fake);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Watch' }));
+    expect(screen.getByTestId('empty-no-results')).toBeTruthy();
+    expect(screen.getByTestId('filter-bar-row')).toBeTruthy();
+  });
+});
+
 describe('the add controls, starter link and navigation', () => {
   it('Android shows the FAB "Add idea" over a list with ideas, and it opens the form', async () => {
     const fake = createFakeSession({ partnerName: 'Alex' });
@@ -334,7 +376,9 @@ describe('the add controls, starter link and navigation', () => {
   });
 
   it('the Starter ideas item shows while starter cards remain and opens /starter', async () => {
-    await openIdeas();
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await add(fake, 'eat', { name: 'Thai takeout' });
+    await openIdeas(fake);
     await fireEvent.press(screen.getByTestId('starter-link'));
     expect(mockPush).toHaveBeenLastCalledWith('/starter');
   });
