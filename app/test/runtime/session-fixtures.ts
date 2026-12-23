@@ -57,6 +57,10 @@ export class NodeSqlDb implements SqlDb {
   readonly raw: RawDb;
   /** Every `run`, `exec` and `transaction`, in order. */
   readonly writeLog: string[] = [];
+  /** Every call that crosses the bridge on a phone: run, all, exec, and BEGIN plus COMMIT. */
+  statements = 0;
+  /** Rows the queries returned: what a full read of the solo record costs on top of its statements. */
+  rowsRead = 0;
   private tail: Promise<unknown> = Promise.resolve();
   private failAt: number | null = null;
 
@@ -82,25 +86,32 @@ export class NodeSqlDb implements SqlDb {
   }
 
   private allRaw<T>(sql: string, params?: SqlParam[]): T[] {
-    return this.raw
+    const rows = this.raw
       .prepare(sql)
       .all(...(params ?? []))
       .map((r) => normalize(r)) as T[];
+    this.rowsRead += rows.length;
+    return rows;
   }
 
   run(sql: string, params?: SqlParam[]): Promise<void> {
     return this.enqueue(() => {
+      this.statements += 1;
       this.writeLog.push(sql);
       this.runRaw(sql, params);
     });
   }
 
   all<T>(sql: string, params?: SqlParam[]): Promise<T[]> {
-    return this.enqueue(() => this.allRaw<T>(sql, params));
+    return this.enqueue(() => {
+      this.statements += 1;
+      return this.allRaw<T>(sql, params);
+    });
   }
 
   exec(sql: string): Promise<void> {
     return this.enqueue(() => {
+      this.statements += 1;
       this.writeLog.push(sql);
       this.raw.exec(sql);
     });
@@ -109,6 +120,7 @@ export class NodeSqlDb implements SqlDb {
   transaction<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
     return this.enqueue(async () => {
       this.writeLog.push('transaction');
+      this.statements += 2;
       let count = 0;
       const after = (): void => {
         count += 1;
@@ -119,10 +131,12 @@ export class NodeSqlDb implements SqlDb {
       };
       const tx: SqlTx = {
         run: async (sql, params) => {
+          this.statements += 1;
           this.runRaw(sql, params);
           after();
         },
         all: async <R>(sql: string, params?: SqlParam[]) => {
+          this.statements += 1;
           const rows = this.allRaw<R>(sql, params);
           after();
           return rows;

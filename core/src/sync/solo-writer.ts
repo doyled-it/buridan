@@ -4,14 +4,18 @@
 // (qr-pairing 6.2 step 7). The payload is kept as the JSON text exactly as written and the HLC is
 // the draft's, fixed now. `createPrePairingOutbox` seals them at Yes.
 //
-// Restart safe: every write reloads the record from the Store, so a restart continues at the next
-// counter and no counter is reused or skipped. Once the outbox has sealed the ops into a couple
-// the record is closed and `write` says so; the app then writes through the `SyncClient`.
+// Restart safe: a writer reads the whole record once and checks it (`checkSolo`), and every write
+// after that reads only the record's head, so a restart continues at the next counter and no
+// counter is reused or skipped. A write adds its one op with `StoreBatch.soloAppend`, so its cost
+// does not grow with the number of ideas. If the head is not where this writer left it (another
+// writer, a restart of the Store), the whole record is read and checked again. Once the outbox has
+// sealed the ops into a couple the record is closed and `write` says so; the app then writes
+// through the `SyncClient`.
 
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { isHlc } from '../hlc';
 import type { OpDraft } from '../writer';
-import type { Store } from './ports';
+import type { PersistedSoloHead, Store } from './ports';
 import { MAX_PAYLOAD } from './limits';
 import { isDataOpType } from './model-bridge';
 import { checkSolo, emptySolo, inSoloLane } from './solo-record';
@@ -45,6 +49,8 @@ export function createSoloWriter(
   const { store } = ports;
   if (config.deviceId.length !== 16) throw new Error('deviceId must be 16 bytes');
   const deviceId = config.deviceId.slice();
+  // The counter up to which this writer has checked the whole record; null means check it again.
+  let checkedTo: bigint | null = null;
 
   return {
     write(draft) {
@@ -74,27 +80,40 @@ export function createSoloWriter(
       const { type, hlc } = draft;
 
       return inSoloLane(store, async (): Promise<SoloWriteResult> => {
-        let rec;
+        let head: PersistedSoloHead;
         try {
-          rec = (await store.loadSolo(deviceId)) ?? emptySolo(deviceId);
-          checkSolo(rec, deviceId);
+          const read = await store.loadSoloHead(deviceId);
+          head = read ?? { deviceId: deviceId.slice(), localCounter: 0n, hlc: 0n };
+          if (checkedTo === null || head.localCounter !== checkedTo) {
+            // First write of this writer, or the record moved under it: check all of it.
+            checkedTo = null;
+            const rec = (await store.loadSolo(deviceId)) ?? emptySolo(deviceId);
+            checkSolo(rec, deviceId);
+            head = rec;
+            checkedTo = rec.localCounter;
+          }
         } catch {
+          checkedTo = null;
           return { ok: false, reason: 'not_started' };
         }
-        if (rec.sealedInto !== undefined) return { ok: false, reason: 'closed' };
-        const counter = rec.localCounter + 1n;
-        const next = {
-          deviceId: deviceId.slice(),
-          localCounter: counter,
-          hlc: hlc > rec.hlc ? hlc : rec.hlc,
-          ops: [...rec.ops, { counter, hlc, opType: type, payload }],
-        };
+        if (head.sealedInto !== undefined) return { ok: false, reason: 'closed' };
+        const counter = head.localCounter + 1n;
         try {
-          await store.commit({ solo: next });
+          await store.commit({
+            soloAppend: {
+              deviceId: deviceId.slice(),
+              fromCounter: head.localCounter,
+              localCounter: counter,
+              hlc: hlc > head.hlc ? hlc : head.hlc,
+              ops: [{ counter, hlc, opType: type, payload }],
+            },
+          });
+          checkedTo = counter;
           return { ok: true, counter };
         } catch {
           // A rejection means nothing was applied, but a failure can still hide a commit that
           // landed. Read it back before saying the op is not saved.
+          checkedTo = null;
           try {
             const now = await store.loadSolo(deviceId);
             const landed = now?.ops.some((o) => o.counter === counter && o.payload === payload);

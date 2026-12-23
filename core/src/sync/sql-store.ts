@@ -11,8 +11,10 @@ import type {
   PersistedPairing,
   PersistedPrePairingOp,
   PersistedSolo,
+  PersistedSoloHead,
   PersistedSync,
   Store,
+  SoloAppend,
   StoreBatch,
 } from './ports';
 import { MIGRATIONS, SCHEMA_VERSION, StoreSchemaError } from './sql-schema';
@@ -300,6 +302,57 @@ function syncSteps(b: NonNullable<StoreBatch['sync']>): Step[] {
   return steps;
 }
 
+function checkSoloOp(op: PersistedPrePairingOp): void {
+  if (!Number.isSafeInteger(op.opType) || typeof op.payload !== 'string') {
+    throw new TypeError('bad solo op');
+  }
+}
+
+/**
+ * An append to the solo record: the precondition read, the head upsert and one insert per new op,
+ * a constant number of statements for one op however long the record is. The upsert leaves
+ * `sealed_into` alone. A duplicate counter fails on the primary key and rolls the batch back.
+ */
+function soloAppendSteps(a: SoloAppend): Step[] {
+  const deviceId = copyIn(a.deviceId);
+  const from = u64ToText(a.fromCounter);
+  const to = u64ToText(a.localCounter);
+  const hlc = u64ToText(a.hlc);
+  if (a.ops.length === 0 || a.fromCounter + BigInt(a.ops.length) !== a.localCounter) {
+    throw new RangeError('solo append does not match its counters');
+  }
+  const inserts = a.ops.map((op, i) => {
+    checkSoloOp(op);
+    if (op.counter !== a.fromCounter + BigInt(i + 1)) {
+      throw new RangeError('solo append ops are not in counter order');
+    }
+    return stmt(
+      'INSERT INTO solo_op (device_id, counter, hlc, op_type, payload) VALUES (?, ?, ?, ?, ?)',
+      [deviceId, u64ToText(op.counter), u64ToText(op.hlc), op.opType, op.payload],
+    );
+  });
+  const check: Step = async (tx) => {
+    const rows = await tx.all<Row>(
+      'SELECT local_counter, sealed_into FROM solo WHERE device_id = ?',
+      [deviceId],
+    );
+    const row = rows[0];
+    const at = row === undefined ? '0' : row.local_counter;
+    if (at !== from) throw new Error('solo record is not at the append counter');
+    if (row !== undefined && row.sealed_into !== null) throw new Error('solo record is sealed');
+  };
+  return [
+    check,
+    stmt(
+      'INSERT INTO solo (device_id, local_counter, hlc, sealed_into) VALUES (?, ?, ?, NULL) ' +
+        'ON CONFLICT (device_id) DO UPDATE SET local_counter = excluded.local_counter, ' +
+        'hlc = excluded.hlc',
+      [deviceId, to, hlc],
+    ),
+    ...inserts,
+  ];
+}
+
 function soloSteps(s: PersistedSolo): Step[] {
   const deviceId = copyIn(s.deviceId);
   const steps: Step[] = [
@@ -315,9 +368,7 @@ function soloSteps(s: PersistedSolo): Step[] {
     ),
   ];
   for (const op of s.ops) {
-    if (!Number.isSafeInteger(op.opType) || typeof op.payload !== 'string') {
-      throw new TypeError('bad solo op');
-    }
+    checkSoloOp(op);
     steps.push(
       stmt(
         'INSERT INTO solo_op (device_id, counter, hlc, op_type, payload) VALUES (?, ?, ?, ?, ?)',
@@ -353,7 +404,11 @@ function planBatch(batch: StoreBatch): Step[] {
           ]),
     );
   }
+  if (batch.solo !== undefined && batch.soloAppend !== undefined) {
+    throw new TypeError('a batch carries a solo record or a solo append, not both');
+  }
   if (batch.solo !== undefined) steps.push(...soloSteps(batch.solo));
+  if (batch.soloAppend !== undefined) steps.push(...soloAppendSteps(batch.soloAppend));
   return steps;
 }
 
@@ -386,6 +441,18 @@ function decodeSync(head: Row, opRows: Row[], outboxRows: Row[]): PersistedSync 
     };
     if (head.unreachable !== null) set.unreachable = decodeUnreachable(head.unreachable);
     return set;
+  });
+}
+
+function decodeSoloHead(head: Row): PersistedSoloHead {
+  return decoded('solo', () => {
+    const solo: PersistedSoloHead = {
+      deviceId: blobOf(head.device_id),
+      localCounter: u64FromText(head.local_counter),
+      hlc: u64FromText(head.hlc),
+    };
+    if (head.sealed_into !== null) solo.sealedInto = blobOf(head.sealed_into);
+    return solo;
   });
 }
 
@@ -505,6 +572,15 @@ export async function createSqlStore(db: SqlDb): Promise<SqlStore> {
         if (sensitive) await tx.run(SCRUB_FLAG_SQL);
       });
       if (sensitive) await scrubQuietly();
+    },
+
+    async loadSoloHead(deviceId: Uint8Array): Promise<PersistedSoloHead | null> {
+      const rows = await db.all<Row>(
+        'SELECT device_id, local_counter, hlc, sealed_into FROM solo WHERE device_id = ?',
+        [copyIn(deviceId)],
+      );
+      const head = rows[0];
+      return head === undefined ? null : decodeSoloHead(head);
     },
 
     async loadSolo(deviceId: Uint8Array): Promise<PersistedSolo | null> {

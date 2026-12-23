@@ -7,7 +7,7 @@ import { deviceIdOf } from '../../src/sync/kdf';
 import { rosterOf, toModelOp } from '../../src/sync/model-bridge';
 import type { PersistedSolo } from '../../src/sync/ports';
 import { createReceiverState } from '../../src/sync/receive';
-import { modelFromSolo } from '../../src/sync/solo-model';
+import { applySoloOp, modelFromSolo } from '../../src/sync/solo-model';
 import { listIdeas, reactionView } from '../../src/views';
 
 const SIGN_PK = ed25519.getPublicKey(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
@@ -112,5 +112,39 @@ describe('modelFromSolo', () => {
     // A clock that is stamped next stays ahead of everything written.
     const next = modelFromSolo(solo(ops, ahead), SELF).hlc.send(1_800_000_000_000);
     expect(next).toBeGreaterThan(ahead);
+  });
+});
+
+describe('applySoloOp', () => {
+  const ops = [
+    op(1, OP.IDEA_CREATE, { kind: 'eat', fields: { name: 'ramen' } }),
+    op(2, OP.IDEA_CREATE, { kind: 'eat', fields: { name: 'tacos' } }),
+    op(3, OP.REACTION_SET, { idea: `${SELF_HEX}:1`, value: 'love' }),
+    op(4, 0x0001, {}),
+    op(5, OP.IDEA_EDIT, { idea: `${SELF_HEX}:2`, fields: { name: 'street tacos' } }),
+    op(6, OP.IDEA_EDIT, 'not json'),
+    op(7, OP.LABEL_ADD, { idea: `${SELF_HEX}:1`, label: `${SELF_HEX}:99` }),
+    op(8, OP.IDEA_DELETE, { idea: `${SELF_HEX}:2` }),
+  ];
+
+  it('applying the ops one at a time leaves the model a full replay builds, bad ops skipped alike', () => {
+    for (let n = 0; n <= ops.length; n++) {
+      const upto = ops.slice(0, n);
+      const replay = modelFromSolo(solo(upto), SELF);
+      const model = createState();
+      let skipped = 0;
+      for (const o of upto) if (!applySoloOp(model, SELF, o).applied) skipped += 1;
+      expect(canonicalState(model), `after ${n} ops`).toEqual(canonicalState(replay.model));
+      expect(skipped).toBe(replay.skipped);
+    }
+  });
+
+  it('reports an op that did not convert or apply as not applied and leaves the model alone', () => {
+    const model = createState();
+    const before = canonicalState(model);
+    expect(applySoloOp(model, SELF, op(1, 0x0001, {})).applied).toBe(false);
+    expect(applySoloOp(model, SELF, op(2, OP.IDEA_EDIT, 'not json')).applied).toBe(false);
+    expect(canonicalState(model)).toEqual(before);
+    expect(applySoloOp(model, SELF, ops[0]!).applied).toBe(true);
   });
 });

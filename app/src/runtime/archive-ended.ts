@@ -10,7 +10,7 @@
 // old space's keys or roster can be in it.
 
 import { DraftWriter, HlcClock, createSoloWriter, createState } from '@buridan/core';
-import type { ModelState, PersistedSolo, Store } from '@buridan/core';
+import type { ModelState, PersistedSolo, PersistedSoloHead, Store } from '@buridan/core';
 import { buildDraft, planAddAll } from '../pairing/add-all';
 
 /** A Store that only keeps the solo record the writer commits. Nothing else is ever asked of it. */
@@ -30,9 +30,21 @@ function memoryStore(): { store: Store; record(): PersistedSolo | null } {
       loadSync: unused,
       commit(batch) {
         if (batch.solo !== undefined) held = copy(batch.solo);
+        const a = batch.soloAppend;
+        if (a !== undefined) {
+          const ops = [...(held?.ops ?? []), ...a.ops.map((o) => ({ ...o }))];
+          held = { deviceId: a.deviceId.slice(), localCounter: a.localCounter, hlc: a.hlc, ops };
+        }
         return Promise.resolve();
       },
       loadSolo: () => Promise.resolve(held === null ? null : copy(held)),
+      loadSoloHead: () => {
+        if (held === null) return Promise.resolve(null);
+        const { deviceId, localCounter, hlc, sealedInto } = copy(held);
+        const head: PersistedSoloHead = { deviceId, localCounter, hlc };
+        if (sealedInto !== undefined) head.sealedInto = sealedInto;
+        return Promise.resolve(head);
+      },
     },
     record: () => (held === null ? null : copy(held)),
   };

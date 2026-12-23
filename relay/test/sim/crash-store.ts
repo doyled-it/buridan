@@ -13,6 +13,7 @@
 import type {
   PersistedPairing,
   PersistedSolo,
+  PersistedSoloHead,
   PersistedSync,
   Store,
   StoreBatch,
@@ -80,6 +81,10 @@ export class CrashStore implements Store {
 
   loadSolo(deviceId: Uint8Array): Promise<PersistedSolo | null> {
     return this.dead ? never() : this.inner.loadSolo(deviceId);
+  }
+
+  loadSoloHead(deviceId: Uint8Array): Promise<PersistedSoloHead | null> {
+    return this.dead ? never() : this.inner.loadSoloHead(deviceId);
   }
 
   async commit(batch: StoreBatch): Promise<void> {
