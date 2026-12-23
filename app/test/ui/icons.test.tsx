@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react-native';
+import * as ReactNative from 'react-native';
 import { View } from 'react-native';
 import { Icon } from '../../src/icons/Icon';
 import { ICON_NAMES, iconData, type IconName } from '../../src/icons/icon-data';
@@ -124,6 +125,27 @@ describe('Buri', () => {
     } finally {
       warn.mockRestore();
       error.mockRestore();
+    }
+  });
+
+  // The empty-state mane is one continuous shape: the forelock bridge is part of the same path as the
+  // neck mane. The app draws the donkey shape for shape from docs/design/mascot/buridan-empty.svg, so
+  // the mane path in the app must be the one in the artwork.
+  it('Buri empty draws the same mane path as the artwork, bridge included', async () => {
+    const svg = fs.readFileSync(
+      path.resolve(__dirname, '../../../docs/design/mascot/buridan-empty.svg'),
+      'utf8',
+    );
+    const compact = (d: string): string => d.replace(/([A-Z]) /g, '$1');
+    const mane = /d="(M [^"]*L 160 84 L166 74[^"]*)"/.exec(svg);
+    expect(mane).not.toBeNull();
+    // One path, not a tuft plus a separate neck strip: it starts in the forelock (x below 150).
+    expect(Number(/^M ([\d.]+)/.exec(mane![1])![1])).toBeLessThan(150);
+    for (const scheme of ['light', 'dark'] as const) {
+      jest.spyOn(ReactNative, 'useColorScheme').mockReturnValue(scheme);
+      await render(<Buri pose="empty" size={220} accessibilityLabel={`Buri ${scheme}`} />);
+      expect(compact(JSON.stringify(screen.toJSON()))).toContain(compact(mane![1]));
+      jest.restoreAllMocks();
     }
   });
 

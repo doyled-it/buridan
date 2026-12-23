@@ -37,9 +37,34 @@ function head(o = {}) {
   return `<g transform="rotate(${rot} 150 110)">${far}${skull}${muz}${lip}${eyeSvg}${near}${tuft}</g>`;
 }
 
-function neckAndMane() {
+// The mane is one continuous shape from the forelock tuft down the neck to the back. With the head
+// level the tuft already touches the neck mane. With the nose lowered (rot below -5) the head turns
+// about (150,110), the tuft swings away and the head and neck leave a notch between them, so the mane
+// grows a bridge: a toothed strip from the tuft's right end to the neck mane's first tooth, closed
+// under the notch so no background shows through. Drawn before the head, so the head covers the part
+// of the strip that lies inside it.
+function maneBridge(rot) {
+  const a = (rot * Math.PI) / 180;
+  const at = (x, y) => {
+    const dx = x - 150, dy = y - 110;
+    return [150 + dx * Math.cos(a) - dy * Math.sin(a), 110 + dx * Math.sin(a) + dy * Math.cos(a)];
+  };
+  const f = (n) => Math.round(n * 10) / 10;
+  const pt = ([x, y]) => `${f(x)} ${f(y)}`;
+  const tip = at(164, 78), base = at(156, 88), b = [160, 84];
+  const d = [b[0] - tip[0], b[1] - tip[1]];
+  const along = (t, dy) => [tip[0] + d[0] * t, tip[1] + d[1] * t + dy];
+  return {
+    start: `M ${pt(base)} L ${pt(tip)} L ${pt(along(0.3, -7))} L ${pt(along(0.5, 4))} L ${pt(along(0.72, -6))} L 160 84`,
+    close: 'L 153 92 Z',
+  };
+}
+
+function neckAndMane(rot = 0) {
+  const bridge = rot < -5 ? maneBridge(rot) : null;
+  const mane = `${bridge ? bridge.start : 'M160 84'} L166 74 L166 88 L175 82 L173 96 L183 92 L181 106 L191 104 L189 118 L199 118 L197 132 L192 130 C182 122 170 108 160 84 ${bridge ? bridge.close : 'Z'}`;
   return `<path d="M130 176 C124 146 126 122 136 102 L162 86 C172 108 184 124 198 134 L194 182 Z" ${fill('body')}/>
-    <path d="M160 84 L166 74 L166 88 L175 82 L173 96 L183 92 L181 106 L191 104 L189 118 L199 118 L197 132 L192 130 C182 122 170 108 160 84 Z" ${fill('mane')}/>`;
+    <path d="${mane}" ${fill('mane')}/>`;
 }
 
 function bodyAndLegs() {
@@ -77,7 +102,7 @@ function scene(pose) {
     ? `<path d="M${cx - 30} 212 l8 -6 M${cx - 8} 212 l-3 -9 M${cx + 14} 212 l6 -8" ${stroke('straw', 3)}/>`
     : stack(cx, 212, 84, 90, o));
   const dx = pose === 'result' ? 8 : 0;
-  const donkey = `<g transform="${P.flip ? 'translate(360 0) scale(-1 1) ' : ''}translate(${dx} 0)">${bodyAndLegs()}${neckAndMane()}<g transform="translate(0 0)">${head(P.h)}</g></g>`;
+  const donkey = `<g transform="${P.flip ? 'translate(360 0) scale(-1 1) ' : ''}translate(${dx} 0)">${bodyAndLegs()}${neckAndMane(P.h.rot ?? 0)}<g transform="translate(0 0)">${head(P.h)}</g></g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" role="img" aria-label="${ALT[pose]}">
     <ellipse cx="180" cy="216" rx="160" ry="8" style="fill:${v('ground')}"/>
     ${side(44, P.L)}${side(316, P.R)}${donkey}</svg>`;
@@ -104,5 +129,5 @@ export function mascot(kind) { return kind === 'mark' ? mark() : scene(kind); }
 // Head and neck only (profile), for margin notes and stickers.
 export function headOnly(opts = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 0 160 200" role="img" aria-label="Buridan donkey">
-    ${neckAndMane()}${head(opts)}</svg>`;
+    ${neckAndMane(opts.rot ?? 0)}${head(opts)}</svg>`;
 }
