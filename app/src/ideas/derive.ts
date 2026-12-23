@@ -82,8 +82,13 @@ function matches(view: IdeaView, terms: string[], labelNames: Map<string, string
 }
 
 /** Live ideas that pass the filters, newest first (the reverse of creation order). */
-function select(model: ModelState, f: Filters, labelNames: Map<string, string>): IdeaView[] {
-  const oldestFirst = listIdeas(model);
+function select(
+  model: ModelState,
+  f: Filters,
+  labelNames: Map<string, string>,
+  all?: readonly IdeaView[],
+): IdeaView[] {
+  const oldestFirst = all ?? listIdeas(model);
   const terms = searchTerms(f.query);
   const out: IdeaView[] = [];
   for (let i = oldestFirst.length - 1; i >= 0; i--) {
@@ -112,9 +117,18 @@ function latestChange(view: IdeaView): bigint {
   return best;
 }
 
-export function deriveRows(model: ModelState, slot: Slot, f: Filters): IdeaRow[] {
+/**
+ * `all` is the live ideas oldest first when the caller already has them for this notification
+ * (`liveIdeasFor`); without it they are built here.
+ */
+export function deriveRows(
+  model: ModelState,
+  slot: Slot,
+  f: Filters,
+  all?: readonly IdeaView[],
+): IdeaRow[] {
   const labelNames = labelNameMap(model);
-  const views = select(model, f, labelNames);
+  const views = select(model, f, labelNames, all);
   const rows: IdeaRow[] = new Array<IdeaRow>(views.length);
   for (let i = 0; i < views.length; i++) {
     const view = views[i] as IdeaView;
@@ -142,16 +156,27 @@ export function deriveRows(model: ModelState, slot: Slot, f: Filters): IdeaRow[]
   return rows;
 }
 
+/**
+ * The list state from two counts, so a screen that already derived its rows pays nothing more:
+ * `live` is every live idea, `shown` the rows that passed the filters. Never 'loading'.
+ */
+export function listStateFrom(live: number, shown: number): 'empty' | 'no_results' | 'list' {
+  if (live === 0) return 'empty';
+  return shown === 0 ? 'no_results' : 'list';
+}
+
 /** Never 'loading': a screen passes loading separately. */
 export function listState(
   model: ModelState,
   f: Filters,
+  all?: readonly IdeaView[],
 ): 'loading' | 'empty' | 'no_results' | 'list' {
-  if (listIdeas(model).length === 0) return 'empty';
+  const live = all ?? listIdeas(model);
+  if (live.length === 0) return 'empty';
   const filtered = f.kind !== null || f.labelIds.length > 0 || normalizeForSearch(f.query) !== '';
   if (!filtered) return 'list';
   const labelNames = normalizeForSearch(f.query) === '' ? new Map() : labelNameMap(model);
-  return select(model, f, labelNames).length === 0 ? 'no_results' : 'list';
+  return select(model, f, labelNames, live).length === 0 ? 'no_results' : 'list';
 }
 
 /** Drops label ids that no longer exist (the partner removed them). Same object when nothing drops. */
