@@ -200,6 +200,47 @@ describe('pre-pairing outbox', () => {
     expect(solo?.localCounter).toBe(3n);
   });
 
+  it('pairing after many appended solo writes seals the same wires as a record written whole', async () => {
+    const N = 120;
+    const drafts = Array.from({ length: N }, (_, i) =>
+      draft(i + 1, hlcAt(NOW - 100_000n + BigInt(i))),
+    );
+
+    // The write path of this version: one appended op per write.
+    const appended = await setup();
+    for (const d of drafts) expect((await appended.writer.write(d)).ok).toBe(true);
+
+    // The old write path left this record: every op in one whole-record replace.
+    const whole = await setup();
+    await whole.store.commit({
+      solo: {
+        deviceId: whole.a.id.slice(),
+        localCounter: BigInt(N),
+        hlc: drafts[N - 1]!.hlc,
+        ops: drafts.map((d, i) => ({
+          counter: BigInt(i + 1),
+          hlc: d.hlc,
+          opType: d.type,
+          payload: JSON.stringify(d.payload),
+        })),
+      },
+    });
+
+    expect(await appended.store.loadSolo(appended.a.id)).toEqual(
+      await whole.store.loadSolo(whole.a.id),
+    );
+    for (const s of [appended, whole]) {
+      await s.outbox.enqueuePrePairing({ coupleId: COUPLE1, coupleKey: CK1, deviceAddFor: s.b.dr });
+    }
+    const left = await appended.store.loadSync(COUPLE1);
+    const right = await whole.store.loadSync(COUPLE1);
+    expect(left?.outbox).toHaveLength(N + 1);
+    expect(left).toEqual(right);
+    expect(await appended.store.loadSolo(appended.a.id)).toEqual(
+      await whole.store.loadSolo(whole.a.id),
+    );
+  });
+
   it('the device_add hlc stays above the solo ops even when the phone clock is behind them', async () => {
     const s = await setup({ clockMs: NOW - 3_600_000n });
     await s.writer.write(draft(1, hlcAt(NOW + 5_000n)));

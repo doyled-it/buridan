@@ -365,6 +365,133 @@ export function storeContract(name: string, make: () => Promise<StoreUnderTest>)
       expect((await store.loadSolo(DEVICE_A))?.localCounter).toBe(1n);
     });
 
+    it('loadSoloHead is the solo record without its ops, copied out, null before a write', async () => {
+      const { store } = await make();
+      expect(await store.loadSoloHead(DEVICE_A)).toBeNull();
+      await store.commit({ solo: { ...soloOf(DEVICE_A, 3n), sealedInto: COUPLE.slice() } });
+      const head = await store.loadSoloHead(DEVICE_A);
+      const full = await store.loadSolo(DEVICE_A);
+      expect(head).toEqual({
+        deviceId: DEVICE_A,
+        localCounter: 3n,
+        hlc: full?.hlc,
+        sealedInto: COUPLE,
+      });
+      expect(head).not.toHaveProperty('ops');
+      head?.deviceId.fill(0);
+      head?.sealedInto?.fill(0);
+      expect((await store.loadSoloHead(DEVICE_A))?.deviceId).toEqual(DEVICE_A);
+      expect((await store.loadSoloHead(DEVICE_A))?.sealedInto).toEqual(COUPLE);
+      expect(await store.loadSoloHead(DEVICE_B)).toBeNull();
+    });
+
+    const append = (from: bigint, to: bigint, hlc = 500n) => ({
+      soloAppend: {
+        deviceId: DEVICE_A.slice(),
+        fromCounter: from,
+        localCounter: to,
+        hlc,
+        ops: soloOf(DEVICE_A, to).ops.slice(Number(from)),
+      },
+    });
+
+    it('a soloAppend adds the new ops after the old ones and moves the head', async () => {
+      const { store } = await make();
+      await store.commit(append(0n, 2n, 300n));
+      expect(await store.loadSolo(DEVICE_A)).toEqual({
+        ...soloOf(DEVICE_A, 2n),
+        hlc: 300n,
+      });
+      await store.commit(append(2n, 3n, 301n));
+      const got = await store.loadSolo(DEVICE_A);
+      expect(got?.ops.map((o) => o.counter)).toEqual([1n, 2n, 3n]);
+      expect(got?.ops[2]).toEqual(soloOf(DEVICE_A, 3n).ops[2]);
+      expect(got?.localCounter).toBe(3n);
+      expect(got?.hlc).toBe(301n);
+      expect(got?.sealedInto).toBeUndefined();
+    });
+
+    it('a soloAppend stores the same record as a whole-record replace', async () => {
+      const a = await make();
+      const b = await make();
+      await a.store.commit({ solo: { ...soloOf(DEVICE_A, 4n), hlc: 777n } });
+      await b.store.commit(append(0n, 1n, 100n));
+      await b.store.commit(append(1n, 3n, 200n));
+      await b.store.commit(append(3n, 4n, 777n));
+      expect(await b.store.loadSolo(DEVICE_A)).toEqual(await a.store.loadSolo(DEVICE_A));
+    });
+
+    it('a soloAppend is refused when the record is not at fromCounter, and changes nothing', async () => {
+      const { store } = await make();
+      await store.commit({ solo: soloOf(DEVICE_A, 2n) });
+      const before = await store.loadSolo(DEVICE_A);
+      await expect(store.commit(append(1n, 3n))).rejects.toThrow();
+      await expect(store.commit(append(3n, 4n))).rejects.toThrow();
+      await expect(store.commit(append(2n, 2n))).rejects.toThrow();
+      expect(await store.loadSolo(DEVICE_A)).toEqual(before);
+      const fresh = await make();
+      await expect(fresh.store.commit(append(1n, 2n))).rejects.toThrow();
+      expect(await fresh.store.loadSolo(DEVICE_A)).toBeNull();
+    });
+
+    it('a soloAppend is refused when its ops are not exactly fromCounter+1..localCounter', async () => {
+      const { store } = await make();
+      await store.commit({ solo: soloOf(DEVICE_A, 1n) });
+      const good = append(1n, 3n).soloAppend;
+      const bad = [
+        { ...good, ops: [good.ops[0]!] },
+        { ...good, ops: [good.ops[1]!, good.ops[0]!] },
+        { ...good, ops: [{ ...good.ops[0]!, counter: 5n }, good.ops[1]!] },
+        { ...good, localCounter: 4n },
+      ];
+      for (const soloAppend of bad) {
+        await expect(store.commit({ soloAppend })).rejects.toThrow();
+      }
+      expect((await store.loadSolo(DEVICE_A))?.localCounter).toBe(1n);
+    });
+
+    it('a soloAppend to a sealed record is refused, and an append beside solo is refused', async () => {
+      const { store } = await make();
+      await store.commit({ solo: { ...soloOf(DEVICE_A, 2n), sealedInto: COUPLE.slice() } });
+      await expect(store.commit(append(2n, 3n))).rejects.toThrow();
+      const open = await make();
+      await open.store.commit({ solo: soloOf(DEVICE_A, 2n) });
+      await expect(
+        open.store.commit({ solo: soloOf(DEVICE_A, 2n), ...append(2n, 3n) }),
+      ).rejects.toThrow();
+      expect((await open.store.loadSolo(DEVICE_A))?.localCounter).toBe(2n);
+    });
+
+    it('a soloAppend keeps the sync part of its batch atomic and copies its buffers in', async () => {
+      const { store } = await make();
+      await store.commit({ solo: soloOf(DEVICE_A, 1n) });
+      const batch = { ...append(1n, 2n), sync: { coupleId: COUPLE, since: 9n } };
+      await store.commit(batch);
+      batch.soloAppend.deviceId.fill(0);
+      batch.soloAppend.ops.length = 0;
+      expect((await store.loadSolo(DEVICE_A))?.ops).toHaveLength(2);
+      expect((await store.loadSync(COUPLE))?.since).toBe(9n);
+      await expect(
+        store.commit({ ...append(5n, 6n), sync: { coupleId: COUPLE, since: 50n } }),
+      ).rejects.toThrow();
+      expect((await store.loadSync(COUPLE))?.since).toBe(9n);
+    });
+
+    it('a failed soloAppend leaves the solo record as it was', async (ctx) => {
+      const { store, failNextCommitAt } = await make();
+      if (!failNextCommitAt) {
+        ctx.skip();
+        return;
+      }
+      await store.commit({ solo: soloOf(DEVICE_A, 2n) });
+      const before = await store.loadSolo(DEVICE_A);
+      failNextCommitAt(1);
+      await expect(store.commit(append(2n, 3n))).rejects.toThrow('disk full');
+      expect(await store.loadSolo(DEVICE_A)).toEqual(before);
+      await store.commit(append(2n, 3n));
+      expect((await store.loadSolo(DEVICE_A))?.localCounter).toBe(3n);
+    });
+
     it('commit survives reopen', async (ctx) => {
       const { store, reopen } = await make();
       if (!reopen) {
