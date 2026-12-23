@@ -2,7 +2,32 @@
 // refuses to copy a folder into its own subfolder, before any filter runs). `copyAround` copies a tree
 // and leaves out the output folder; it runs here in a child process because it is a plain Node module.
 
-import { childProcess, fs, nodeBinary, path } from './plugin-fixture';
+// The app package has no Node type definitions, so the few calls used here are typed by hand.
+interface Dirent {
+  name: string;
+  isDirectory(): boolean;
+}
+const fs = jest.requireActual<{
+  mkdtempSync(prefix: string): string;
+  realpathSync(p: string): string;
+  mkdirSync(p: string, o?: { recursive: boolean }): void;
+  writeFileSync(p: string, data: string): void;
+  readdirSync(p: string, o: { withFileTypes: true }): Dirent[];
+}>('fs');
+const os = jest.requireActual<{ tmpdir(): string }>('os');
+const path = jest.requireActual<{
+  join(...p: string[]): string;
+  relative(from: string, to: string): string;
+  dirname(p: string): string;
+}>('path');
+const childProcess = jest.requireActual<{
+  spawnSync(
+    cmd: string,
+    args: string[],
+    o: { encoding: 'utf8' },
+  ): { status: number | null; stderr: string };
+}>('child_process');
+const nodeBinary = jest.requireActual<{ execPath: string }>('process').execPath;
 
 declare const __dirname: string;
 
@@ -36,9 +61,7 @@ function tree(root: string): string[] {
 }
 
 function sandbox(): { src: string; dest: string } {
-  const root = fs.mkdtempSync(
-    path.join(fs.realpathSync(require('node:os').tmpdir()), 'copy-around-'),
-  );
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'copy-around-'));
   const src = path.join(root, 'app');
   fs.mkdirSync(path.join(src, 'src'), { recursive: true });
   fs.writeFileSync(path.join(src, 'package.json'), '{}');
