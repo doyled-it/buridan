@@ -32,7 +32,7 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
     useLocalSearchParams: () => ({}),
-    useNavigation: () => ({ setOptions: jest.fn() }),
+    usePreventRemove: () => jest.fn(),
     useFocusEffect: (cb: () => void) => {
       R.useEffect(() => cb(), [cb]);
     },
@@ -127,6 +127,23 @@ describe('the Tonight screen on Android', () => {
     );
     const edges = screen.getAllByTestId('safe-area').map((n) => String(n.props.accessibilityHint));
     expect(edges.some((e) => e.split(',').includes('top'))).toBe(true);
+  });
+});
+
+describe('the Ideas header on iOS', () => {
+  it('keeps the Starter ideas link and the plus at the right edge when they wrap under the title', async () => {
+    Platform.OS = 'ios';
+    await renderWithSession(
+      <ThemeProvider scheme="light">
+        <ToastHost>
+          <Ideas />
+        </ToastHost>
+      </ThemeProvider>,
+      createFakeSession(),
+    );
+    // A wrapped flex row with space-between leaves a lone item at the start; auto margin pushes it right.
+    const group = screen.getByTestId('add-idea').parent;
+    expect(StyleSheet.flatten(group?.props.style).marginLeft).toBe('auto');
   });
 });
 
@@ -250,19 +267,23 @@ function ToastProbe(): ReactElement {
 
 // The window is 2142 px tall; the tab screen ends at 1895 (the tab bar and the system navigation bar
 // are below it), the same numbers as the owner's phone.
-function mockWindowGeometry(): void {
+function mockWindowGeometry(tabBottom = 1895): void {
   jest.spyOn(View.prototype, 'measureInWindow').mockImplementation(function (
     this: { props?: { testID?: string } },
     ...args: unknown[]
   ) {
     const cb = args[0] as (x: number, y: number, w: number, h: number) => void;
     if (this.props?.testID === 'toast-host') cb(0, 0, 960, 2142);
-    else cb(0, 0, 960, 1895);
+    else cb(0, 0, 960, tabBottom);
   });
 }
 
-async function showToast(withTabScreen: boolean, bottomInset: number): Promise<number> {
-  mockWindowGeometry();
+async function showToast(
+  withTabScreen: boolean,
+  bottomInset: number,
+  tabBottom = 1895,
+): Promise<number> {
+  mockWindowGeometry(tabBottom);
   await render(
     <SafeAreaInsetsContext.Provider value={{ top: 0, left: 0, right: 0, bottom: bottomInset }}>
       <ThemeProvider scheme="dark">
@@ -275,7 +296,7 @@ async function showToast(withTabScreen: boolean, bottomInset: number): Promise<n
   });
   if (withTabScreen) {
     await fireEvent(screen.getByTestId('tab-content'), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 960, height: 1895 } },
+      nativeEvent: { layout: { x: 0, y: 0, width: 960, height: tabBottom } },
     });
   }
   const style = StyleSheet.flatten(screen.getByTestId('toast').props.style) as { bottom: number };
@@ -331,9 +352,24 @@ describe('the toast on Android', () => {
     expect(toastAnchor.get()).toBeNull();
   });
 
-  it('leaves iOS where it was', async () => {
+  it('leaves iOS alone where there is no tab screen', async () => {
     Platform.OS = 'ios';
-    expect(await showToast(true, 34)).toBe(16);
+    expect(await showToast(false, 34)).toBe(16);
+  });
+});
+
+// The iOS tab bar floats over the screen (iOS 26) or ends the screen (earlier). The tab screen reports
+// both what it measures and the bottom inset it sees (which includes the tab bar), and the toast clears
+// the larger of the two.
+describe('the toast on iOS', () => {
+  it('clears the tab bar when the screen stops above it', async () => {
+    Platform.OS = 'ios';
+    expect(await showToast(true, 0, 2142 - 83)).toBe(83 + 16);
+  });
+
+  it('clears the tab bar when the screen runs under it, from the inset the screen sees', async () => {
+    Platform.OS = 'ios';
+    expect(await showToast(true, 83, 2142)).toBe(83 + 16);
   });
 });
 

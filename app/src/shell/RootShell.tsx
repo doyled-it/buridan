@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, ThemeProvider as NavigationThemeProvider, useRouter } from 'expo-router';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
 import { joinIntent } from '../pairing/join-intent';
 import { AppPairingProvider } from '../pairing/pairing-port';
@@ -13,8 +13,10 @@ import { recoveryBoot } from '../pairing/recovery-model';
 import { AppUsProvider, useUsSnapshot } from '../pairing/us-session';
 import type { BootState } from '../runtime/app-session';
 import { useAppFonts } from '../theme/fonts';
-import { ThemeProvider, useTheme } from '../theme/theme';
+import { ThemeProvider, useLargeText, useTheme } from '../theme/theme';
 import { ToastHost } from '../ui/ToastHost';
+import { navigationTheme, sceneStyle } from './nav-theme';
+import { starterSheetDetents } from './sheet-options';
 import { ThemedStatusBar } from './ThemedStatusBar';
 
 /**
@@ -76,6 +78,12 @@ const pairScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = {
 
 function Routes(): ReactElement {
   const guards = routeGuards(useSnapshot().boot, useUsSnapshot().oldListRecorded);
+  const { scheme } = useTheme();
+  const large = useLargeText();
+  const starterOptions: ComponentProps<typeof Stack.Screen>['options'] =
+    Platform.OS === 'ios'
+      ? { ...formScreenOptions, sheetAllowedDetents: starterSheetDetents(large) }
+      : formScreenOptions;
   const router = useRouter();
   // A phone that boots into recovery with a read-only list behind it opens on the list; take the person to
   // the recovery screen once per recovery state (it has Close back to the list). With no list behind it
@@ -94,28 +102,32 @@ function Routes(): ReactElement {
   useEffect(() => {
     if (guards.main && joinIntent.take()) router.push('/pair/join');
   }, [guards.main, router]);
-  // Only routes that exist are declared; a screen for a missing file would warn.
+  // Only routes that exist are declared; a screen for a missing file would warn. The navigation theme
+  // and `contentStyle` paint every scene with the `bg` token (light and dark), so no transition shows
+  // the navigator's own default (light grey) behind a screen.
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={guards.onboarding}>
-        <Stack.Screen name="onboarding" />
-      </Stack.Protected>
-      <Stack.Protected guard={guards.main}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="idea/new" options={formScreenOptions} />
-        <Stack.Screen name="idea/[id]" options={formScreenOptions} />
-        <Stack.Screen name="labels" options={labelsScreenOptions} />
-        <Stack.Screen name="starter" options={formScreenOptions} />
-        <Stack.Screen name="pair/invite" options={pairScreenOptions} />
-        <Stack.Screen name="pair/join" options={pairScreenOptions} />
-        <Stack.Screen name="us" options={formScreenOptions} />
-        <Stack.Screen name="ended" options={pairScreenOptions} />
-        <Stack.Screen name="earlier" options={pairScreenOptions} />
-      </Stack.Protected>
-      <Stack.Protected guard={guards.recovery}>
-        <Stack.Screen name="recovery" />
-      </Stack.Protected>
-    </Stack>
+    <NavigationThemeProvider value={navigationTheme(scheme)}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: sceneStyle(scheme) }}>
+        <Stack.Protected guard={guards.onboarding}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={guards.main}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="idea/new" options={formScreenOptions} />
+          <Stack.Screen name="idea/[id]" options={formScreenOptions} />
+          <Stack.Screen name="labels" options={labelsScreenOptions} />
+          <Stack.Screen name="starter" options={starterOptions} />
+          <Stack.Screen name="pair/invite" options={pairScreenOptions} />
+          <Stack.Screen name="pair/join" options={pairScreenOptions} />
+          <Stack.Screen name="us" options={formScreenOptions} />
+          <Stack.Screen name="ended" options={pairScreenOptions} />
+          <Stack.Screen name="earlier" options={pairScreenOptions} />
+        </Stack.Protected>
+        <Stack.Protected guard={guards.recovery}>
+          <Stack.Screen name="recovery" />
+        </Stack.Protected>
+      </Stack>
+    </NavigationThemeProvider>
   );
 }
 

@@ -17,7 +17,7 @@ export type BuriProps = {
 export const BURI_MIN_SIZE = 32;
 
 // Source art: docs/design/mascot/buridan-empty.svg (viewBox 360 by 240) and buridan-mark.svg (200 by 200),
-// ported shape for shape. Every fill comes from the generated Stackyard `m*` colour tokens for the current
+// ported shape for shape (the mane is one path, forelock bridge included; a test pins it to the SVG). Every fill comes from the generated Stackyard `m*` colour tokens for the current
 // scheme. Two source variables are not plain colours and are fixed here, matching stackyard.css:
 //   --m-line / --m-sw: none and 0 in Stackyard, so no outline is drawn.
 //   --m-ground (an alpha colour the generator skips): the ground shadow is GROUND colour at GROUND_OPACITY,
@@ -150,7 +150,7 @@ function Empty({ c, scheme }: { c: Palette; scheme: 'light' | 'dark' }): ReactEl
         fill={c.mBody}
       />
       <Path
-        d="M160 84 L166 74 L166 88 L175 82 L173 96 L183 92 L181 106 L191 104 L189 118 L199 118 L197 132 L192 130 C182 122 170 108 160 84 Z"
+        d="M141.2 89 L141.3 76.2 L146.9 71.5 L150.7 84.1 L154.8 75.8 L160 84 L166 74 L166 88 L175 82 L173 96 L183 92 L181 106 L191 104 L189 118 L199 118 L197 132 L192 130 C182 122 170 108 160 84 L153 92 Z"
         fill={c.mMane}
       />
       <G transform="rotate(-38 150 110)">

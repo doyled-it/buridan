@@ -87,7 +87,7 @@ function CardFace(p: { card: StarterIdea; position: number; total: number }): Re
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0, gap: theme.space[2], alignItems: 'flex-start' }}>
-            <AppText testID="starter-name" variant="heading">
+            <AppText testID="starter-name" variant={large ? 'title' : 'heading'}>
               {name}
             </AppText>
             <View
