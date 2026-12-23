@@ -14,13 +14,14 @@
 // Privacy: no reaction is read here, and nothing is logged.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { STARTER_IDEAS, ideaView, listIdeas } from '@buridan/core';
+import { STARTER_IDEAS, ideaView } from '@buridan/core';
 import type { StarterIdea } from '@buridan/core';
 import { announce } from '../ui/feedback';
 import { useToast } from '../ui/ToastHost';
 import { COPY } from './copy';
 import { capabilities } from './capabilities';
 import { useIdeasSession, useSnapshot } from './session';
+import { liveIdeasFor } from './live-ideas';
 import { remainingCards, starterProgress } from './starter-model';
 import type { StarterAction } from './starter-model';
 import { useSkippedStore } from './starter-skipped';
@@ -118,7 +119,7 @@ export function useStarterStack(): StarterStackModel {
     [visit.skipped, visit.unconfirmed],
   );
   const { cards, progress } = useMemo(() => {
-    const existing = listIdeas(snapshot.model);
+    const existing = liveIdeasFor(snapshot);
     return {
       cards: remainingCards(existing, hidden),
       progress: starterProgress(existing, hidden),
@@ -131,7 +132,7 @@ export function useStarterStack(): StarterStackModel {
   const cardNow = (): StarterIdea | null => {
     const cur = visitRef.current;
     const gone = new Set([...cur.skipped, ...cur.unconfirmed]);
-    return remainingCards(listIdeas(session.snapshot().model), gone)[0] ?? null;
+    return remainingCards(liveIdeasFor(session.snapshot()), gone)[0] ?? null;
   };
 
   const begin = (): boolean => {
