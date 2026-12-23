@@ -441,7 +441,7 @@
       "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13. The database holding the couple key is excluded from iOS backup and Android backup is off (owner, 2026-12-13); a space the relay cannot find only raises a banner, per protocol 5.2 as amended. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
       "release": "v0.1",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "qr-pairing"
       ],
@@ -453,17 +453,41 @@
           "approved_on": "2026-12-13",
           "evidence": "https://github.com/doyled-it/buridan/pull/29"
         },
-        "R",
-        "G",
-        "S",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 reviews (high for key tasks) and final whole-feature review",
+          "approved_on": "2026-12-20",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "approved_by": "CI green on 340e006",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone) and root (iOS simulator)",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33#issuecomment-7971301389"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33"
+        }
       ],
       "merge_requests": [
         {
           "ref": "doyled-it/buridan#33",
           "url": "https://github.com/doyled-it/buridan/pull/33",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
       ]
     },
@@ -560,16 +584,92 @@
       "detail": "After Start a new list, Leave or Wipe this copy, the old couple key and roster rows can stay in SQLite free pages and the WAL until the file is next compacted (SqlStore.dropSync and wipe skip VACUUM). Add a scrub in the core SqlStore and a clearEnded step, re-run the relay simulation, and check on the owner's Android phone that the old key bytes are gone from the file. Found in the app-runtime and pairing-screens final reviews; added by the owner 2026-12-21 as a v0.1 issue before the two weeks of real use. Touches key storage, so its review runs at high effort. Gate S here is that Android phone check only, as app-runtime narrows it; there is no new screen.",
       "epic": "app",
       "release": "v0.1",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "pairing-screens"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/41"
+        },
         "R",
         "G",
-        "S",
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone scrub check)",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/41"
+        },
         "M"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#41",
+          "url": "https://github.com/doyled-it/buridan/pull/41",
+          "state": "open",
+          "draft": true
+        }
+      ]
+    },
+    {
+      "id": "solo-write-perf",
+      "title": "Fast saves before pairing",
+      "detail": "Before pairing, every save rewrote the whole solo record (n+3 statements) and replayed it, so a save took about 1 s at 850 ideas on the owner's phone. Now a solo write appends (StoreBatch.soloAppend, a flat 6 statements) and the app session applies the op in place. Found on the owner's phone during the ideas-screens checks; the owner chose to fix it before v0.1 (2026-12-22). Data-integrity code, so its review ran at high effort.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "done",
+      "depends_on": [
+        "app-runtime"
+      ],
+      "gates": [
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 high review, no findings",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "approved_by": "CI green on bfc4b41",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone runtime check)",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#42",
+          "url": "https://github.com/doyled-it/buridan/pull/42",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
