@@ -19,6 +19,7 @@ import {
   findNodeHandle,
   Platform,
   Pressable,
+  TextInput,
   View,
   type HostInstance,
 } from 'react-native';
@@ -30,7 +31,6 @@ import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
-import { TextField } from '../../ui/TextField';
 import { useToast } from '../../ui/ToastHost';
 import { useToastAnchor } from '../../ui/toast-anchor';
 import { COPY, deletedToast } from '../copy';
@@ -80,18 +80,49 @@ function useOverlay(): { overlay: ReactionOverlay; version: number } {
   return { overlay, version };
 }
 
+/**
+ * The search field (mockup e-ideas, Android): a magnifier, then the words "Search ideas" as the placeholder
+ * inside one rounded field, and a clear button once there is text. The input carries the name for screen
+ * readers; there is no label above it.
+ */
 function SearchBar(p: { value: string; onChange: (q: string) => void }): ReactElement {
   const theme = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space[2] }}>
-      <View style={{ flex: 1 }}>
-        <TextField
-          testID="search-input"
-          label={COPY.list.searchPlaceholder}
-          value={p.value}
-          onChangeText={p.onChange}
-        />
-      </View>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 52,
+        gap: theme.space[2],
+        paddingLeft: 14,
+        borderRadius: theme.radius.field,
+        borderWidth: 1.5,
+        borderColor: focused ? theme.colors.accentText : theme.colors.edge,
+        backgroundColor: theme.colors.surface,
+      }}
+    >
+      <Icon testID="search-icon" name="search" size={22} color={theme.colors.ink2} />
+      <TextInput
+        testID="search-input"
+        value={p.value}
+        onChangeText={p.onChange}
+        placeholder={COPY.list.searchPlaceholder}
+        placeholderTextColor={theme.colors.ink2}
+        accessibilityLabel={COPY.list.searchPlaceholder}
+        returnKeyType="search"
+        autoCorrect={false}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{
+          flex: 1,
+          minHeight: 52,
+          paddingVertical: theme.space[3],
+          color: theme.colors.ink,
+          fontFamily: fontFamilies.body,
+          fontSize: theme.typeScale.md,
+        }}
+      />
       {p.value !== '' ? (
         <Pressable
           testID="search-clear"
@@ -99,8 +130,8 @@ function SearchBar(p: { value: string; onChange: (q: string) => void }): ReactEl
           accessibilityLabel={COPY.extra.clearSearch}
           onPress={() => p.onChange('')}
           style={({ pressed }) => ({
-            width: 52,
-            height: 52,
+            width: 48,
+            height: 48,
             alignItems: 'center',
             justifyContent: 'center',
             opacity: pressed ? 0.6 : 1,

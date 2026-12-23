@@ -34,7 +34,9 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 const mockBack = jest.fn();
 const mockPush = jest.fn();
 const mockDisablePrevention = jest.fn();
-const mockPreventRemove = jest.fn((_prevent: boolean, _cb?: () => void) => mockDisablePrevention);
+const mockPreventRemove = jest.fn<() => void, [boolean, (() => void)?]>(
+  () => mockDisablePrevention,
+);
 const mockParams: { current: Record<string, string | string[]> } = { current: {} };
 jest.mock('expo-router', () => {
   const R = jest.requireActual<typeof import('react')>('react');
