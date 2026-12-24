@@ -1275,11 +1275,20 @@ export async function createControlledAppSession(p: {
     stop() {
       return serial(async () => {
         stopped = true;
+        appStateSub.remove();
         await dropClient();
         listeners.clear();
       });
     },
   };
+
+  // The platform's app state drives `onAppState` for the whole life of the session. Nothing else
+  // calls it: without this a backgrounded invite never hides its code and never shows it again.
+  const appStateSub = platform.appState.addEventListener('change', (state) => {
+    if (state === 'active' || state === 'inactive' || state === 'background') {
+      session.onAppState(state);
+    }
+  });
 
   const control: SessionControl = {
     markReadonly() {

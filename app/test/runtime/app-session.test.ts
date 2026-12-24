@@ -690,6 +690,27 @@ describe('lifecycle', () => {
     await s.stop();
   });
 
+  it("the platform's app state reaches the session, so a return to the foreground retries the client (finding 6)", async () => {
+    const { fx } = await pairedFixture();
+    const s = await sessionOf(fx, DEV_CONFIG);
+    const client = syncSpy.mock.results[0]?.value as SyncClient;
+    const retry = jest.spyOn(client, 'retry');
+    fx.appState.emit('background');
+    expect(retry).not.toHaveBeenCalled();
+    fx.appState.emit('active');
+    expect(retry).toHaveBeenCalledTimes(1);
+    await s.stop();
+  });
+
+  it('stop removes the session from the platform app state', async () => {
+    const fx = makeFixture();
+    await seedIdentity(fx);
+    const s = await sessionOf(fx);
+    expect(fx.appState.listeners.size).toBe(1);
+    await s.stop();
+    expect(fx.appState.listeners.size).toBe(0);
+  });
+
   it('a solo session ignores app state changes without error', async () => {
     const fx = makeFixture();
     await seedIdentity(fx);

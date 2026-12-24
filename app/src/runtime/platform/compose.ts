@@ -23,6 +23,7 @@ import { appScheduler } from './scheduler';
 import { expoSecretVault } from './secret-vault';
 import { expoSqlDb } from './sql-db';
 import { appTimer } from './timer';
+import type { AppStateLike } from './timer';
 
 /** The one database file of the app. */
 export const DATABASE_NAME = 'buridan.db';
@@ -41,6 +42,11 @@ export type Platform = {
   openSocket: OpenSocket;
   scheduler: Scheduler;
   deviceModel(): string;
+  /**
+   * React Native's AppState. The session listens for the whole of its life and tells the pairing
+   * session, the sync client and the relay sockets when the app leaves and returns.
+   */
+  appState: AppStateLike;
 };
 
 export function realPlatform(): Platform {
@@ -56,5 +62,6 @@ export function realPlatform(): Platform {
     openSocket: rnOpenSocket,
     scheduler: appScheduler(),
     deviceModel,
+    appState: AppState,
   };
 }
