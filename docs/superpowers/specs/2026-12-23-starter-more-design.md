@@ -1,7 +1,7 @@
 # More starter ideas, with a keep-going prompt
 
-Status: draft for owner review (2026-12-23). Phase 1 of issue `starter-more`: the card list and the
-prompt design. Nothing is built until the owner approves or edits this page.
+Status: approved by the owner (2026-12-23) with one change to the cadence, recorded in section 5.
+Phase 1 of issue `starter-more` was the card list and the prompt design; phase 2 builds it.
 
 Builds on `2026-12-12-ideas-screens-design.md` (section 6.6 and Appendix A). Where this page and
 that one disagree about the starter pack, this page wins once approved.
@@ -10,7 +10,7 @@ that one disagree about the starter pack, this page wins once approved.
 
 After swiping the 40 card stack the owner said the stack is fine, but wants more cards, and a
 question partway through: keep going, or stop, with a reminder that starter ideas can be reopened
-any time. Agreed shape: about 100 cards, about 25 per kind, and a prompt after every 20 cards.
+any time. Agreed shape: about 100 cards, about 25 per kind, and a prompt after 20 cards (the owner later narrowed it to once only, see section 5).
 
 ## What exists today
 
@@ -199,17 +199,21 @@ component and the same Buri art as the end of the pack, so no new visual languag
 
 ### When it appears
 
-After every 20 decisions made in the current visit (a Keep or a Skip each count as one; a Back that
-undoes one takes it off). The 20th decision does not open the next card; it opens the interstitial.
-It never appears when no card is left (the end screen shows instead), and never while loading.
+Once, ever, on this phone. After the 20th decision of a visit (a Keep or a Skip each count as one; a
+Back that undoes one takes it off) the stack shows the interstitial instead of the next card. It is
+never shown again after that, in this visit or any later one, so people learn they can come back and
+are not nagged. It never appears when no card is left (the end screen shows instead), and never while
+loading.
 
-The count is per visit, not over the whole pack, so a returning person is not asked again the
-moment the sheet opens. A person who decided 20, tapped Done for now and came back a week later gets
-20 more cards before the next question. This also means the rule does not depend on how many cards
-were decided in earlier visits or hidden because an idea of that name already exists.
+The decision count is per visit, so the prompt is not tied to how many cards earlier visits decided
+or how many were hidden because an idea of that name already exists.
 
-Dismissing it is remembered for the rest of the visit (the highest acknowledged boundary), so Back
-past a boundary and forward again does not ask twice.
+That it was shown is saved on this phone in the UI only database `buridan-ui.db` (table
+`starter_prompt`, one row per device id, like the skipped set). It is not synced data and not part of
+the data model. The row is written when the prompt first appears. If the database cannot be used the
+flag lives in memory for the run, like the skipped set. A wiped copy (new device id) starts clean.
+Back from the interstitial undoes the 20th decision and closes it; deciding again does not bring it
+back.
 
 ### Copy (all in `COPY.extra`, none in a component)
 
@@ -271,26 +275,27 @@ the line reads `20 of 100 done · K kept` with the real decided count, and goes 
 ## 3. Changes this implies (for phase 2)
 
 - `core/src/starter-ideas.ts`: the 100 cards, authored order as in the tables. Header comment says
-  100. `core/test/starter-ideas.test.ts`: counts become 25 each; the unique, valid-draft and cook
-  field tests stay; the kind-block ordering test is dropped or replaced (the file is now
-  authored by round-robin priority within each kind, not by kind blocks).
+  100. `core/test/starter-ideas.test.ts`: counts become 25 each; the file stays in kind blocks (eat, do, watch, chore), each block in the
+  table order, so the kind-block ordering test stays with new counts and ends; the unique, valid-draft and cook field tests stay.
 - `app/src/ideas/starter-model.ts`: remove the `40` literals (`TOTAL`, return type), add a pure
-  `shouldPrompt(decisions, acked, remaining)` and `PROMPT_EVERY = 20`. `orderStarter` is unchanged.
-- `app/src/ideas/use-starter-stack.ts`: a visit counter and an acknowledged boundary, a `prompt`
+  `shouldPrompt(decisions, shown, remaining)` and `PROMPT_AFTER = 20`. `orderStarter` is unchanged.
+- `app/src/ideas/use-starter-stack.ts`: a visit counter and the persisted shown flag, a `prompt`
   field on the model (`{ kind: 'card' | 'prompt' | 'end' }` or a boolean), and `continueStarter()`.
   Keep, Skip and Back are ignored while the prompt shows, except Back.
 - `app/src/ideas/components/StarterStack.tsx`: the interstitial body and the footer variant.
   `app/src/app/starter.tsx` passes Done for now through the same `done` handler.
+- `app/src/ideas/prompt-store.ts` (new) and `starter-skipped.ts`: the shown flag in `buridan-ui.db`, with a
+  memory fallback, same shape as the skipped store.
 - `app/src/ideas/copy.ts`: the copy above; `starter.end` becomes a function of the total.
 - Tests to change: `app/test/ideas/starter-model.test.ts` (40 becomes 100, add cadence tests),
   `app/test/ideas/copy.test.ts`, `app/test/screens/starter.test.tsx`,
   `app/test/a11y/screens.test.tsx`, `core/test/starter-ideas.test.ts`. New: the cadence table,
-  the interstitial, Back across a boundary, 200 percent, and a skipped set of 100 keys through
+  the interstitial, Back from the prompt, 200 percent, and a skipped set of 100 keys through
   `skipped-store`.
 - Docs: the 2026-12-12 spec section 6.6 and Appendix A get a one line pointer to this page. The
   `AGENTS.md` ideas screens bullet needs no change.
 - Phone and simulator checks (root runs them): the first prompt after 20 cards, Keep going, Done for
-  now and reopening, Back across the boundary, 200 percent text on both platforms, a full pass to
+  now and reopening, Back from the prompt, and that it never shows twice, 200 percent text on both platforms, a full pass to
   the end screen. Rows go into `docs/superpowers/plans/ideas-screens-checks.md`.
 
 ## 4. Risks and what I checked
@@ -302,14 +307,15 @@ the line reads `20 of 100 done · K kept` with the real decided count, and goes 
   card. A person mid stack sees the remaining cards in the new order.
 - 100 skipped keys is well inside what the UI database holds, and `remainingCards` is a linear
   filter over 100 items on each snapshot, which is negligible.
-- A prompt every 20 decisions counts both Keep and Skip, so a person who skips fast is asked after
-  20 swipes and a person who keeps everything is asked after 20 saves. Both are asked at the same
-  cadence by design. If the owner wants the question to follow only how many cards were seen, that
-  is what this already does.
+- The prompt counts both Keep and Skip, so a person who skips fast sees it after 20 swipes and a
+  person who keeps everything sees it after 20 saves. A person who never reaches 20 decisions in one
+  visit never sees it, which is acceptable: they have already come back.
 
-## 5. Decisions needed from the owner
+## 5. Owner decisions (2026-12-23)
 
-1. The card list: approve as is, or name cards to cut or swap. The soft spots are listed above.
-2. The prompt as an interstitial card (recommended) rather than a sheet.
+1. The card list is approved as written: 100 cards, 25 per kind, the order in the tables.
+2. The prompt is an interstitial card inside the stack, not a sheet.
 3. "Done for now" behaves exactly like Done, including the "Added N ideas" toast.
-4. The cadence counts decisions per visit (recommended), rather than a fixed position in the pack.
+4. Cadence changed from the draft: the prompt is shown once only, after the first 20 decisions, so
+   people learn they can come back any time. It never appears again. That it was shown is persisted
+   on this phone (not synced).
