@@ -14,7 +14,7 @@ import {
 import type { Op, Roster } from '@buridan/core';
 import { reply } from '../../../core/test/sync/fake-relay-http';
 import { archiveRecord } from '../../src/runtime/archive-ended';
-import { createControlledAppSession } from '../../src/runtime/app-session';
+import { createControlledAppSession, internalsOf } from '../../src/runtime/app-session';
 import type { AppSession } from '../../src/runtime/app-session';
 import {
   DEV_CONFIG,
@@ -165,6 +165,30 @@ describe('startOverAfterPairing', () => {
     expect(s.mode).toBe('paired');
     const sql = await createSqlStore(fx.db);
     expect(await sql.store.load()).not.toBeNull();
+  });
+
+  it('a leave that lands but a new list that cannot be written says failed and keeps the ended copy', async () => {
+    const fx = makeFixture();
+    const id = await seedIdentity(fx);
+    await seedSoloOps(fx, id, 1);
+    await seedPairedInviter(fx, id, await makePartner());
+    const s = await boot(fx);
+    const store = internalsOf(s)?.store();
+    if (store === null || store === undefined) throw new Error('no store');
+    const realCommit = store.store.commit.bind(store.store);
+    // Only the archive commit (it drops the pairing record) fails; the leave's own writes go through.
+    jest.spyOn(store.store, 'commit').mockImplementation(async (batch) => {
+      if (batch.pairing === null) throw new Error('disk full');
+      await realCommit(batch);
+    });
+    fx.http.next(reply(200, {}));
+    expect(await s.startOverAfterPairing()).toEqual({ ok: false, reason: 'failed' });
+    expect(s.mode).toBe('readonly');
+    expect(s.endedCopy()).not.toBeNull();
+    // Start a new list still works once the disk does.
+    jest.restoreAllMocks();
+    await s.archiveEndedAndStartSolo();
+    expect(s.mode).toBe('solo');
   });
 
   it('is not available on a solo phone', async () => {
