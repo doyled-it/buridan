@@ -21,11 +21,12 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 const mockFocus: { cb: (() => void) | null } = { cb: null };
 jest.mock('expo-router', () => {
   const R = jest.requireActual<typeof import('react')>('react');
   return {
-    useRouter: () => ({ push: mockPush, back: mockBack }),
+    useRouter: () => ({ push: mockPush, back: mockBack, dismissTo: mockDismissTo }),
     useFocusEffect: (cb: () => void) => {
       mockFocus.cb = cb;
       R.useEffect(() => cb(), [cb]);
@@ -183,7 +184,10 @@ describe('the Us sheet by mode', () => {
     expect(screen.queryByText(COPY.us.leave)).toBeNull();
     expect(screen.queryByRole('button', { name: COPY.us.invite })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: COPY.extra.usEndedEntry }));
-    expect(mockPush).toHaveBeenLastCalledWith('/ended');
+    // The ideas are on the list behind the sheet, so the row goes there; the banner holds the buttons
+    // (finding 7).
+    expect(mockDismissTo).toHaveBeenLastCalledWith('/');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('lost shows the recovery entry', async () => {

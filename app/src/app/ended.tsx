@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { EndedPanel } from '../pairing/components/EndedPanel';
 import { useEnded } from '../pairing/use-ended';
 
@@ -8,5 +8,8 @@ import { useEnded } from '../pairing/use-ended';
 // modal over the tabs (see RootShell); Close goes back to the read-only list.
 export default function EndedRoute(): ReactElement {
   const router = useRouter();
-  return <EndedPanel ended={useEnded(() => router.back())} onClose={() => router.back()} />;
+  // The space banner names the question it came for, so the screen opens straight at the confirmation.
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  const first = ask === 'delete' || ask === 'start' ? ask : null;
+  return <EndedPanel ended={useEnded(() => router.back(), first)} onClose={() => router.back()} />;
 }

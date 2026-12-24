@@ -29,11 +29,12 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockParams: { current: Record<string, string> } = { current: {} };
 jest.mock('expo-router', () => {
   const R = jest.requireActual<typeof import('react')>('react');
   return {
     useRouter: () => ({ push: mockPush, back: mockBack }),
-    useLocalSearchParams: () => ({}),
+    useLocalSearchParams: () => mockParams.current,
     useNavigation: () => ({ setOptions: jest.fn() }),
     useFocusEffect: (cb: () => void) => {
       R.useEffect(() => cb(), [cb]);
@@ -68,6 +69,7 @@ const realVersion = Platform.Version;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams.current = {};
   mockFontScale(1);
   ideasQuery.set('');
   ideasLabelFilter.set([]);
@@ -297,6 +299,30 @@ describe('Delete this copy', () => {
     expect(screen.queryByTestId('delete-dialog')).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('opened from the banner with ask=delete it shows the question at once, and Cancel falls back to the screen (finding 5)', async () => {
+    mockParams.current = { ask: 'delete' };
+    const fake = endedBy('partner', 3);
+    await openEnded(fake);
+    expect(screen.getByTestId('delete-dialog')).toBeTruthy();
+    expect(deleteCalls(fake)).toBe(0);
+    await fireEvent.press(screen.getByRole('button', { name: COPY.leave.cancel }));
+    expect(screen.queryByTestId('delete-dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: COPY.ended.deleteCopy })).toBeTruthy();
+  });
+
+  it('opened with ask=start it shows the new list question at once; an unknown ask shows none', async () => {
+    mockParams.current = { ask: 'start' };
+    const fake = endedBy('partner', 3);
+    await openEnded(fake);
+    expect(screen.getByTestId('start-dialog')).toBeTruthy();
+    expect(screen.queryByTestId('delete-dialog')).toBeNull();
+    await screen.unmount();
+    mockParams.current = { ask: 'whatever' };
+    await openEnded(endedBy('partner', 3));
+    expect(screen.queryByTestId('start-dialog')).toBeNull();
+    expect(screen.queryByTestId('delete-dialog')).toBeNull();
   });
 
   it('Cancel deletes nothing and gives focus back to the button', async () => {

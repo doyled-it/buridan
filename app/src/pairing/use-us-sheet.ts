@@ -50,7 +50,9 @@ export function useUsSheet(): UsSheet {
           router.push(US_ROUTES.earlier);
           return;
         case 'ended':
-          router.push(US_ROUTES.ended);
+          // The ended copy's ideas are the list behind this sheet, and its banner holds "Start a new
+          // list" and "Delete this copy": land on the list rather than on a second sheet with no ideas.
+          router.dismissTo('/');
           return;
         case 'recovery':
           router.push(US_ROUTES.recovery);
