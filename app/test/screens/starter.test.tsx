@@ -7,7 +7,7 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { OP, STARTER_IDEAS, listIdeas } from '@buridan/core';
 import type { SqlDb, SqlParam, SqlTx } from '@buridan/core';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import StarterRoute from '../../src/app/starter';
 import { swipeAction } from '../../src/ideas/components/StarterStack';
 import { COPY } from '../../src/ideas/copy';

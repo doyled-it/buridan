@@ -231,11 +231,11 @@ describe('the tabs layout', () => {
   it('the tab labels are Tonight, Ideas, History', async () => {
     await tabs('ios');
     const names = screen.getAllByTestId(/^trigger-/).map((n) => n.props.testID as string);
-    // The bar order is Tonight, Ideas, History. The Ideas file is the tabs index route ("/"), so it
+    // The bar order is Tonight, Ideas, History. The Ideas group's index file is the tabs index route ("/"), so it
     // is the tab selected on launch; Tonight keeps the first place in the bar.
-    expect(names.slice(0, 3)).toEqual(['trigger-tonight', 'trigger-index', 'trigger-history']);
+    expect(names.slice(0, 3)).toEqual(['trigger-tonight', 'trigger-(ideas)', 'trigger-history']);
     expect(within(screen.getByTestId('trigger-tonight')).getByText('Tonight')).toBeTruthy();
-    expect(within(screen.getByTestId('trigger-index')).getByText('Ideas')).toBeTruthy();
+    expect(within(screen.getByTestId('trigger-(ideas)')).getByText('Ideas')).toBeTruthy();
     expect(within(screen.getByTestId('trigger-history')).getByText('History')).toBeTruthy();
     expect(screen.getByText('Tonight')).toBeTruthy();
     expect(screen.getByText('Ideas')).toBeTruthy();

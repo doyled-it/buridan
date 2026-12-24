@@ -3,14 +3,14 @@
 // The form is a native sheet in the app; here only what it asks of the router is observable: `back`,
 // `push` and `usePreventRemove`.
 
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { Alert, BackHandler, Linking, Platform } from 'react-native';
 import type { AlertButton } from 'react-native';
 import { OP, ideaView, listIdeas, opKey, reactionView } from '@buridan/core';
 import type { IdeaView, OpDraft } from '@buridan/core';
 import EditIdea from '../../src/app/idea/[id]';
 import NewIdea from '../../src/app/idea/new';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import { resetCardModelCache } from '../../src/ideas/components/IdeaCard';
 import { COPY, deletedToast } from '../../src/ideas/copy';
 import { clearDraft, getDraft } from '../../src/ideas/draft-store';
@@ -55,6 +55,8 @@ const realVersion = Platform.Version;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Most tests drive the pinned Save button of the Android form; the iOS header Save has its own block.
+  Platform.OS = 'android';
   mockFontScale(1);
   mockParams.current = {};
   clearDraft('new');
@@ -358,6 +360,68 @@ describe('saving a new idea', () => {
     await fireEvent.press(saveButton(false));
     expect(types(fake)).toEqual([OP.LABEL_CREATE, OP.IDEA_CREATE, OP.LABEL_ADD]);
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Save in the iOS header', () => {
+  const headerSave = () => screen.getByTestId('form-save');
+
+  beforeEach(() => {
+    Platform.OS = 'ios';
+  });
+
+  it('is the only Save, and the pinned footer button is gone', async () => {
+    await openNew();
+    expect(screen.getAllByTestId('form-save')).toHaveLength(1);
+    expect(within(screen.getByTestId('native-header')).getByTestId('form-save')).toBeTruthy();
+  });
+
+  it('stays pressable with an empty name, and a press shows "Give it a name" and writes nothing', async () => {
+    const { fake } = await openNew();
+    expect(headerSave().props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(headerSave());
+    expect(screen.getByText(COPY.form.nameError)).toBeTruthy();
+    expect(fake.writes).toHaveLength(0);
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('writes once however often it is pressed, disables itself while the write runs, then closes', async () => {
+    const { fake } = await openNew();
+    await typeName('Thai takeout');
+    const real = fake.write.bind(fake);
+    let finish: () => Promise<void> = () => Promise.resolve();
+    jest.spyOn(fake, 'write').mockImplementationOnce(
+      (draft) =>
+        new Promise((resolve) => {
+          finish = async () => resolve(await real(draft));
+        }),
+    );
+    await fireEvent.press(headerSave());
+    expect(headerSave().props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(headerSave());
+    // Close is ignored while the write runs.
+    await fireEvent.press(screen.getByTestId('form-close'));
+    expect(mockBack).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(types(fake)).toEqual([OP.IDEA_CREATE]);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('is disabled when the copy is read-only, and the failure message shows under the header', async () => {
+    const { fake } = await openNew();
+    await typeName('Thai takeout');
+    await act(async () => fake.setMode('readonly'));
+    expect(headerSave().props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByText(COPY.extra.readOnly)).toBeTruthy();
+  });
+
+  it('shows why a save failed in the form body, as the Android footer does', async () => {
+    const { fake } = await openNew();
+    fake.scriptWhere(isType(OP.IDEA_CREATE), { ok: false, reason: 'not_started' });
+    await typeName('Thai takeout');
+    await fireEvent.press(headerSave());
+    expect(screen.getByTestId('form-message')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 });
 

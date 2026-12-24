@@ -9,7 +9,7 @@ import { opKey } from '@buridan/core';
 import type { FieldName, FieldValue, Kind } from '@buridan/core';
 import EditIdea from '../../src/app/idea/[id]';
 import NewIdea from '../../src/app/idea/new';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import { resetCardModelCache } from '../../src/ideas/components/IdeaCard';
 import { LabelsPanel } from '../../src/ideas/components/LabelsPanel';
 import { COPY } from '../../src/ideas/copy';

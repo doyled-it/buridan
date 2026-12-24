@@ -9,6 +9,8 @@ import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
+import { nativeHeader, type HeaderOptions, type HeaderScreen } from '../../shell/header-items';
+import { NativeHeader } from '../../shell/NativeHeader';
 import { Button } from '../../ui/Button';
 import { useKeyboardCover } from '../../ui/keyboard-padding';
 import { announce } from '../../ui/feedback';
@@ -52,7 +54,13 @@ export function FormNotice(p: { text: string; testID?: string }): ReactElement {
 
 export function FormScreen(p: {
   title: string;
+  /** Which screen this is; on iOS it picks the native header (`nativeHeader`). */
+  screen: HeaderScreen;
   onClose: () => void;
+  /** iOS: what the header's Save does. The Android footer carries its own Save button. */
+  onSave?: () => void;
+  /** iOS: the header's Save (shown unless false) and whether it is disabled. */
+  header?: Pick<HeaderOptions, 'canSave' | 'saveDisabled'>;
   /** The close button's words; with this set the button has no icon ("Done" on the labels sheet). */
   closeLabel?: string;
   children: ReactNode;
@@ -66,6 +74,8 @@ export function FormScreen(p: {
   // iOS: with the keyboard up the sheet's bottom is the window's bottom, so the keyboard's own height is
   // the whole padding and the home-indicator inset is dropped (the keyboard already covers that strip).
   const iosEdges = cover === null ? (['bottom'] as const) : ([] as const);
+  // iOS draws the title, Close and Save (or Done) as the system's header items; Android draws its own row.
+  const spec = nativeHeader(p.screen, Platform.OS, p.header);
   const Body = Platform.OS === 'ios' ? View : KeyboardAvoidingView;
   const bodyProps =
     Platform.OS === 'ios'
@@ -81,28 +91,31 @@ export function FormScreen(p: {
           footer would stay under it: KeyboardAvoidingView pads there. On iOS that component measures
           against the wrong origin inside a sheet (see ui/keyboard-padding.ts), so the sheet pads itself. */}
       <Body testID="form-body" {...bodyProps}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.space[3],
-            paddingHorizontal: theme.space[4],
-            paddingVertical: theme.space[3],
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <AppText variant="title" accessibilityRole="header">
-              {p.title}
-            </AppText>
+        <NativeHeader spec={spec} on={{ close: p.onClose, done: p.onClose, save: p.onSave }} />
+        {spec !== null ? null : (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.space[3],
+              paddingHorizontal: theme.space[4],
+              paddingVertical: theme.space[3],
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <AppText variant="title" accessibilityRole="header">
+                {p.title}
+              </AppText>
+            </View>
+            <Button
+              label={p.closeLabel ?? COPY.extra.closeForm}
+              icon={p.closeLabel === undefined ? 'x' : undefined}
+              variant="quiet"
+              onPress={p.onClose}
+              testID="form-close"
+            />
           </View>
-          <Button
-            label={p.closeLabel ?? COPY.extra.closeForm}
-            icon={p.closeLabel === undefined ? 'x' : undefined}
-            variant="quiet"
-            onPress={p.onClose}
-            testID="form-close"
-          />
-        </View>
+        )}
         {p.notice}
         <ScrollView
           keyboardShouldPersistTaps="handled"

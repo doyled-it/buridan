@@ -8,6 +8,7 @@ import { act, renderRouter } from 'expo-router/testing-library';
 import { Stack } from 'expo-router';
 import { useState, type ReactElement } from 'react';
 import { Text } from 'react-native';
+import IdeasLayout from '../../src/app/(tabs)/(ideas)/_layout';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { ThemeProvider } from '../../src/theme/theme';
 
@@ -62,7 +63,13 @@ describe('the landing tab', () => {
       .readdirSync(path.join(__dirname, '../../src/app/(tabs)'))
       .map((f) => f.replace(/\.tsx$/, ''))
       .sort();
-    expect(files).toEqual(['_layout', 'history', 'index', 'search', 'tonight']);
+    // The Ideas tab is a group with its own layout (the iOS stack that holds the native header).
+    expect(files).toEqual(['(ideas)', '_layout', 'history', 'search', 'tonight']);
+    const ideas = fs
+      .readdirSync(path.join(__dirname, '../../src/app/(tabs)/(ideas)'))
+      .map((f) => f.replace(/\.tsx$/, ''))
+      .sort();
+    expect(ideas).toEqual(['_layout', 'index']);
   });
 
   it('after onboarding the focused tab is the "/" route, which is the Ideas tab', async () => {
@@ -70,8 +77,10 @@ describe('the landing tab', () => {
       _layout: Root,
       onboarding: () => <Text>screen:onboarding</Text>,
       '(tabs)/_layout': Tabs,
+      '(tabs)/(ideas)/_layout': IdeasLayout,
+      '(tabs)/(ideas)/index': () => <Text>screen:ideas</Text>,
     };
-    for (const name of ['index', 'tonight', 'history', 'search']) {
+    for (const name of ['tonight', 'history', 'search']) {
       routes[`(tabs)/${name}`] = () => <Text>{`screen:${name}`}</Text>;
     }
     const view = await renderRouter(routes, { initialUrl: '/' });
@@ -85,12 +94,12 @@ describe('the landing tab', () => {
     const host = find(view.toJSON() as Node, 'RNSTabsHostIOS');
     expect(host).toBeTruthy();
     expect(host?.props?.navStateRequest).toEqual(
-      expect.objectContaining({ selectedScreenKey: 'index' }),
+      expect.objectContaining({ selectedScreenKey: '(ideas)' }),
     );
     // The bar order is unchanged: Tonight, Ideas, History.
     const order = (host?.children ?? [])
       .filter((c): c is Node => typeof c !== 'string')
-      .map((c) => JSON.stringify(c.props).match(/expo-router-tab:([a-z]+):/)?.[1]);
-    expect(order.slice(0, 3)).toEqual(['tonight', 'index', 'history']);
+      .map((c) => JSON.stringify(c.props).match(/expo-router-tab:([a-z()]+):/)?.[1]);
+    expect(order.slice(0, 3)).toEqual(['tonight', '(ideas)', 'history']);
   });
 });

@@ -25,7 +25,12 @@ export default function LabelsRoute(): ReactElement {
   );
   const picked = useSyncExternalStore(labelPick.subscribe, labelPick.get, labelPick.get);
   return (
-    <FormScreen title={COPY.labels.title} closeLabel={COPY.done} onClose={() => router.back()}>
+    <FormScreen
+      title={COPY.labels.title}
+      screen="labels"
+      closeLabel={COPY.done}
+      onClose={() => router.back()}
+    >
       <LabelsPanel
         mode={attach ? 'attach' : 'filter'}
         selected={attach ? picked : filter}

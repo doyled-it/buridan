@@ -29,6 +29,8 @@ import { ideaView } from '@buridan/core';
 import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
+import { nativeHeader } from '../../shell/header-items';
+import { NativeHeader } from '../../shell/NativeHeader';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { useToast } from '../../ui/ToastHost';
@@ -271,31 +273,16 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     <SearchBar value={list.filters.query} onChange={list.setQuery} />
   ) : null;
 
-  const addPlus =
-    tab && caps.canAdd && Platform.OS === 'ios' ? (
-      <Pressable
-        ref={addControl}
-        testID="add-idea"
-        accessibilityRole="button"
-        accessibilityLabel={COPY.extra.addIdeaShort}
-        onPress={addIdea}
-        style={({ pressed }) => ({
-          width: theme.hit,
-          height: theme.hit,
-          borderRadius: theme.radius.full,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: theme.colors.accent,
-          opacity: pressed ? 0.8 : 1,
-        })}
-      >
-        <Icon name="plus" size={24} color={theme.colors.onAccent} />
-      </Pressable>
-    ) : null;
+  // iOS: the title, the Starter ideas action and the plus are the system header's items (glass on iOS 26),
+  // declared by the Ideas tab only; Android and the search tab draw their own.
+  const iosHeader = tab && Platform.OS === 'ios';
+  const headerSpec = iosHeader
+    ? nativeHeader('ideas', 'ios', { canAdd: caps.canAdd, starter: starterLeft && !listEmpty })
+    : null;
 
   const header = (
     <View style={{ gap: theme.space[3], paddingBottom: theme.space[3] }}>
-      {tab ? (
+      {tab && !iosHeader ? (
         <View
           style={{
             flexDirection: 'row',
@@ -327,7 +314,6 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
                 onPress={() => router.push('/starter')}
               />
             ) : null}
-            {addPlus}
           </View>
         </View>
       ) : null}
@@ -406,10 +392,16 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     <SafeAreaView
       ref={toastAnchored.ref}
       onLayout={toastAnchored.onLayout}
-      edges={['top']}
+      // The native header already sits below the status bar.
+      edges={iosHeader ? [] : ['top']}
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
     >
+      <NativeHeader
+        spec={headerSpec}
+        on={{ add: addIdea, starter: () => router.push('/starter') }}
+      />
       <IdeaList
+        nativeHeader={iosHeader}
         rows={rows}
         loading={list.state === 'loading'}
         canEdit={caps.canEdit}

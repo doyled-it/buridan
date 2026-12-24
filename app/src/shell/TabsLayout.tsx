@@ -4,7 +4,8 @@
 // (`hasSystemSearchTab`); elsewhere the Ideas tab carries its own search bar. On Android the bar is themed
 // to the design tokens (`tab-bar-style.ts`); iOS keeps the system's own look.
 //
-// Landing tab: the Ideas screen is the route file `(tabs)/index`, so "/" opens it, on the first launch
+// Landing tab: the Ideas screen is the route file `(tabs)/(ideas)/index` (the group holds the tab's own
+// stack on iOS, see `(ideas)/_layout.tsx`), so "/" opens it, on the first launch
 // after onboarding (the Stack.Protected guard swaps onboarding for the tabs and lands on "/") and on
 // every later launch. Tonight is a placeholder until decide-screens, which will revisit this. The bar
 // order is the order of the triggers below (Tonight, Ideas, History), not the file names, so it is
@@ -30,7 +31,7 @@ export function TabsLayout(): ReactElement {
         <NativeTabs.Trigger.Label>{COPY.tabs.tonight}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'moon', selected: 'moon.fill' }} md="bedtime" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="(ideas)">
         <NativeTabs.Trigger.Label>{COPY.tabs.ideas}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'lightbulb', selected: 'lightbulb.fill' }}
