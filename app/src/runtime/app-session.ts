@@ -375,7 +375,8 @@ export async function createControlledAppSession(p: {
   /**
    * Counts consecutive `network` results of the relay socket (an open that failed, or a connection
    * that closed `network`). React Native does not tell a deleted space from a dead network at the
-   * upgrade, so every third one in a row while the app is in the foreground asks for the tombstone.
+   * upgrade, so every third one in a row, or any one a minute after the last check, while the app is in the foreground asks
+   * for the tombstone (backoff reaches 5 minutes, so waiting for three would take up to 15).
    * Anything else (a `ready`, any other close) starts the count again.
    */
   function countNetwork(inner: SyncTransport, onThird: () => void): SyncTransport {
