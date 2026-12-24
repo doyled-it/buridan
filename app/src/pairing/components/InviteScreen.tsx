@@ -152,6 +152,7 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
         <InvitePrompts
           view={m.prompt.view}
           shownAtMs={m.prompt.shownAtMs}
+          noticeText={m.prompt.noticeText}
           nowMs={m.nowMs}
           onAnswered={m.onAnswered}
           onCancel={m.cancel}

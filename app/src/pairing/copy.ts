@@ -425,6 +425,17 @@ export const COPY = {
     // For a read-only copy with no ended record, so no count to name.
     deleteCopyConfirmNoCount: 'Delete this copy and all its ideas',
     deleteCopyFailed: 'Could not delete this copy. Try again.',
+    // The inviter's invite could not be made: the relay did not answer, or it limits how many codes
+    // one address makes an hour (it may say how long to wait).
+    cannotReachServer: 'Cannot reach the server. Check your connection and try again.',
+    createRateLimited: (waitMs: number | null): string => {
+      const minutes = waitMs === null || waitMs <= 0 ? null : Math.ceil(waitMs / 60_000);
+      return minutes === null
+        ? 'Too many codes were made in a short time. Try again later.'
+        : `Too many codes were made in a short time. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+    },
+    // Shown on the invite after Yes when the relay has not answered for about 30 seconds.
+    stillTrying: "Still trying to reach your partner's phone. You can wait or cancel.",
     deleting: 'Deleting this copy',
     // ---- the ended screen ----
     endedTitle: 'Read-only copy',

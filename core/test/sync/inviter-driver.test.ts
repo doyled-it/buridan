@@ -2,7 +2,14 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it, vi } from 'vitest';
 import { equalBytes } from '../../src/sync/bytes';
 import { xwingKeypair } from '../../src/sync/hybrid';
-import { createInviterDriver, QR_TIMER, YESNO_TIMER } from '../../src/sync/inviter-driver';
+import {
+  createInviterDriver,
+  FINALIZE_RETRY_MIN_MS,
+  FINALIZE_SLOW_MS,
+  FINALIZE_TIMER,
+  QR_TIMER,
+  YESNO_TIMER,
+} from '../../src/sync/inviter-driver';
 import type { InviterUi } from '../../src/sync/inviter-driver';
 import type { InviterSelf } from '../../src/sync/inviter-session';
 import { coupleIdOf, fpOf } from '../../src/sync/kdf';
@@ -212,13 +219,17 @@ function makeUi() {
     allow: [] as Array<[string, string]>,
     yesno: [] as Array<[string, string]>,
     notices: [] as string[],
+    noticeDetails: [] as Array<{ retryAfterMs?: number } | undefined>,
     paired: [] as Array<[string, string]>,
   };
   const ui: InviterUi = {
     showQr: (qr, expiresAtMs) => log.qrs.push({ copy: qr.slice(), ref: qr, expiresAtMs }),
     promptAllow: (n, m) => log.allow.push([n, m]),
     promptYesNo: (n, m) => log.yesno.push([n, m]),
-    notice: (c) => log.notices.push(c),
+    notice: (c, detail) => {
+      log.notices.push(c);
+      log.noticeDetails.push(detail);
+    },
     paired: (n, m) => log.paired.push([n, m]),
   };
   return { ui, log };
@@ -453,24 +464,168 @@ describe('the inviter driver', () => {
     expect(join.frame.joinId).toEqual(r.transport.named('putDecision')[0]!.joinId);
   });
 
-  it('a transport fault on finalize keeps the question open and Yes can be tapped again', async () => {
+  it('a relay that cannot be reached on start is a notice and the invite is abandoned (rerun problem F)', async () => {
+    const r = await makeRig();
+    r.transport.script.createSpace = 'throw';
+    await r.driver.start();
+    await flush();
+    expect(r.log.notices).toEqual(['connection_problem']);
+    expect(r.log.qrs).toEqual([]);
+    expect(r.driver.phase()).toBe('idle');
+    expect((await r.store.load())?.phase).toBe('idle');
+  });
+
+  it('a relay that rate limits the new space is a notice with the wait it sent (rerun problem F)', async () => {
+    const r = await makeRig();
+    r.transport.script.createSpace = { error: 'rate_limited', retryAfterMs: 1_800_000 };
+    await r.driver.start();
+    await flush();
+    expect(r.log.notices).toEqual(['rate_limited']);
+    expect(r.log.noticeDetails).toEqual([{ retryAfterMs: 1_800_000 }]);
+    expect(r.driver.phase()).toBe('idle');
+    expect(r.log.qrs).toEqual([]);
+
+    // A later start works once the relay answers.
+    r.transport.script.createSpace = 'ok';
+    await r.driver.start();
+    await flush();
+    expect(r.log.qrs).toHaveLength(1);
+  });
+
+  it('an unanswered finalize is asked again, not given up (rerun problem D)', async () => {
     const r = await makeRig();
     const join = await toLocked(r);
     await toAskedYesNo(r, join);
     const before = await stored(r.store);
 
     r.transport.script.finalize = 'throw';
-    await r.driver.yes();
+    void r.driver.yes();
     await flush();
-    expect(r.log.notices).toEqual(['connection_problem']);
+    expect(r.transport.named('finalize')).toHaveLength(1);
     expect(await stored(r.store)).toEqual(before);
     expect(r.outbox.calls).toEqual([]);
+    expect(r.timer.pending()).toContain(FINALIZE_TIMER);
 
+    // The relay answers on the next try.
     r.transport.script.finalize = 'ok';
-    await r.driver.yes();
+    r.timer.advanceTo(r.clock.now() + BigInt(FINALIZE_RETRY_MIN_MS));
     await flush();
+    expect(r.transport.named('finalize')).toHaveLength(2);
     expect(r.outbox.calls).toHaveLength(1);
     expect(r.log.paired).toHaveLength(1);
+    expect(r.driver.phase()).toBe('final');
+    expect(r.timer.pending()).toEqual([]);
+  });
+
+  it('the Yes deadline does not discard the space while a finalize is unanswered (rerun problem D)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+
+    r.transport.script.finalize = 'throw';
+    void r.driver.yes();
+    await flush();
+    // Past the Yes window: nothing was aborted or deleted, and the finalize is still being asked.
+    for (let i = 0; i < 30; i++) {
+      r.timer.advanceTo(r.clock.now() + 5000n);
+      await flush();
+    }
+    expect(r.clock.now() > BigInt(YESNO_TTL_MS)).toBe(true);
+    expect(r.transport.named('abort')).toEqual([]);
+    expect(r.transport.named('deleteSpace')).toEqual([]);
+    expect(r.transport.named('createSpace')).toHaveLength(1);
+    expect(r.transport.named('finalize').length).toBeGreaterThan(5);
+
+    // The relay had accepted it all along: both phones end paired.
+    r.transport.script.finalize = 'ok';
+    r.timer.advanceTo(r.clock.now() + 20000n);
+    await flush();
+    expect(r.log.paired).toHaveLength(1);
+    expect(r.driver.phase()).toBe('final');
+    expect(r.transport.named('deleteSpace')).toEqual([]);
+  });
+
+  it('says it is still trying once after thirty seconds without an answer (rerun problem D)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+    r.transport.script.finalize = 'throw';
+    void r.driver.yes();
+    await flush();
+    expect(r.log.notices).toEqual([]);
+    for (let i = 0; i < 40; i++) {
+      r.timer.advanceTo(r.clock.now() + 2000n);
+      await flush();
+    }
+    expect(r.clock.now() - NOW > BigInt(FINALIZE_SLOW_MS)).toBe(true);
+    expect(r.log.notices).toEqual(['still_trying']);
+  });
+
+  it('a relay verdict ends the retrying: expired starts over (rerun problem D)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+    r.transport.script.finalize = 'throw';
+    void r.driver.yes();
+    await flush();
+    r.transport.script.finalize = { error: 'expired' };
+    r.timer.advanceTo(r.clock.now() + BigInt(FINALIZE_RETRY_MIN_MS));
+    await flush();
+    expect(r.outbox.calls).toEqual([]);
+    expect(r.log.notices).toEqual(['pairing_did_not_finish']);
+    expect(r.driver.phase()).toBe('invite');
+    expect(r.transport.named('createSpace')).toHaveLength(2);
+  });
+
+  it('Cancel while a finalize is unanswered and the relay says the join is final ends as paired (rerun problem D)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+    r.transport.script.finalize = 'throw';
+    void r.driver.yes();
+    await flush();
+
+    // The finalize had landed at the relay: the abort is refused as `used`.
+    r.transport.script.abort = { error: 'used' };
+    await r.driver.cancel();
+    await flush();
+    expect(r.driver.phase()).toBe('final');
+    expect(r.outbox.calls).toHaveLength(1);
+    expect(r.log.paired).toHaveLength(1);
+    expect(r.transport.named('deleteSpace')).toEqual([]);
+    expect(r.timer.pending()).toEqual([]);
+  });
+
+  it('Cancel while a finalize is unanswered and the relay aborts the join ends as cancelled (rerun problem D)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+    r.transport.script.finalize = 'throw';
+    void r.driver.yes();
+    await flush();
+    const asked = r.transport.named('finalize').length;
+
+    await r.driver.cancel();
+    await flush();
+    expect(r.driver.phase()).toBe('idle');
+    expect(r.outbox.calls).toEqual([]);
+    expect(r.log.paired).toEqual([]);
+    expect(r.transport.named('deleteSpace')).toHaveLength(1);
+    expect(r.transport.named('finalize')).toHaveLength(asked);
+    expect(r.timer.pending()).toEqual([]);
+  });
+
+  it('stop ends an unanswered finalize without a verdict (rerun problem D)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+    r.transport.script.finalize = 'throw';
+    void r.driver.yes();
+    await flush();
+    await r.driver.stop();
+    expect(r.timer.pending()).toEqual([]);
+    expect(r.outbox.calls).toEqual([]);
+    expect(r.transport.named('deleteSpace')).toEqual([]);
   });
 
   it('a relay refusal of finalize takes the No path with a new space', async () => {
@@ -1035,10 +1190,10 @@ describe('the inviter driver', () => {
       await flush();
       const { ck } = await toAskedYesNo(a, join);
       a.transport.script.finalize = 'throw';
-      await a.driver.yes();
+      void a.driver.yes();
       await flush();
       a.transport.script.finalize = 'ok';
-      await a.driver.yes();
+      a.timer.advanceTo(a.clock.now() + BigInt(FINALIZE_RETRY_MIN_MS));
       await flush();
       notices.push(...a.log.notices);
       secrets.push(join.s, ck, join.P.sk, join.P.kn, join.P.mk, join.P.jt);

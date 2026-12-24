@@ -454,6 +454,19 @@ describe('invite route', () => {
     expect(screen.getByRole('button', { name: COPY.startOver.cancel })).toBeTruthy();
   });
 
+  it('a code that could not be made says why and offers Start over (rerun problem F)', async () => {
+    await render(wrap());
+    await emit({ kind: 'failed', reason: 'cannot_reach' });
+    expect(screen.getByText(COPY.extra.cannotReachServer)).toBeTruthy();
+    expect(screen.queryByTestId('qr-tile', ANY)).toBeNull();
+    const before = count('startInviting');
+    await fireEvent.press(screen.getByRole('button', { name: COPY.startOver.startOver }));
+    expect(count('startInviting')).toBe(before + 1);
+
+    await emit({ kind: 'failed', reason: 'rate_limited', retryAfterMs: 600_000 });
+    expect(screen.getByText(COPY.extra.createRateLimited(600_000))).toBeTruthy();
+  });
+
   it('at font scale 2 the headline is hidden and the tile and Cancel remain', async () => {
     mockFontScale(2);
     await render(wrap());

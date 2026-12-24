@@ -23,6 +23,8 @@ const ALL_FAILURES: Record<PairingFailure, true> = {
   second_party_alarm: true,
   pairing_did_not_finish: true,
   internal_error: true,
+  cannot_reach: true,
+  rate_limited: true,
 };
 
 const ALL_PAIRING_NOTICES: Record<PairingNotice, true> = {
@@ -30,6 +32,7 @@ const ALL_PAIRING_NOTICES: Record<PairingNotice, true> = {
   connection_problem: true,
   relay_refused: true,
   internal_error: true,
+  still_trying: true,
 };
 
 const ALL_CODES: Record<SyncUiNoticeCode, true> = {
@@ -113,6 +116,22 @@ describe('failureText', () => {
     }
   });
 
+  it('the inviter whose new code could not be made hears why (rerun problem F)', () => {
+    const t = (f: PairingFailure, ms?: number): string =>
+      failureText(f, null, undefined, 'inviter', ms).primary;
+    expect(t('cannot_reach')).toBe(COPY.extra.cannotReachServer);
+    expect(t('cannot_reach')).toMatch(/cannot reach the server/i);
+    expect(t('rate_limited', 1_800_000)).toBe(
+      'Too many codes were made in a short time. Try again in 30 minutes.',
+    );
+    expect(t('rate_limited', 30_000)).toBe(
+      'Too many codes were made in a short time. Try again in 1 minute.',
+    );
+    expect(t('rate_limited', 61_000)).toContain('2 minutes');
+    expect(t('rate_limited')).toBe('Too many codes were made in a short time. Try again later.');
+    expect(t('rate_limited', 0)).toBe('Too many codes were made in a short time. Try again later.');
+  });
+
   it('a joiner internal_error uses the inviter-side wording', () => {
     const want = COPY.startOver.byInviter.internal_error;
     expect(failureText('internal_error', 'Alex', undefined, 'joiner').primary).toBe(want);
@@ -186,6 +205,10 @@ describe('pairingNoticeText', () => {
     });
     expect(pairingNoticeText('internal_error')).toEqual({
       text: COPY.pairingNotices.internal_error,
+      action: 'none',
+    });
+    expect(pairingNoticeText('still_trying')).toEqual({
+      text: "Still trying to reach your partner's phone. You can wait or cancel.",
       action: 'none',
     });
   });

@@ -163,6 +163,8 @@ export function startOverKind(
     case 'second_party_alarm':
     case 'pairing_did_not_finish':
     case 'internal_error':
+    case 'cannot_reach':
+    case 'rate_limited':
       return 'inviter_stopped';
     default:
       return assertNever(f);

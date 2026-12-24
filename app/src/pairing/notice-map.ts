@@ -44,6 +44,7 @@ export function failureText(
   inviterName: string | null,
   welcomeCode: string | undefined,
   role: PairingRole,
+  retryAfterMs?: number,
 ): { primary: string; details?: string } {
   const name = nameOf(inviterName);
   const reasons = COPY.startOver.reasons;
@@ -54,6 +55,10 @@ export function failureText(
       return { primary: byInviter.not_available };
     case 'internal_error':
       return { primary: byInviter.internal_error };
+    case 'cannot_reach':
+      return { primary: COPY.extra.cannotReachServer };
+    case 'rate_limited':
+      return { primary: COPY.extra.createRateLimited(retryAfterMs ?? null) };
     case 'relay_refused':
       return { primary: joiner ? reasons.relay_refused(name) : byInviter.relay_refused };
     case 'gave_up':
@@ -104,6 +109,8 @@ export function pairingNoticeText(n: PairingNotice): { text: string; action: 're
       return { text: COPY.pairingNotices.relay_refused, action: 'retry' };
     case 'internal_error':
       return { text: COPY.pairingNotices.internal_error, action: 'none' };
+    case 'still_trying':
+      return { text: COPY.extra.stillTrying, action: 'none' };
     default:
       return assertNever(n);
   }

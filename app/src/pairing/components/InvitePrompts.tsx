@@ -45,6 +45,8 @@ export type InvitePromptsProps = {
   view: InvitePromptView;
   /** When the Allow or Yes/No prompt first showed, null for the other views. */
   shownAtMs: number | null;
+  /** A line under the waiting spinner while the relay has not answered Yes, else null. */
+  noticeText?: string | null;
   /** The route's one clock tick, so the prompt's countdown and the route agree. */
   nowMs: number;
   /** Don't allow, No, or the timer end. The route answers the session and notes the ran-out notice. */
@@ -63,7 +65,7 @@ function useRequestKey(view: InvitePromptView): number {
 }
 
 export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
-  const { view, shownAtMs, nowMs, onAnswered, onCancel } = props;
+  const { view, shownAtMs, nowMs, onAnswered, onCancel, noticeText = null } = props;
   const port = usePairing();
   const ownName = useSnapshot().selfName;
   const key = useRequestKey(view);
@@ -107,7 +109,7 @@ export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
         />
       );
     case 'confirming':
-      return <Confirming key={key} onCancel={onCancel} />;
+      return <Confirming key={key} onCancel={onCancel} noticeText={noticeText} />;
     case 'paired':
       return <Paired key={key} name={view.name} model={view.model} onDone={onCancel} />;
     default: {
@@ -117,7 +119,7 @@ export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
   }
 }
 
-function Confirming(p: { onCancel: () => void }): ReactElement {
+function Confirming(p: { onCancel: () => void; noticeText: string | null }): ReactElement {
   const theme = useTheme();
   return (
     <PairingFrame
@@ -137,6 +139,11 @@ function Confirming(p: { onCancel: () => void }): ReactElement {
         <AppText tone="ink2" accessibilityLiveRegion="polite" testID="confirming-text">
           {COPY.check.waiting}
         </AppText>
+        {p.noticeText !== null ? (
+          <AppText tone="ink2" accessibilityLiveRegion="polite" testID="confirming-notice">
+            {p.noticeText}
+          </AppText>
+        ) : null}
       </View>
     </PairingFrame>
   );

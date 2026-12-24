@@ -239,6 +239,24 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `countNetwork` (`app-session.ts`) fetches the tombstone on every third network close in a row, and also on any close
   `NETWORK_CHECK_GAP_MS` (1 minute) after the last check, while in the foreground. Without the time rule a space that ended
   during a long outage (backoff up to 5 minutes) took up to three attempts to notice.
+- An unanswered finalize is retried, never given up (`inviter-driver.ts`, `finalizeUntilVerdict`): a transport fault or
+  `rate_limited` waits (`FINALIZE_RETRY_MIN_MS` doubling to `FINALIZE_RETRY_MAX_MS`, timer `FINALIZE_TIMER`) and asks again; only
+  a relay verdict ends it (ok, or a refusal that takes the No path). The Yes deadline reaches the reducer only after the loop,
+  where the phase is no longer `allowed`, so it cannot abort or delete a space the relay already finalized. After
+  `FINALIZE_SLOW_MS` the driver raises `still_trying` once (`COPY.extra.stillTrying`, drawn under the waiting spinner).
+  `cancel()` while a finalize is unanswered sends the abort itself: the relay's `used` answer means the join is final, so
+  the inviter ends as paired (and `PairingSession.abandonThenStop` tells the app), anything else ends as cancelled. The
+  joiner has no timeout of its own on its check screen and follows the relay's verdict only.
+- An invite that cannot be made ends as a failure the screen names, never a spinner. A failed `create_space` makes the driver
+  abandon the invite and raise `connection_problem` (the call threw), `rate_limited` (the relay's 429, with `retryAfterMs`
+  as the second argument of `ui.notice`) or `relay_refused`. `PairingSession` turns a driver notice that arrives while no
+  code shows (view `idle` or `expired`) into `failed` with `cannot_reach`, `rate_limited` (plus `retryAfterMs`),
+  `relay_refused` or `internal_error`; the invite screen draws it with Start over (`COPY.extra.cannotReachServer`,
+  `createRateLimited`). With a code showing the notice still rides on the code. `withNotice` drops notices for any other
+  view, so a new failure path before the first code needs this mapping.
+- The joiner reads `gone` or `not_found` on a join poll as `aborted` ("<inviter> stopped the pairing"), not `expired`: the
+  join was posted, so a vanished space is the inviter ending the pairing (No, Cancel, its window). A real timeout says
+  `expired` in the join status. The relay's body cannot tell the two space deletions apart; do not change the wire for it.
 - A wipe resets the in-memory pairing screens. `PairingSession` replays its last view to every new subscriber, so a
   finished "Paired with ..." view outlived Delete this copy and was shown instead of the join flow. `AppSession` calls
   the `onWiped` listeners of `SessionInternals` after `wipeAll` (Delete this copy, Start a new list, a fresh start) and

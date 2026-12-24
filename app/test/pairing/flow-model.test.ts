@@ -19,6 +19,8 @@ const ALL_FAILURES: PairingFailure[] = [
   'second_party_alarm',
   'pairing_did_not_finish',
   'internal_error',
+  'cannot_reach',
+  'rate_limited',
 ];
 
 const INVITER_UI = { appActive: true, allowShownAtMs: null, nowMs: NOW, ranOut: false };
@@ -268,6 +270,8 @@ describe('startOverKind', () => {
       'second_party_alarm',
       'pairing_did_not_finish',
       'internal_error',
+      'cannot_reach',
+      'rate_limited',
     ] as PairingFailure[]) {
       expect(startOverKind(r)).toBe('inviter_stopped');
     }

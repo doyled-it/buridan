@@ -548,6 +548,15 @@ describe('the waiting and paired states', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  it('confirming shows the still trying line when the session sends the notice (rerun problem D)', async () => {
+    await openRoute();
+    await emit({ kind: 'confirming' });
+    expect(screen.queryByTestId('confirming-notice')).toBeNull();
+    await emit({ kind: 'confirming', notice: 'still_trying' });
+    expect(screen.getByTestId('confirming-notice').props.children).toBe(COPY.extra.stillTrying);
+    expect(screen.getByRole('button', { name: COPY.invite.cancel })).toBeTruthy();
+  });
+
   it('paired shows Paired with <name>, the sanitised phone and See our list', async () => {
     await openRoute();
     await emit({ kind: 'paired', name: 'Sa‮m', model: 'Pixel 9' });
