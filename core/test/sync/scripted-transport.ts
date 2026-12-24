@@ -33,7 +33,7 @@ type Requests = {
 };
 type Call = { [N in keyof Requests]: { name: N; request: Requests[N] } }[keyof Requests];
 
-type Scripted = 'ok' | { error: RelayErrorCode } | 'throw';
+type Scripted = 'ok' | { error: RelayErrorCode; retryAfterMs?: number } | 'throw';
 
 /** One consumer's view of the frame stream. */
 export class Channel implements AsyncIterableIterator<RelayMessage> {
@@ -140,7 +140,11 @@ export class ScriptedTransport implements Transport {
     const s = this.script[which];
     if (s === 'throw') return Promise.reject(new Error('network down'));
     if (s === 'ok') return Promise.resolve({ ok: true, ...ok });
-    return Promise.resolve({ ok: false, error: s.error });
+    return Promise.resolve(
+      s.retryAfterMs === undefined
+        ? { ok: false, error: s.error }
+        : { ok: false, error: s.error, retryAfterMs: s.retryAfterMs },
+    );
   }
 
   createSpace(r: CreateSpaceRequest) {

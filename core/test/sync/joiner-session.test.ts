@@ -537,8 +537,10 @@ describe('JoinerSession: polling', () => {
       [statusEvent({ status: 'expired' }), 'expired'],
       [failure('pair_aborted'), 'aborted'],
       [failure('expired'), 'expired'],
-      [failure('gone'), 'expired'],
-      [failure('not_found'), 'expired'],
+      // The space vanishing under a poll is the inviter ending the pairing (No, Cancel, its own
+      // window): the code did not run out (rerun problem E). A real expiry says `expired`.
+      [failure('gone'), 'aborted'],
+      [failure('not_found'), 'aborted'],
       [failure('forbidden'), 'relay_refused'],
       [failure('unauthenticated'), 'relay_refused'],
       [failure('bad_request'), 'relay_refused'],

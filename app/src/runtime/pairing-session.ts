@@ -55,11 +55,19 @@ export type PairingFailure =
   | 'restart'
   | 'second_party_alarm'
   | 'pairing_did_not_finish'
-  | 'internal_error';
+  | 'internal_error'
+  /** The inviter could not make its code: the relay did not answer. */
+  | 'cannot_reach'
+  /** The inviter could not make its code: the relay limits how many an address makes an hour. */
+  | 'rate_limited';
 
 /** A notice the driver raised that does not end the attempt. */
 export type PairingNotice =
-  'join_attempt_failed' | 'connection_problem' | 'relay_refused' | 'internal_error';
+  | 'join_attempt_failed'
+  | 'connection_problem'
+  | 'relay_refused'
+  | 'internal_error'
+  | 'still_trying';
 
 /** The screen states of pairing-screens design section 4. */
 export type PairingView =
@@ -76,7 +84,14 @@ export type PairingView =
   | { kind: 'check'; inviterName: string; notice?: PairingNotice }
   /** `model` is the other phone's model for the inviter and null for the joiner. */
   | { kind: 'paired'; name: string; model: string | null }
-  | { kind: 'failed'; reason: PairingFailure; welcomeCode?: string; text?: string };
+  | {
+      kind: 'failed';
+      reason: PairingFailure;
+      welcomeCode?: string;
+      text?: string;
+      /** With `rate_limited`: how long the relay said to wait, when it said. */
+      retryAfterMs?: number;
+    };
 
 export interface PairingSession {
   startInviting(): void;
@@ -139,6 +154,22 @@ export function createPairingSession(p: {
     }
   }
 
+  /** What a driver notice that arrives before any code means for the attempt, or null. */
+  function startFailureOf(code: string): PairingFailure | null {
+    switch (code) {
+      case 'connection_problem':
+        return 'cannot_reach';
+      case 'rate_limited':
+        return 'rate_limited';
+      case 'relay_refused':
+        return 'relay_refused';
+      case 'internal_error':
+        return 'internal_error';
+      default:
+        return null;
+    }
+  }
+
   function withNotice(code: PairingNotice): void {
     switch (view.kind) {
       case 'qr':
@@ -179,6 +210,9 @@ export function createPairingSession(p: {
 
   async function abandonThenStop(driver: InviterDriver): Promise<void> {
     await driver.cancel().catch(() => undefined);
+    // A Cancel that found the finalize already accepted ends as paired: the app has to know, even
+    // though no screen is waiting for it any more.
+    if (driver.phase() === 'final') await internals?.pairingChanged().catch(() => undefined);
     await driver.stop();
   }
 
@@ -187,9 +221,14 @@ export function createPairingSession(p: {
     settling = settling.then(() => done);
   }
 
-  function fail(a: Attempt, reason: PairingFailure, extra: { welcomeCode?: string } = {}): void {
+  function fail(
+    a: Attempt,
+    reason: PairingFailure,
+    extra: { welcomeCode?: string; retryAfterMs?: number } = {},
+  ): void {
     if (attempt !== a) return;
     const v: PairingView = { kind: 'failed', reason };
+    if (extra.retryAfterMs !== undefined) v.retryAfterMs = extra.retryAfterMs;
     if (reason === 'not_available') v.text = PAIRING_NOT_AVAILABLE_TEXT;
     if (extra.welcomeCode !== undefined) v.welcomeCode = extra.welcomeCode;
     finish(a, true);
@@ -277,11 +316,27 @@ export function createPairingSession(p: {
         dropQr(a);
         show({ kind: 'confirm', name, model });
       },
-      notice(code: string): void {
+      notice(code: string, detail?: { retryAfterMs?: number }): void {
         if (!live()) return;
         if (code === 'second_party_alarm' || code === 'pairing_did_not_finish') {
           fail(a, code);
           return;
+        }
+        // No code on screen yet (the first invite, or a fresh one after the last ran out): a
+        // notice has nothing to sit on and the screen would spin for ever. The driver has already
+        // abandoned the invite, so the attempt ends as a failure the screen can name.
+        if (a.qr === null && (view.kind === 'idle' || view.kind === 'expired')) {
+          const reason = startFailureOf(code);
+          if (reason !== null) {
+            fail(
+              a,
+              reason,
+              reason === 'rate_limited' && detail?.retryAfterMs !== undefined
+                ? { retryAfterMs: detail.retryAfterMs }
+                : {},
+            );
+            return;
+          }
         }
         if (isNotice(code)) withNotice(code);
       },
@@ -346,7 +401,8 @@ export function createPairingSession(p: {
       code === 'join_attempt_failed' ||
       code === 'connection_problem' ||
       code === 'relay_refused' ||
-      code === 'internal_error'
+      code === 'internal_error' ||
+      code === 'still_trying'
     );
   }
 
@@ -557,6 +613,16 @@ export function createPairingSession(p: {
         if (attempt === a) fail(a, 'internal_error');
       });
     }
+  });
+
+  // ---- a wipe ----
+
+  // Delete this copy, Start a new list and the archive throw the pairing state away. Whatever the
+  // screens last saw ("Paired with ...", a code) must not be handed to the next screen that
+  // subscribes, so the attempt ends (an inviter cancels its space) and the view goes back to idle.
+  internals?.onWiped(() => {
+    if (attempt !== null) finish(attempt, true);
+    if (view.kind !== 'idle') show({ kind: 'idle' });
   });
 
   // ---- resume at boot ----

@@ -91,6 +91,8 @@ export interface FakeSession extends AppSessionPort, UsPort {
   setSoloCopy(model: ModelState | null): void;
   /** What the next `leave()` returns (and every later one, until changed). Default `{ ok: true }`. */
   leaveResult(outcome: LeaveOutcome): void;
+  /** What `startOverAfterPairing()` returns (every call, until changed). Default `{ ok: true }`, which acts as the real session does. */
+  startOverResult(result: Awaited<ReturnType<UsPort['startOverAfterPairing']>>): void;
   /**
    * What a successful `leave()` does, as the real session does: the copy turns read-only, ended by
    * this phone, and the partner's reactions are removed from it. Off by default.
@@ -169,6 +171,7 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let leaving: LeaveOutcome = { ok: true };
   let endsOnLeave = false;
   let leaveGate: Promise<void> | null = null;
+  let startOverOutcome: Awaited<ReturnType<UsPort['startOverAfterPairing']>> = { ok: true };
   let newSpaceFailure: 'network' | 'refused' | 'not_available' | null = null;
   let deleteFails = false;
   let deleteGate: Promise<void> | null = null;
@@ -291,6 +294,25 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       mode = 'solo';
       boot = 'first_launch';
       notify();
+    },
+    async startOverAfterPairing() {
+      calls.push('startOverAfterPairing');
+      if (mode !== 'paired') return { ok: false, reason: 'not_available' } as const;
+      if (!startOverOutcome.ok) return startOverOutcome;
+      // What the real session does: a joiner (it has an old copy) goes back to its ideas from before, an
+      // inviter keeps the ideas this phone wrote; nothing the other phone wrote stays.
+      const self = Uint8Array.from(SELF_DEVICE.match(/../g) ?? [], (h) => parseInt(h, 16));
+      const rec =
+        soloCopy !== null
+          ? await archiveRecord(soloCopy, self, Number(now))
+          : await archiveRecord(model, self, Number(now), { onlyAddedBy: slot });
+      model = modelFromSolo(rec, self).model;
+      counters.set(SELF_DEVICE, Number(rec.localCounter));
+      ended = null;
+      soloCopy = null;
+      mode = 'solo';
+      notify();
+      return { ok: true } as const;
     },
     async archiveEndedAndStartSolo() {
       calls.push('startNewList');
@@ -417,6 +439,9 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     leaveResult(outcome) {
       leaving = outcome;
+    },
+    startOverResult(result) {
+      startOverOutcome = result;
     },
     endOnLeave(on) {
       endsOnLeave = on;

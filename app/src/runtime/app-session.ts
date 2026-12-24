@@ -84,7 +84,17 @@ export interface AppSession {
    * same commit, and the session goes solo. Rejects `not_available` unless the copy is read-only with an
    * ended record, and `failed` when nothing could be written (the ended copy is then untouched).
    */
-  archiveEndedAndStartSolo(): Promise<void>;
+  archiveEndedAndStartSolo(keep?: 'all' | 'own' | 'before'): Promise<void>;
+  /**
+   * "Not this phone? Start over" on the paired screen: the signed leave (it deletes the relay space), then
+   * a solo list with nothing from the other phone. A joiner gets its ideas from before pairing back; an
+   * inviter keeps only the ideas this device wrote. `network` and `refused` are the leave's own failures
+   * (nothing changed); `failed` means the space ended but the new list could not be written (the ended copy
+   * is left, and "Start a new list" still works); `not_available` when this is not a paired phone.
+   */
+  startOverAfterPairing(): Promise<
+    { ok: true } | { ok: false; reason: 'network' | 'refused' | 'failed' | 'not_available' }
+  >;
   /** Keys present, database empty, `last-couple` set: sign `leave` with the old key, then wipe. */
   leaveOldThenStartNew(): Promise<{ ok: boolean }>;
   /** `keys_unreadable`: read the vault again. */
@@ -252,6 +262,11 @@ export type SessionInternals = {
   setPartnerName(name: string): Promise<void>;
   /** Every app state change, in order. Returns the unsubscribe. */
   onAppState(l: (s: 'active' | 'inactive' | 'background') => void): () => void;
+  /**
+   * Every time the pairing state on disk was thrown away (Delete this copy, Start a new list, the
+   * archive, a fresh start after lost keys): in-memory pairing screens must not outlive it.
+   */
+  onWiped(l: () => void): () => void;
 };
 
 const internalsByApp = new WeakMap<AppSession, SessionInternals>();
@@ -964,7 +979,23 @@ export async function createControlledAppSession(p: {
     await platform.vault.delete('device');
     await platform.vault.delete('staged');
     await platform.vault.delete('last-couple');
-    await reclassify();
+    try {
+      await reclassify();
+    } finally {
+      // The disk is already wiped, so the screens must forget even if the classify failed.
+      notifyWiped();
+    }
+  }
+
+  const wipedListeners = new Set<() => void>();
+  function notifyWiped(): void {
+    for (const l of [...wipedListeners]) {
+      try {
+        l();
+      } catch {
+        // A listener bug must not undo a wipe.
+      }
+    }
   }
 
   /** Best effort after an archive whose reclassify failed: the committed solo record, in memory. */
@@ -1139,7 +1170,7 @@ export async function createControlledAppSession(p: {
       });
     },
 
-    archiveEndedAndStartSolo() {
+    archiveEndedAndStartSolo(keep = 'all') {
       return serial(async () => {
         if (
           stopped ||
@@ -1167,7 +1198,14 @@ export async function createControlledAppSession(p: {
         }
         let solo: PersistedSolo;
         try {
-          solo = await archiveRecord(endedModel, self, Number(platform.clock.now()));
+          // `before`: the joiner's ideas from before it paired (its old record), not the shared copy.
+          const source = keep === 'before' ? (soloCopyModel ?? createState()) : endedModel;
+          solo = await archiveRecord(
+            source,
+            self,
+            Number(platform.clock.now()),
+            keep === 'own' ? { onlyAddedBy: slot } : {},
+          );
         } catch {
           throw new Error('failed');
         }
@@ -1184,23 +1222,28 @@ export async function createControlledAppSession(p: {
         }
         // The rest is outside the commit (SqlStore keeps these in `meta`) and each step may fail
         // without undoing the archive: boot clears a stale end row itself (`enterEndedIfRecorded`).
-        await clearEndedRow();
         try {
-          await store.clearPartnerName();
-        } catch {
-          // The next pairing overwrites it, and the next scrub removes its bytes.
-        }
-        try {
-          await store.scrub();
-        } catch {
-          // The archive landed. The pending flag the deleting calls set makes the next open scrub again.
-        }
-        try {
-          await reclassify();
-        } catch {
-          // The archive landed, so the call succeeded. The disk is solo; make the session say so
-          // as far as it can. A relaunch classifies the same record and fixes whatever is left.
-          await adoptArchivedSolo(solo, self);
+          await clearEndedRow();
+          try {
+            await store.clearPartnerName();
+          } catch {
+            // The next pairing overwrites it, and the next scrub removes its bytes.
+          }
+          try {
+            await store.scrub();
+          } catch {
+            // The archive landed. The pending flag the deleting calls set makes the next open scrub again.
+          }
+          try {
+            await reclassify();
+          } catch {
+            // The archive landed, so the call succeeded. The disk is solo; make the session say so
+            // as far as it can. A relaunch classifies the same record and fixes whatever is left.
+            await adoptArchivedSolo(solo, self);
+          }
+        } finally {
+          // The pairing record is gone, so the pairing screens must forget whatever happened above.
+          notifyWiped();
         }
       });
     },
@@ -1280,6 +1323,29 @@ export async function createControlledAppSession(p: {
         await finishEnd(deletedAtMs, 'self');
         return { ok: true } as const;
       });
+    },
+
+    async startOverAfterPairing() {
+      if (stopped || mode !== 'paired') return { ok: false, reason: 'not_available' } as const;
+      // Which phone this is decides what stays; read it before the leave drops the pairing screens.
+      let keep: 'own' | 'before';
+      let pairing: PersistedPairing | null = null;
+      try {
+        pairing = (await sql?.store.load()) ?? null;
+        keep = pairing?.role === 'joiner' ? 'before' : 'own';
+      } catch {
+        return { ok: false, reason: 'failed' } as const;
+      } finally {
+        zeroPairing(pairing);
+      }
+      const left = await session.leave();
+      if (!left.ok) return left;
+      try {
+        await session.archiveEndedAndStartSolo(keep);
+      } catch {
+        return { ok: false, reason: 'failed' } as const;
+      }
+      return { ok: true } as const;
     },
 
     async startNewSpace() {
@@ -1374,6 +1440,12 @@ export async function createControlledAppSession(p: {
       appStateListeners.add(l);
       return () => {
         appStateListeners.delete(l);
+      };
+    },
+    onWiped: (l) => {
+      wipedListeners.add(l);
+      return () => {
+        wipedListeners.delete(l);
       };
     },
   });

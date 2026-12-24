@@ -16,6 +16,9 @@ import { createFirstSeen } from './notice-seen';
 /** What "Start a new list" on an ended copy reports. */
 export type StartNewListResult = { ok: true } | { ok: false; reason: 'not_available' | 'failed' };
 
+/** What "Not this phone? Start over" on the paired screen reports (`AppSession.startOverAfterPairing`). */
+export type StartOverResult = Awaited<ReturnType<AppSession['startOverAfterPairing']>>;
+
 /** The parts of `AppSession` the Us sheet and the ended screens use. The fake session implements it. */
 export type UsPort = Pick<
   AppSession,
@@ -35,6 +38,7 @@ export type UsPort = Pick<
   | 'startNewSpace'
   | 'retrySync'
   | 'archiveEndedAndStartSolo'
+  | 'startOverAfterPairing'
   | 'startNewList'
   | 'leaveOldThenStartNew'
   | 'retryKeys'
@@ -80,6 +84,11 @@ export interface UsSession {
    * copy and `failed` for anything else (the ended copy is then untouched). Never rejects.
    */
   startNewList(): Promise<StartNewListResult>;
+  /**
+   * "Not this phone? Start over" on the paired screen: leaves the space and keeps nothing the other phone
+   * wrote (a joiner gets its ideas from before back). Never rejects.
+   */
+  startOverAfterPairing(): Promise<StartOverResult>;
   /** `keys_unreadable`: reads the vault again. Never rejects; the result is the next snapshot's boot and failure count. */
   retryKeys(): Promise<void>;
   /**
@@ -183,6 +192,11 @@ export function adaptUs(app: UsPort): UsSession {
         }),
       );
     },
+    startOverAfterPairing: () =>
+      app.startOverAfterPairing().then(
+        (r) => r,
+        (): StartOverResult => ({ ok: false, reason: 'failed' }),
+      ),
     retryKeys: () => app.retryKeys().then(undefined, () => undefined),
     leaveOldThenStartNew: () =>
       app.leaveOldThenStartNew().then(

@@ -12,7 +12,7 @@ import {
   makeDeviceRecord,
 } from '@buridan/core';
 import type { Keys, PersistedPairing, Store, VaultName } from '@buridan/core';
-import { createControlledAppSession } from '../../src/runtime/app-session';
+import { createControlledAppSession, internalsOf } from '../../src/runtime/app-session';
 import type { AppSession } from '../../src/runtime/app-session';
 import { hexOf } from '../../src/runtime/boot';
 import {
@@ -66,7 +66,7 @@ type InviterUiLike = {
   showQr(qr: Uint8Array, expiresAtMs: bigint): void;
   promptAllow(name: string, model: string): void;
   promptYesNo(name: string, model: string): void;
-  notice(code: string): void;
+  notice(code: string, detail?: { retryAfterMs?: number }): void;
   paired(name: string, model: string): void;
 };
 type JoinerUiLike = {
@@ -321,6 +321,49 @@ describe('what the screens see', () => {
     );
   });
 
+  it('a Cancel that ends as paired tells the app, though no screen waits for it (rerun problem D)', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    const changed = jest.spyOn(internalsOf(t.app)!, 'pairingChanged');
+    t.pairing.startInviting();
+    await flush();
+    // The relay said the join was already final: the driver ends as paired.
+    inv.d.cancel.mockImplementation(async () => {
+      inv.d.phase.mockReturnValue('final');
+    });
+    t.pairing.cancel();
+    await flush();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(inv.d.stop).toHaveBeenCalledTimes(1);
+    expect(last(t.views)).toEqual({ kind: 'idle' });
+  });
+
+  it('a Cancel that ends as cancelled does not reclassify the app (rerun problem D)', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    const changed = jest.spyOn(internalsOf(t.app)!, 'pairingChanged');
+    t.pairing.startInviting();
+    await flush();
+    t.pairing.cancel();
+    await flush();
+    expect(inv.d.cancel).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('the still trying notice reaches the confirming view (rerun problem D)', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    inv.seen.ui?.showQr(qrFor(0), 9_999_999_999_999n);
+    inv.seen.ui?.promptAllow('Sam', 'Pixel 9');
+    await flush();
+    inv.seen.ui?.notice('still_trying');
+    await flush();
+    // A notice rides on the view that is showing; the QR view takes it here.
+    expect(JSON.stringify(last(t.views))).toContain('still_trying');
+  });
+
   it('a new invite waits for the cancel of the old one, so it reads an idle record', async () => {
     const t = await soloPhone();
     const first = fakeInviter();
@@ -441,6 +484,113 @@ describe('what the screens see', () => {
     // A second cancel changes nothing.
     t.pairing.cancel();
     expect(seen.map((v) => v.kind)).toEqual(['failed', 'idle']);
+  });
+
+  it('Delete this copy clears a finished pairing view, so a later screen starts from idle (rerun problem C)', async () => {
+    const t = await soloPhone();
+    const jn = fakeJoiner();
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    jn.seen.ui?.showConfirming('Sam');
+    jn.seen.ui?.showPaired('Sam');
+    await flush();
+    expect(last(t.views).kind).toBe('paired');
+    await t.app.deleteThisCopy();
+    await flush();
+    // The open screen is told, and one that mounts afterwards is not handed the old "Paired with".
+    expect(last(t.views)).toEqual({ kind: 'idle' });
+    const late: PairingView[] = [];
+    t.pairing.subscribe((v) => late.push(v));
+    expect(late).toEqual([]);
+  });
+
+  it.each([
+    ['connection_problem', undefined, { reason: 'cannot_reach' }],
+    ['relay_refused', undefined, { reason: 'relay_refused' }],
+    ['internal_error', undefined, { reason: 'internal_error' }],
+    [
+      'rate_limited',
+      { retryAfterMs: 1_800_000 },
+      { reason: 'rate_limited', retryAfterMs: 1_800_000 },
+    ],
+    ['rate_limited', undefined, { reason: 'rate_limited' }],
+  ] as const)(
+    'a %s notice before any code shows ends the invite as failed, not a spinner (rerun problem F)',
+    async (code, detail, want) => {
+      const t = await soloPhone();
+      const inv = fakeInviter();
+      t.pairing.startInviting();
+      await flush();
+      inv.seen.ui?.notice(code, detail);
+      await flush();
+      expect(last(t.views)).toEqual({ kind: 'failed', ...want });
+      // The attempt is over: the abandoned invite is cancelled, and a new one may start.
+      expect(inv.d.cancel).toHaveBeenCalledTimes(1);
+      expect(inv.d.stop).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    [
+      'an unreachable relay',
+      async () => {
+        throw new Error('network down');
+      },
+      { reason: 'cannot_reach' },
+    ],
+    [
+      'a 429 with a wait',
+      async () => ({ ok: false, error: 'rate_limited', retryAfterMs: 1_200_000 }),
+      { reason: 'rate_limited', retryAfterMs: 1_200_000 },
+    ],
+    [
+      'a 429 with no wait',
+      async () => ({ ok: false, error: 'rate_limited' }),
+      { reason: 'rate_limited' },
+    ],
+  ] as const)(
+    'the real driver: %s when the space is made ends the invite as failed (rerun problem F)',
+    async (_name, createSpace, want) => {
+      const t = await soloPhone();
+      relaySpy.mockImplementationOnce((deps: unknown) => {
+        const r = real.createRelayTransport(deps as never);
+        return { ...r, transport: { ...r.transport, createSpace } };
+      });
+      t.pairing.startInviting();
+      await flush();
+      expect(last(t.views)).toEqual({ kind: 'failed', ...want });
+      // The record is idle again, so Start over can begin a new invite.
+      expect((await (await createSqlStore(t.fx.db)).store.load())?.phase).toBe('idle');
+    },
+  );
+
+  it('a connection notice while a code shows stays a notice on the code (rerun problem F)', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    inv.seen.ui?.showQr(new Uint8Array(32).fill(5), 9_999_999_999_999n);
+    inv.seen.ui?.notice('connection_problem');
+    await flush();
+    expect(last(t.views)).toMatchObject({ kind: 'qr', notice: 'connection_problem' });
+  });
+
+  it('a wipe in the middle of an attempt ends that attempt and drops its code', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    const qr = new Uint8Array(32).fill(5);
+    inv.seen.ui?.showQr(qr, 9_999_999_999_999n);
+    const shown = last(t.views);
+    if (shown.kind !== 'qr') throw new Error('expected the code view');
+    const held = shown.qr;
+    expect(held).not.toBeNull();
+    await t.app.deleteThisCopy();
+    await flush();
+    expect(last(t.views)).toEqual({ kind: 'idle' });
+    expect(Array.from(held ?? []).every((b) => b === 0)).toBe(true);
+    expect(inv.d.stop).toHaveBeenCalled();
   });
 
   it('cancel with no attempt and an idle view notifies nobody', async () => {

@@ -410,6 +410,21 @@ export const COPY = {
     leaveDeleteBody:
       'This removes the list from this phone and sends the end to your partner. It cannot be undone.',
     leaveFailed: 'Could not leave. Check your connection and try again.',
+    // "Not this phone? Start over" on the paired screen: the question, then what a failure says.
+    startOverPaired: {
+      title: 'Start over?',
+      body: 'This ends the pairing on both phones. Anything from the other phone is removed from this one.',
+      confirm: 'Start over',
+      cancel: 'Cancel',
+    },
+    startOverDone: 'You started over. Your list is on this phone.',
+    startOverFailed: {
+      network: 'Could not start over. Check your connection and try again.',
+      refused: 'The relay turned this down, so nothing changed. Try again in a minute.',
+      failed:
+        'The pairing ended, but this phone could not set up a new list. Open the ended list and choose Start a new list.',
+      not_available: 'Could not start over. Try again.',
+    },
     // The relay answered and said no, so a retry needs a minute, not a better connection (composed).
     leaveRefused:
       'The relay turned this down, so you have not left. Your list is unchanged. Try again in a minute.',
@@ -425,6 +440,17 @@ export const COPY = {
     // For a read-only copy with no ended record, so no count to name.
     deleteCopyConfirmNoCount: 'Delete this copy and all its ideas',
     deleteCopyFailed: 'Could not delete this copy. Try again.',
+    // The inviter's invite could not be made: the relay did not answer, or it limits how many codes
+    // one address makes an hour (it may say how long to wait).
+    cannotReachServer: 'Cannot reach the server. Check your connection and try again.',
+    createRateLimited: (waitMs: number | null): string => {
+      const minutes = waitMs === null || waitMs <= 0 ? null : Math.ceil(waitMs / 60_000);
+      return minutes === null
+        ? 'Too many codes were made in a short time. Try again later.'
+        : `Too many codes were made in a short time. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+    },
+    // Shown on the invite after Yes when the relay has not answered for about 30 seconds.
+    stillTrying: "Still trying to reach your partner's phone. You can wait or cancel.",
     deleting: 'Deleting this copy',
     // ---- the ended screen ----
     endedTitle: 'Read-only copy',

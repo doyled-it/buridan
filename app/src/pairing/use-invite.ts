@@ -54,7 +54,12 @@ export type InviteModel = {
   /** Primary sentence for `startover` and `unavailable`, else null. */
   readonly failureText: string | null;
   /** For the prompt seam: the view and when its prompt showed, else null. */
-  readonly prompt: { view: InvitePromptView; shownAtMs: number | null } | null;
+  readonly prompt: {
+    view: InvitePromptView;
+    shownAtMs: number | null;
+    /** A line under the waiting spinner ("still trying"), else null. */
+    noticeText: string | null;
+  } | null;
   /** "Show a new code" was pressed and nothing has followed yet. */
   readonly newCodePending: boolean;
   /** Ask for a fresh code (Show a new code, Try again). Ignored while one is pending. */
@@ -294,7 +299,13 @@ export function useInvite(onClose: () => void): InviteModel {
   }
   let failure: string | null = null;
   if (view.kind === 'failed' && (screen === 'startover' || screen === 'unavailable')) {
-    failure = failureText(view.reason, null, view.welcomeCode, 'inviter').primary;
+    failure = failureText(
+      view.reason,
+      null,
+      view.welcomeCode,
+      'inviter',
+      view.retryAfterMs,
+    ).primary;
   }
 
   return {
@@ -308,7 +319,16 @@ export function useInvite(onClose: () => void): InviteModel {
     notice,
     ranOut: inviteFamily && flow.ranOut,
     failureText: failure,
-    prompt: isPromptView(view) ? { view, shownAtMs } : null,
+    prompt: isPromptView(view)
+      ? {
+          view,
+          shownAtMs,
+          noticeText:
+            view.kind === 'confirming' && noticeCode !== undefined
+              ? pairingNoticeText(noticeCode).text
+              : null,
+        }
+      : null,
     newCodePending,
     showNewCode,
     startOver,

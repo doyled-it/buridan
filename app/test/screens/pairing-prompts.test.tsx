@@ -5,7 +5,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, AppState, BackHandler } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, StyleSheet } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import Invite from '../../src/app/pair/invite';
 import { AllowPrompt } from '../../src/pairing/components/AllowPrompt';
@@ -13,8 +13,11 @@ import { ConfirmPrompt } from '../../src/pairing/components/ConfirmPrompt';
 import { InvitePrompts } from '../../src/pairing/components/InvitePrompts';
 import { COPY } from '../../src/pairing/copy';
 import { PairingProvider } from '../../src/pairing/pairing-port';
+import { adaptUs, UsProvider } from '../../src/pairing/us-session';
+import { ToastHost } from '../../src/ui/ToastHost';
 import type { PairingView } from '../../src/runtime/pairing-session';
 import { ThemeProvider } from '../../src/theme/theme';
+import { typeScale } from '../../src/theme/tokens';
 import { createFakePairing, type FakePairing } from '../support/fake-pairing';
 import { adaptSession, IdeasSessionProvider } from '../../src/ideas/session';
 import { renderWithSession } from '../support/render';
@@ -112,9 +115,13 @@ afterEach(() => {
 
 const route = (): ReactElement => (
   <ThemeProvider scheme="light">
-    <PairingProvider port={fake}>
-      <Invite />
-    </PairingProvider>
+    <UsProvider session={adaptUs(createFakeSession({ selfName: 'Alex' }))}>
+      <ToastHost>
+        <PairingProvider port={fake}>
+          <Invite />
+        </PairingProvider>
+      </ToastHost>
+    </UsProvider>
   </ThemeProvider>
 );
 
@@ -548,6 +555,15 @@ describe('the waiting and paired states', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  it('confirming shows the still trying line when the session sends the notice (rerun problem D)', async () => {
+    await openRoute();
+    await emit({ kind: 'confirming' });
+    expect(screen.queryByTestId('confirming-notice')).toBeNull();
+    await emit({ kind: 'confirming', notice: 'still_trying' });
+    expect(screen.getByTestId('confirming-notice').props.children).toBe(COPY.extra.stillTrying);
+    expect(screen.getByRole('button', { name: COPY.invite.cancel })).toBeTruthy();
+  });
+
   it('paired shows Paired with <name>, the sanitised phone and See our list', async () => {
     await openRoute();
     await emit({ kind: 'paired', name: 'Sa‮m', model: 'Pixel 9' });
@@ -612,5 +628,61 @@ describe('the prompt components', () => {
     await openRoute();
     await emit(allowView('N'.repeat(200)));
     expect(screen.getAllByRole('button').length).toBe(3);
+  });
+});
+
+describe('header titles and large text (rerun problem G)', () => {
+  const titleSize = (): number =>
+    StyleSheet.flatten(screen.getByTestId('pairing-title').props.style).fontSize as number;
+  // Drawn in full the title is the theme's `lg` step; at large text it is the `sm` step.
+  const normalTitleSize = (): number => typeScale.lg;
+
+  const titleOf = (): string | null => {
+    const t = screen.queryByTestId('pairing-title');
+    return t === null ? null : String(t.props.children);
+  };
+
+  it('each inviter step carries the title the design gives it', async () => {
+    await openRoute();
+    await emit(allowView());
+    expect(titleOf()).toBe(COPY.allow.title);
+    await emit(confirmView());
+    expect(titleOf()).toBe(COPY.confirm.title);
+    await emit({ kind: 'paired', name: 'Sam', model: 'Pixel 9' });
+    expect(titleOf()).toBeNull();
+    await emit({ kind: 'failed', reason: 'cannot_reach' });
+    expect(titleOf()).toBe(COPY.startOver.title);
+  });
+
+  it('the allow screen at 200 percent keeps the safety line and timer ahead of the rest', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(allowView());
+    // The title is drawn small and the label stack goes, so the sentence the person must read
+    // clears the pinned bar. The safety line and the timer come before the sharing line.
+    expect(titleSize()).toBe(typeScale.sm);
+    expect(screen.queryByText(COPY.allow.theirPhone)).toBeNull();
+    const text = allText();
+    const safety = text.indexOf(COPY.allow.safety('Sam'));
+    const timer = text.indexOf('This request expires');
+    const sharing = text.indexOf(COPY.allow.sharing);
+    expect(safety).toBeGreaterThan(-1);
+    expect(safety).toBeLessThan(timer);
+    expect(timer).toBeLessThan(sharing);
+  });
+
+  it('the allow screen at normal size keeps the label and the full title', async () => {
+    await openRoute();
+    await emit(allowView());
+    expect(titleSize()).toBe(normalTitleSize());
+    expect(screen.getByText(COPY.allow.theirPhone)).toBeTruthy();
+  });
+
+  it('the check screen at 200 percent shrinks the title so the phrase is in view', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(confirmView());
+    expect(titleSize()).toBe(typeScale.sm);
+    expect(screen.getByText(COPY.confirm.phrase('Alex'))).toBeTruthy();
   });
 });

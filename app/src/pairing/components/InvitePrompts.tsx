@@ -27,6 +27,7 @@ import { ALLOW_WINDOW_MS, YESNO_WINDOW_MS } from '../countdown';
 import { COPY } from '../copy';
 import { peerName } from '../peer-display';
 import { usePairing } from '../pairing-port';
+import { usePairedStartOver } from '../use-paired-start-over';
 import { AllowPrompt } from './AllowPrompt';
 import { ConfirmPrompt } from './ConfirmPrompt';
 import { PairedBody } from './PairedBody';
@@ -45,6 +46,8 @@ export type InvitePromptsProps = {
   view: InvitePromptView;
   /** When the Allow or Yes/No prompt first showed, null for the other views. */
   shownAtMs: number | null;
+  /** A line under the waiting spinner while the relay has not answered Yes, else null. */
+  noticeText?: string | null;
   /** The route's one clock tick, so the prompt's countdown and the route agree. */
   nowMs: number;
   /** Don't allow, No, or the timer end. The route answers the session and notes the ran-out notice. */
@@ -63,7 +66,7 @@ function useRequestKey(view: InvitePromptView): number {
 }
 
 export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
-  const { view, shownAtMs, nowMs, onAnswered, onCancel } = props;
+  const { view, shownAtMs, nowMs, onAnswered, onCancel, noticeText = null } = props;
   const port = usePairing();
   const ownName = useSnapshot().selfName;
   const key = useRequestKey(view);
@@ -107,7 +110,7 @@ export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
         />
       );
     case 'confirming':
-      return <Confirming key={key} onCancel={onCancel} />;
+      return <Confirming key={key} onCancel={onCancel} noticeText={noticeText} />;
     case 'paired':
       return <Paired key={key} name={view.name} model={view.model} onDone={onCancel} />;
     default: {
@@ -117,7 +120,7 @@ export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
   }
 }
 
-function Confirming(p: { onCancel: () => void }): ReactElement {
+function Confirming(p: { onCancel: () => void; noticeText: string | null }): ReactElement {
   const theme = useTheme();
   return (
     <PairingFrame
@@ -137,6 +140,11 @@ function Confirming(p: { onCancel: () => void }): ReactElement {
         <AppText tone="ink2" accessibilityLiveRegion="polite" testID="confirming-text">
           {COPY.check.waiting}
         </AppText>
+        {p.noticeText !== null ? (
+          <AppText tone="ink2" accessibilityLiveRegion="polite" testID="confirming-notice">
+            {p.noticeText}
+          </AppText>
+        ) : null}
       </View>
     </PairingFrame>
   );
@@ -144,9 +152,10 @@ function Confirming(p: { onCancel: () => void }): ReactElement {
 
 function Paired(p: { name: string; model: string | null; onDone: () => void }): ReactElement {
   const name = peerName(p.name).text;
+  const startOver = usePairedStartOver(p.onDone);
   return (
     <PairingFrame
-      title={COPY.invite.title}
+      title={null}
       onClose={p.onDone}
       footer={<Button label={COPY.paired.seeList} onPress={p.onDone} testID="paired-done" />}
     >
@@ -155,6 +164,7 @@ function Paired(p: { name: string; model: string | null; onDone: () => void }): 
         name={p.name}
         model={p.model}
         line={COPY.paired.onItsWay(name)}
+        onStartOver={startOver}
       />
     </PairingFrame>
   );

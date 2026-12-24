@@ -152,6 +152,7 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
         <InvitePrompts
           view={m.prompt.view}
           shownAtMs={m.prompt.shownAtMs}
+          noticeText={m.prompt.noticeText}
           nowMs={m.nowMs}
           onAnswered={m.onAnswered}
           onCancel={m.cancel}
@@ -164,7 +165,11 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
   }
 
   return (
-    <PairingFrame title={COPY.invite.title} onClose={m.cancel} footer={footer ?? undefined}>
+    <PairingFrame
+      title={m.screen === 'startover' ? COPY.startOver.title : COPY.invite.title}
+      onClose={m.cancel}
+      footer={footer ?? undefined}
+    >
       {body}
     </PairingFrame>
   );
