@@ -528,6 +528,7 @@ describe('the filter chips on iOS', () => {
     for (const id of ['kind-all', 'kind-eat', 'filter-labels']) {
       expect(StyleSheet.flatten(screen.getByTestId(id).props.style).paddingHorizontal).toBe(9);
     }
+    expect(StyleSheet.flatten(screen.getByTestId('filter-bar-row').props.style).gap).toBe(4);
   });
 
   it('keep the full padding on Android', async () => {
@@ -540,5 +541,6 @@ describe('the filter chips on iOS', () => {
     expect(StyleSheet.flatten(screen.getByTestId('kind-eat').props.style).paddingHorizontal).toBe(
       14,
     );
+    expect(StyleSheet.flatten(screen.getByTestId('filter-bar-row').props.style).gap).toBe(8);
   });
 });

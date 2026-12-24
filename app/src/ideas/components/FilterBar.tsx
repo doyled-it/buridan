@@ -35,9 +35,10 @@ export function FilterBar({
 }: FilterBarProps): ReactElement {
   const theme = useTheme();
   // The five kinds and Labels are six chips; on iOS (wider chips, round ends) they only fit one line at
-  // default text with tighter padding. Android fits as is. Large text still wraps.
+  // default text with tighter padding and gap and no tag icon on Labels (its text stays). Measured on an
+  // iPhone 17 Pro the row was about 30 pt too wide without these. Android fits as is. Large text still wraps.
   const compact = Platform.OS === 'ios';
-  const gap = compact ? theme.space[1] + 2 : theme.space[2];
+  const gap = compact ? theme.space[1] : theme.space[2];
   const options: { id: string; value: Kind | null; label: string }[] = [
     { id: 'all', value: null, label: COPY.extra.allKinds },
     ...KINDS.map((k) => ({ id: k, value: k as Kind | null, label: KIND_LABEL[k] })),
@@ -82,7 +83,7 @@ export function FilterBar({
       <Chip
         testID="filter-labels"
         role="button"
-        icon="tag"
+        icon={compact ? undefined : 'tag'}
         label={labelsName}
         selected={labelCount > 0}
         minHeight={TARGET}
