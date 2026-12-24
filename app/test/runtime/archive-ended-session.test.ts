@@ -121,6 +121,14 @@ describe('archiveEndedAndStartSolo', () => {
     expect(again.endedCopy()).toBeNull();
   });
 
+  it('tells the pairing screens to forget, so a later join starts clean (rerun problem C)', async () => {
+    const t = await bootEnded();
+    const wiped = jest.fn();
+    internalsOf(t.session)?.onWiped(wiped);
+    await t.session.archiveEndedAndStartSolo();
+    expect(wiped).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a copy with no ideas and still reopens writing for an inviter whose record was sealed', async () => {
     const t = await bootEnded();
     // Delete both ideas in the ended copy: a read-only copy cannot, so rebuild the fixture state instead.

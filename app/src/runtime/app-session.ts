@@ -966,8 +966,12 @@ export async function createControlledAppSession(p: {
     await platform.vault.delete('device');
     await platform.vault.delete('staged');
     await platform.vault.delete('last-couple');
-    await reclassify();
-    notifyWiped();
+    try {
+      await reclassify();
+    } finally {
+      // The disk is already wiped, so the screens must forget even if the classify failed.
+      notifyWiped();
+    }
   }
 
   const wipedListeners = new Set<() => void>();
@@ -1198,20 +1202,24 @@ export async function createControlledAppSession(p: {
         }
         // The rest is outside the commit (SqlStore keeps these in `meta`) and each step may fail
         // without undoing the archive: boot clears a stale end row itself (`enterEndedIfRecorded`).
-        await clearEndedRow();
         try {
-          await store.setPartnerName('');
-        } catch {
-          // The next pairing overwrites it.
+          await clearEndedRow();
+          try {
+            await store.setPartnerName('');
+          } catch {
+            // The next pairing overwrites it.
+          }
+          try {
+            await reclassify();
+          } catch {
+            // The archive landed, so the call succeeded. The disk is solo; make the session say so
+            // as far as it can. A relaunch classifies the same record and fixes whatever is left.
+            await adoptArchivedSolo(solo, self);
+          }
+        } finally {
+          // The pairing record is gone, so the pairing screens must forget whatever happened above.
+          notifyWiped();
         }
-        try {
-          await reclassify();
-        } catch {
-          // The archive landed, so the call succeeded. The disk is solo; make the session say so
-          // as far as it can. A relaunch classifies the same record and fixes whatever is left.
-          await adoptArchivedSolo(solo, self);
-        }
-        notifyWiped();
       });
     },
 
