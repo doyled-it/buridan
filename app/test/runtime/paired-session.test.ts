@@ -80,7 +80,13 @@ type Paired = {
 };
 
 async function bootPaired(
-  p: { unreachableSinceMs?: bigint; launches?: number; config?: typeof DEV_CONFIG } = {},
+  p: {
+    unreachableSinceMs?: bigint;
+    launches?: number;
+    config?: typeof DEV_CONFIG;
+    /** False leaves the roster as the pre-pairing enqueue made it (this phone only). */
+    partnerOnRoster?: boolean;
+  } = {},
 ): Promise<Paired> {
   const fx = makeFixture();
   const id = await seedIdentity(fx);
@@ -89,7 +95,7 @@ async function bootPaired(
   const { coupleId } = await seedPairedInviter(fx, id, partner);
   await fx.vault.put('last-couple', coupleId);
   // The partner's own device_add has been applied: it is on the roster the tombstone check uses.
-  {
+  if (p.partnerOnRoster !== false) {
     const sql = await createSqlStore(fx.db);
     const stored = await sql.store.loadSync(coupleId);
     if (stored === null || stored.receiver === null) throw new Error('no receiver state');
@@ -529,6 +535,13 @@ describe('what the screens read', () => {
     expect(t.session.unreachableSince()).toBeNull();
     expect(t.session.partner()).toEqual({ deviceId: hexOf(t.partner.dr.deviceId), name: 'Sam' });
     expect(t.session.endedCopy()).toBeNull();
+  });
+
+  it('an inviter knows its partner by name before the relay has echoed the device_add (finding 1)', async () => {
+    // Right after Yes the roster holds this phone only; the joiner joins it when the relay returns
+    // the device_add. The name comes from the stored join record, not from the roster.
+    const t = await bootPaired({ partnerOnRoster: false });
+    expect(t.session.partner()).toEqual({ deviceId: hexOf(t.partner.dr.deviceId), name: 'Sam' });
   });
 
   it('an inviter has no solo copy: its ideas went into the shared list', async () => {

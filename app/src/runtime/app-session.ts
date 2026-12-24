@@ -21,6 +21,7 @@ import {
   createSoloWriter,
   createState,
   createSyncClient,
+  decodeDR,
   decodeReceiverState,
   deviceIdOf,
   equalBytes,
@@ -426,26 +427,35 @@ export async function createControlledAppSession(p: {
   ): Promise<{ deviceId: string; name: string } | null> {
     if (pairing === null || pairing.phase !== 'final' || selfId === null) return null;
     let id: Uint8Array | undefined;
-    if (receiver !== null) {
+    let partnerName = '';
+    if (pairing.role === 'inviter') {
+      // The roster holds this phone alone until the relay returns the device_add, so the joiner is
+      // read from the stored join record (its device record and the name opened at the Allow step).
       try {
-        id = decodeReceiverState(receiver).roster.find(
-          (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
-        )?.dr.deviceId;
+        id = decodeDR(pairing.join.drJoiner).deviceId;
       } catch {
         id = undefined;
       }
-    }
-    if (id === undefined) return null;
-    let partnerName = '';
-    if (pairing.role === 'inviter') {
       partnerName = pairing.join.joinerName;
-    } else if (sql !== null) {
-      try {
-        partnerName = (await sql.partnerName()) ?? '';
-      } catch {
-        partnerName = '';
+    } else {
+      if (receiver !== null) {
+        try {
+          id = decodeReceiverState(receiver).roster.find(
+            (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
+          )?.dr.deviceId;
+        } catch {
+          id = undefined;
+        }
+      }
+      if (sql !== null) {
+        try {
+          partnerName = (await sql.partnerName()) ?? '';
+        } catch {
+          partnerName = '';
+        }
       }
     }
+    if (id === undefined) return null;
     return { deviceId: hexOf(id), name: partnerName };
   }
 
