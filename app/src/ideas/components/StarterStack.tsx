@@ -233,7 +233,15 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
       </View>
     );
   } else if (stack.prompt && stack.card !== null) {
-    body = <PromptCard />;
+    // The same slide or cross fade as a card, without the swipe.
+    body = (
+      <Animated.View
+        testID="starter-prompt-motion"
+        style={reduced ? { opacity: fade } : { transform: [{ translateX: x }] }}
+      >
+        <PromptCard />
+      </Animated.View>
+    );
   } else if (stack.card === null) {
     body = (
       <View
