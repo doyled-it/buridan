@@ -494,9 +494,9 @@
     {
       "id": "ideas-screens",
       "title": "Add and browse ideas",
-      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
+      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens. Merged 2026-12-23 after two owner-review fix rounds: no light flash in dark transitions, a continuous mane on Buri, native iOS 26 glass toolbars with Save in the header (owner's call), and an empty list that hides chips, Starter ideas and the add button. TalkBack is owed in first-use; the real-iPhone rows run with the smoke build's iPhone half.",
       "epic": "app",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "data-model",
         "visual-design",
@@ -510,18 +510,53 @@
           "approved_on": "2026-12-13",
           "evidence": "https://github.com/doyled-it/buridan/pull/26"
         },
-        "R",
-        "S",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 reviews of each fix round plus a Sonnet re-review, no blocking findings",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/35"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone checks, iOS simulator screenshots against the mockups)",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/35#issuecomment-8017855032"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/35"
+        }
       ],
       "release": "v0.1",
       "merge_requests": [
         {
           "ref": "doyled-it/buridan#35",
           "url": "https://github.com/doyled-it/buridan/pull/35",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
+      ]
+    },
+    {
+      "id": "starter-more",
+      "title": "More starter ideas",
+      "detail": "The owner liked the starter stack but wants more cards (2026-12-23): about 100 in total, around 25 per kind, with a prompt after every 20 cards asking whether to keep going and saying starter ideas stay one tap away on the Ideas screen. The owner reviews the new card list before it is built.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "to_do",
+      "depends_on": [
+        "ideas-screens"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
       ]
     },
     {
@@ -560,7 +595,7 @@
     {
       "id": "decide-screens",
       "title": "Decide together or apart",
-      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look",
+      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look. Design starts once the ux-stories findings for Buridan arrive from the doyled-it-skills program (owner, 2026-12-23)",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -675,7 +710,7 @@
     {
       "id": "first-use",
       "title": "Two weeks of real use",
-      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app",
+      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app Includes the TalkBack pass the owner deferred from ideas-screens (2026-12-23).",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
