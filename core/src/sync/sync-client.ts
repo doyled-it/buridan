@@ -63,6 +63,7 @@ import {
   MAX_QUEUED_BATCHES,
   MAX_VV,
   PUT_TIMEOUT_MS,
+  OUTAGE_NOTICE_MS,
   QUOTA_BACKOFF_MS,
   RATE_LIMIT_WAIT_MAX_MS,
   SYNC_EPOCH,
@@ -278,6 +279,13 @@ export type SyncClientState = {
   readonly notices: readonly SyncNotice[];
   /** Set by a relay `not_found` or `unauthenticated`, cleared by `ready`. See `unreachable_attempt`. */
   readonly unreachable: { readonly sinceMs: bigint; readonly attempts: number } | null;
+  /**
+   * When the current run of failed connection attempts began (a `network`, `bad_request` or `ended`
+   * close, or an open that failed), or null. Cleared by `ready`. Memory only: a launch starts again.
+   * After `OUTAGE_NOTICE_MS` of it the app shows `cannot_reach`; unlike `unreachable` it never counts
+   * toward the end of a space.
+   */
+  readonly outageSinceMs: bigint | null;
   readonly halt: 'clock_skew' | 'unsupported_version' | null;
   /** The relay's `ready` for the current connection. */
   readonly ready: SyncReady | null;
@@ -493,6 +501,7 @@ export function initialSyncState(): SyncClientState {
     gapSince: {},
     notices: [],
     unreachable: null,
+    outageSinceMs: null,
     halt: null,
     ready: null,
     rollbackSuspected: false,
@@ -1021,8 +1030,15 @@ function onClosed(
     case 'bad_request':
     case 'ended':
     case 'network':
-      return backOff(state, now, fx, false);
+      return backOff(countOutage(state, now, fx), now, fx, false);
   }
+}
+
+/** One failed attempt of a plain outage: the hour is counted from the first one since the last `ready`. */
+function countOutage(state: SyncClientState, now: bigint, fx: Fx): SyncClientState {
+  const since = state.outageSinceMs ?? now;
+  const next = { ...state, outageSinceMs: since };
+  return now - since >= BigInt(OUTAGE_NOTICE_MS) ? raise(next, fx, 'cannot_reach') : next;
 }
 
 function onReady(
@@ -1061,6 +1077,7 @@ function onReady(
   };
   next = clear(next, fx, 'clock_skew');
   next = clear(next, fx, 'cannot_reach');
+  next = { ...next, outageSinceMs: null };
   if (next.unreachable !== null) {
     fx.push({ type: 'reachable' });
     next = { ...next, unreachable: null };

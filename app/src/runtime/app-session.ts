@@ -21,6 +21,7 @@ import {
   createSoloWriter,
   createState,
   createSyncClient,
+  decodeDR,
   decodeReceiverState,
   deviceIdOf,
   equalBytes,
@@ -427,26 +428,35 @@ export async function createControlledAppSession(p: {
   ): Promise<{ deviceId: string; name: string } | null> {
     if (pairing === null || pairing.phase !== 'final' || selfId === null) return null;
     let id: Uint8Array | undefined;
-    if (receiver !== null) {
+    let partnerName = '';
+    if (pairing.role === 'inviter') {
+      // The roster holds this phone alone until the relay returns the device_add, so the joiner is
+      // read from the stored join record (its device record and the name opened at the Allow step).
       try {
-        id = decodeReceiverState(receiver).roster.find(
-          (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
-        )?.dr.deviceId;
+        id = decodeDR(pairing.join.drJoiner).deviceId;
       } catch {
         id = undefined;
       }
-    }
-    if (id === undefined) return null;
-    let partnerName = '';
-    if (pairing.role === 'inviter') {
       partnerName = pairing.join.joinerName;
-    } else if (sql !== null) {
-      try {
-        partnerName = (await sql.partnerName()) ?? '';
-      } catch {
-        partnerName = '';
+    } else {
+      if (receiver !== null) {
+        try {
+          id = decodeReceiverState(receiver).roster.find(
+            (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
+          )?.dr.deviceId;
+        } catch {
+          id = undefined;
+        }
+      }
+      if (sql !== null) {
+        try {
+          partnerName = (await sql.partnerName()) ?? '';
+        } catch {
+          partnerName = '';
+        }
       }
     }
+    if (id === undefined) return null;
     return { deviceId: hexOf(id), name: partnerName };
   }
 
@@ -1270,6 +1280,8 @@ export async function createControlledAppSession(p: {
         }
       }
       if (s !== 'active') return;
+      // The banner reads the wall clock, which can have moved while the app was away: read again.
+      notify();
       // The timer adapter sweeps its own deadlines on this same transition; the session asks the
       // client to connect now and the relay's open sockets to ping.
       relay?.notifyActive();
@@ -1283,11 +1295,20 @@ export async function createControlledAppSession(p: {
     stop() {
       return serial(async () => {
         stopped = true;
+        appStateSub.remove();
         await dropClient();
         listeners.clear();
       });
     },
   };
+
+  // The platform's app state drives `onAppState` for the whole life of the session. Nothing else
+  // calls it: without this a backgrounded invite never hides its code and never shows it again.
+  const appStateSub = platform.appState.addEventListener('change', (state) => {
+    if (state === 'active' || state === 'inactive' || state === 'background') {
+      session.onAppState(state);
+    }
+  });
 
   const control: SessionControl = {
     markReadonly() {

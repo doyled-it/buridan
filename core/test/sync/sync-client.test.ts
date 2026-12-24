@@ -5,6 +5,7 @@ import {
   COMMIT_MAX_RETRIES,
   COMMIT_RETRY_MS,
   GAP_TIMEOUT_MS,
+  OUTAGE_NOTICE_MS,
   RATE_LIMIT_WAIT_MAX_MS,
 } from '../../src/sync/limits';
 import type { PersistedSync } from '../../src/sync/ports';
@@ -30,6 +31,7 @@ const A = 'aa'.repeat(16);
 const B = 'bb'.repeat(16);
 const T0 = 1_000_000n;
 const ms = (n: number) => BigInt(n);
+const HOUR = BigInt(OUTAGE_NOTICE_MS);
 
 function persisted(over: Partial<PersistedSync> = {}): PersistedSync {
   return {
@@ -374,6 +376,58 @@ describe('sync client reducer: connection', () => {
     expect(ofType(ready, 'reachable')).toHaveLength(1);
     expect(ofType(ready, 'clear_notice')).toEqual([{ type: 'clear_notice', code: 'cannot_reach' }]);
     expect(h.state.unreachable).toBeNull();
+  });
+
+  it('a plain outage raises cannot_reach after an hour of failed attempts and a ready clears it', () => {
+    const h = new Harness();
+    h.send({ type: 'start', coupleId: COUPLE, persisted: null });
+    const fail = (at: bigint) => {
+      h.send({ type: 'closed', conn: h.state.conn, reason: { kind: 'network' } }, at);
+      h.send({ type: 'timer_fired', id: RECONNECT_TIMER });
+    };
+    // Short blips stay silent: attempts for just under the hour.
+    for (let at = T0; at < T0 + HOUR; at += 300_000n) fail(at);
+    expect(h.log.some((e) => e.type === 'notice')).toBe(false);
+    expect(h.state.unreachable).toBeNull();
+    // The first failure after the hour is up shows the notice, once.
+    fail(T0 + HOUR);
+    fail(T0 + HOUR + 300_000n);
+    expect(h.log.filter((e) => e.type === 'notice' && e.code === 'cannot_reach')).toHaveLength(1);
+    // A plain outage is not a refused handshake: it never counts toward the end of the space.
+    expect(h.log.some((e) => e.type === 'unreachable_attempt')).toBe(false);
+
+    h.send({ type: 'connection_opened', conn: h.state.conn });
+    const ready = h.send({
+      type: 'ready',
+      conn: h.state.conn,
+      headSeq: 0n,
+      yourLastCounter: 0n,
+      expiresAtMs: 0n,
+      partnerOnline: false,
+    });
+    expect(ofType(ready, 'clear_notice')).toEqual([{ type: 'clear_notice', code: 'cannot_reach' }]);
+  });
+
+  it('a ready in the middle of an outage starts the hour again', () => {
+    const h = new Harness();
+    h.send({ type: 'start', coupleId: COUPLE, persisted: null });
+    const fail = (at: bigint) => {
+      h.send({ type: 'closed', conn: h.state.conn, reason: { kind: 'network' } }, at);
+      h.send({ type: 'timer_fired', id: RECONNECT_TIMER });
+    };
+    fail(T0);
+    h.send({ type: 'connection_opened', conn: h.state.conn });
+    h.send({
+      type: 'ready',
+      conn: h.state.conn,
+      headSeq: 0n,
+      yourLastCounter: 0n,
+      expiresAtMs: 0n,
+      partnerOnline: false,
+    });
+    // The next failure, two hours after the first one, is the start of a new outage.
+    fail(T0 + 2n * HOUR);
+    expect(h.log.some((e) => e.type === 'notice')).toBe(false);
   });
 
   it('a space_deleted frame is a hint: the client reconnects and counts it toward end-of-space, it never stops on the frame alone', () => {

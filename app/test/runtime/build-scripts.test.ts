@@ -337,4 +337,12 @@ describe('check_built_manifest', () => {
     expect(release.stderr).toContain('usesCleartextTraffic');
     expect(check(cleartext, 1).status).toBe(0);
   });
+
+  it('fails when the datatransport backend service is in the built manifest', () => {
+    const leaked = `${GOOD}      E: service (line=1)\n        A: android:name(0x01010003)="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"\n`;
+    const result = check(leaked);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('TransportBackendDiscovery');
+    expect(check(leaked, 1).status).toBe(1);
+  });
 });

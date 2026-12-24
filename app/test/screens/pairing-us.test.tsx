@@ -21,11 +21,12 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 const mockFocus: { cb: (() => void) | null } = { cb: null };
 jest.mock('expo-router', () => {
   const R = jest.requireActual<typeof import('react')>('react');
   return {
-    useRouter: () => ({ push: mockPush, back: mockBack }),
+    useRouter: () => ({ push: mockPush, back: mockBack, dismissTo: mockDismissTo }),
     useFocusEffect: (cb: () => void) => {
       mockFocus.cb = cb;
       R.useEffect(() => cb(), [cb]);
@@ -156,12 +157,24 @@ describe('the Us sheet by mode', () => {
 
   it('paired lists the active notices and leaves out the ones with no words', async () => {
     const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    fake.setStatus('live');
     await openUs(fake);
     expect(screen.getByText(COPY.extra.noNotices)).toBeTruthy();
     await act(async () => fake.setNotices([{ code: 'update_required' }, { code: 'cannot_reach' }]));
     expect(screen.getAllByTestId(/^us-notice-/)).toHaveLength(1);
     expect(screen.getByText(/needs a newer Buridan/)).toBeTruthy();
     expect(screen.queryByText(COPY.extra.noNotices)).toBeNull();
+  });
+
+  it('says everything is working only while the connection is live (finding 2)', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    await openUs(fake);
+    for (const status of ['offline', 'connecting', 'catching_up'] as const) {
+      await act(async () => fake.setStatus(status));
+      expect(screen.queryByText(COPY.extra.noNotices)).toBeNull();
+    }
+    await act(async () => fake.setStatus('live'));
+    expect(screen.getByText(COPY.extra.noNotices)).toBeTruthy();
   });
 
   it('readonly shows the ended entry and no Leave', async () => {
@@ -171,7 +184,10 @@ describe('the Us sheet by mode', () => {
     expect(screen.queryByText(COPY.us.leave)).toBeNull();
     expect(screen.queryByRole('button', { name: COPY.us.invite })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: COPY.extra.usEndedEntry }));
-    expect(mockPush).toHaveBeenLastCalledWith('/ended');
+    // The ideas are on the list behind the sheet, so the row goes there; the banner holds the buttons
+    // (finding 7).
+    expect(mockDismissTo).toHaveBeenLastCalledWith('/');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('lost shows the recovery entry', async () => {

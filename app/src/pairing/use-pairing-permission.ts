@@ -4,8 +4,8 @@
 // this: only the camera hook is used (design 9; the plugin config leaves the microphone off).
 
 import { useCameraPermissions } from 'expo-camera';
-import { useCallback } from 'react';
-import { Linking } from 'react-native';
+import { useCallback, useEffect } from 'react';
+import { AppState, Linking } from 'react-native';
 import type { Permission } from './flow-model';
 
 export type PairingPermission = {
@@ -29,8 +29,20 @@ export function mapPermission(
 }
 
 export function usePairingPermission(): PairingPermission {
-  const [permission, requestPermission] = useCameraPermissions({ get: true, request: false });
+  const [permission, requestPermission, getPermission] = useCameraPermissions({
+    get: true,
+    request: false,
+  });
   const state = mapPermission(permission);
+
+  // The person can grant the camera in Settings and come back: read it again on every return to the
+  // foreground, so the panel does not keep saying the camera is off.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') getPermission().catch(() => undefined);
+    });
+    return () => sub.remove();
+  }, [getPermission]);
 
   const request = useCallback(async (): Promise<void> => {
     if (state === 'denied_blocked' || state === 'granted') return;

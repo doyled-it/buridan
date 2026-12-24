@@ -85,6 +85,7 @@ function fakeInviter() {
     yes: jest.fn(async () => undefined),
     no: jest.fn(async () => undefined),
     restart: jest.fn(async () => undefined),
+    cancel: jest.fn(async () => undefined),
     dispatch: jest.fn(async () => undefined),
     phase: jest.fn(() => 'idle'),
     stop: jest.fn(async () => undefined),
@@ -160,7 +161,6 @@ describe('attempts and keys', () => {
     t.pairing.startInviting();
     await flush();
     t.pairing.startInviting();
-    t.pairing.startJoining(qrFor(255));
     await flush();
     expect(inviterSpy).toHaveBeenCalledTimes(1);
     expect(joinerSpy).not.toHaveBeenCalled();
@@ -289,6 +289,97 @@ describe('what the screens see', () => {
     expect([...v2.qr].every((b) => b === 0)).toBe(true);
     expect(last(t.views).kind).toBe('idle');
     expect(inv.d.stop).toHaveBeenCalled();
+  });
+
+  it("the phone's own app state hides the code and shows it again, with no call to the session (finding 6)", async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    inv.seen.ui?.showQr(new Uint8Array(84).fill(3), t.fx.clockMs.value + 90_000n);
+    const v1 = last(t.views);
+    if (v1.kind !== 'qr') throw new Error('expected qr');
+    t.fx.appState.emit('background');
+    expect([...v1.qr].every((b) => b === 0)).toBe(true);
+    expect(last(t.views).kind).toBe('expired');
+    t.fx.appState.emit('active');
+    await flush();
+    expect(inv.d.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel ends the inviter for good: the driver cancels, then stops (finding 8)', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    t.pairing.cancel();
+    await flush();
+    expect(inv.d.cancel).toHaveBeenCalledTimes(1);
+    expect(inv.d.stop).toHaveBeenCalledTimes(1);
+    expect(inv.d.cancel.mock.invocationCallOrder[0]).toBeLessThan(
+      inv.d.stop.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('a new invite waits for the cancel of the old one, so it reads an idle record', async () => {
+    const t = await soloPhone();
+    const first = fakeInviter();
+    let release: () => void = () => undefined;
+    first.d.cancel.mockImplementation(
+      () =>
+        new Promise<undefined>((r) => {
+          release = () => r(undefined);
+        }),
+    );
+    t.pairing.startInviting();
+    await flush();
+    t.pairing.cancel();
+    const second = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    expect(second.d.start).not.toHaveBeenCalled();
+    release();
+    await flush();
+    expect(second.d.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed inviter attempt is cancelled too, so no invite stays stored', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    inv.d.start.mockRejectedValueOnce(new Error('boom'));
+    t.pairing.startInviting();
+    await flush();
+    expect(last(t.views)).toEqual({ kind: 'failed', reason: 'internal_error' });
+    expect(inv.d.cancel).toHaveBeenCalledTimes(1);
+    expect(inv.d.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('scanning while an invite is up ends the invite and joins (finding 8)', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    inv.seen.ui?.showQr(new Uint8Array(84).fill(3), t.fx.clockMs.value + 90_000n);
+    fakeJoiner();
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    expect(inv.d.cancel).toHaveBeenCalledTimes(1);
+    expect(joinerSpy).toHaveBeenCalledTimes(1);
+    expect(last(t.views).kind).toBe('waiting');
+  });
+
+  it('scanning while the person has tapped Yes leaves that pairing alone', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    inv.seen.ui?.promptYesNo('Sam', 'Pixel');
+    await t.pairing.yes();
+    expect(last(t.views).kind).toBe('confirming');
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    expect(inv.d.cancel).not.toHaveBeenCalled();
+    expect(joinerSpy).not.toHaveBeenCalled();
   });
 
   it('showConfirming and showPaired are two phases of the joiner', async () => {
@@ -677,6 +768,52 @@ describe('resume at boot', () => {
       join: joinFor(partner.dr.signPk),
       lockedAtMs: 1_800_000_000_000n,
     }) as unknown as PersistedPairing;
+
+  it('an invite nobody is looking at is abandoned at boot, not resumed, and does not block a join (finding 8)', async () => {
+    const t = await withRecord({
+      role: 'inviter',
+      phase: 'invite',
+      coupleNonce: COUPLE_NONCE.slice(),
+      secretS: new Uint8Array(32).fill(1),
+      qrExpiresAtMs: 1_800_000_000_000n + 60_000n,
+    } as unknown as PersistedPairing);
+    await flush();
+    expect(last(t.views).kind).toBe('idle');
+    expect((await t.sql.store.load())?.phase).toBe('idle');
+    // No invite goes out and no timer stays armed for it.
+    expect(t.fx.http.requests.every((r) => !r.url.includes('invite'))).toBe(true);
+    expect(t.fx.timers.every((x) => x.armed.size === 0)).toBe(true);
+    // A scan goes straight to a joiner driver.
+    fakeJoiner();
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    expect(joinerSpy).toHaveBeenCalledTimes(1);
+    expect(last(t.views).kind).toBe('waiting');
+  });
+
+  it('an invite the person cancelled does not come back after a relaunch (finding 8)', async () => {
+    const t = await soloPhone();
+    t.pairing.startInviting();
+    await flush();
+    expect((await createSqlStore(t.fx.db)).store).toBeDefined();
+    const stored = await (await createSqlStore(t.fx.db)).store.load();
+    expect(stored?.role).toBe('inviter');
+    t.pairing.cancel();
+    await flush();
+    expect((await (await createSqlStore(t.fx.db)).store.load())?.phase).toBe('idle');
+    await t.app.stop();
+    const { session: app2 } = await createControlledAppSession({
+      platform: t.fx.platform,
+      config: DEV_CONFIG,
+    });
+    const requestsBefore = t.fx.http.requests.length;
+    const again = createPairingSession({ app: app2, platform: t.fx.platform, config: DEV_CONFIG });
+    const views: PairingView[] = [];
+    again.subscribe((v) => views.push(v));
+    await flush();
+    expect(views).toEqual([]);
+    expect(t.fx.http.requests.length).toBe(requestsBefore);
+  });
 
   it('inviter locked re-emits the Allow prompt', async () => {
     const partner = await makePartner();

@@ -121,12 +121,22 @@ const ANSWER_EVENTS: ReadonlySet<string> = new Set<AnswerEventType>([
 ]);
 
 export interface InviterDriver {
-  /** Starts a pairing: creates the space and shows the QR. Only in idle. */
+  /**
+   * Starts a pairing: creates the space and shows the QR. A stored pairing that is not final (an
+   * invite left by a driver that was stopped) is cancelled first, so the person always gets a
+   * fresh code in a new space instead of nothing.
+   */
   start(): Promise<void>;
   /** The human tapped Allow at the prompt. */
   allow(): Promise<void>;
   /** The human tapped Deny at the prompt: abort and show a new QR in a new space. */
   deny(): Promise<void>;
+  /**
+   * The human closed the invite. A pairing that is not final ends: the record goes back to idle,
+   * the space is deleted at the relay (best effort) and no timer stays armed. Nothing is left
+   * for a later restart to resume. Idle and final records are untouched.
+   */
+  cancel(): Promise<void>;
   /** The human tapped Yes: the other phone shows "Paired with me". */
   yes(): Promise<void>;
   /** The human tapped No: abort and show a new QR in a new space. */
@@ -686,7 +696,22 @@ export function createInviterDriver(
   const entropy = () => ({ s: random.bytes(32), coupleNonce: random.bytes(32) });
 
   return {
-    start: () => turn(() => ({ type: 'start', entropy: entropy(), self }), 'human'),
+    start: () =>
+      enqueue(async () => {
+        if (stopped) return;
+        try {
+          await load();
+        } catch {
+          notice('internal_error');
+          return;
+        }
+        const phase = current.phase;
+        if (phase === 'invite' || phase === 'locked' || phase === 'allowed') {
+          await process({ type: 'cancel' }, 'human');
+        }
+        await process({ type: 'start', entropy: entropy(), self }, 'human');
+      }),
+    cancel: () => turn(() => ({ type: 'cancel' }), 'human'),
     allow: () =>
       turn(
         () => ({

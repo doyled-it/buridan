@@ -250,8 +250,21 @@ export type Fixture = {
   clockMs: { value: bigint };
   excludeFails: boolean;
   openFails: boolean;
+  /** The phone's app state: `emit` is what React Native's AppState does. */
+  appState: FakeAppState;
   platform: Platform;
 };
+
+export class FakeAppState {
+  readonly listeners = new Set<(state: string) => void>();
+  addEventListener(_type: 'change', listener: (state: string) => void): { remove(): void } {
+    this.listeners.add(listener);
+    return { remove: () => void this.listeners.delete(listener) };
+  }
+  emit(state: 'active' | 'inactive' | 'background'): void {
+    for (const l of [...this.listeners]) l(state);
+  }
+}
 
 export function makeFixture(dbPath?: string): Fixture {
   const vault = new FakeVault();
@@ -263,6 +276,7 @@ export function makeFixture(dbPath?: string): Fixture {
   const http = new FakeRelayHttp();
   const net = new FakeNet();
   const scheduler = new FakeScheduler();
+  const appState = new FakeAppState();
   const fx = {
     vault,
     db,
@@ -275,6 +289,7 @@ export function makeFixture(dbPath?: string): Fixture {
     clockMs,
     excludeFails: false,
     openFails: false,
+    appState,
   } as Fixture;
   const random = counterRandom(7);
   const platform: Platform = {
@@ -299,6 +314,7 @@ export function makeFixture(dbPath?: string): Fixture {
     openSocket: net.open,
     scheduler: scheduler as Scheduler,
     deviceModel: () => 'Test Phone',
+    appState,
   };
   fx.platform = platform;
   return fx;

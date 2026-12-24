@@ -198,13 +198,14 @@ describe('a notice on the Us sheet', () => {
 
   it('dismiss on bad_item removes it', async () => {
     const fake = pairedFake();
+    fake.setStatus('live');
     await openUs(fake);
     await act(async () => fake.setNotices([{ code: 'bad_item', device: PARTNER_DEVICE }]));
     await fireEvent.press(screen.getByRole('button', { name: 'OK' }));
     expect(screen.queryByTestId('us-notice-bad_item')).toBeNull();
     expect(screen.getByText(COPY.extra.noNotices)).toBeTruthy();
     // The same notice staying in the session does not bring it back, a new one after it clears does.
-    await act(async () => fake.setStatus('live'));
+    await act(async () => fake.setStatus('catching_up'));
     expect(screen.queryByTestId('us-notice-bad_item')).toBeNull();
     await act(async () => fake.setNotices([]));
     await act(async () => fake.setNotices([{ code: 'bad_item', device: PARTNER_DEVICE }]));

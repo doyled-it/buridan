@@ -143,7 +143,12 @@ export type InviterEvent =
   /** The `Outbox` call of an `enqueue_prepairing` effect resolved (one durable commit). */
   | { type: 'prepairing_enqueued' }
   /** The process restarted; `state` is the reloaded record, which is the source of truth. */
-  | { type: 'restart'; self: InviterSelf };
+  | { type: 'restart'; self: InviterSelf }
+  /**
+   * The human closed the invite, or the app dropped an invite nobody is looking at. Any pairing
+   * not yet final ends in `idle` and its space is discarded; nothing stays stored to resume.
+   */
+  | { type: 'cancel' };
 
 /** Notices come from a closed set. The wording is the screens' job; no free text, no secrets. */
 export type InviterNoticeCode =
@@ -152,7 +157,7 @@ export type InviterNoticeCode =
 /** What the driver passes to `sealWelcome` after adding `inviterSignSk` from `Keys`. */
 export type WelcomeSealInputs = Omit<SealWelcomeParams, 'inviterSignSk'>;
 
-export type AbortReason = 'second_party' | 'denied' | 'restart' | 'no' | 'expired';
+export type AbortReason = 'second_party' | 'denied' | 'restart' | 'no' | 'expired' | 'cancelled';
 
 export type InviterEffect =
   /** Commit this record. Awaited before the next effect. */
@@ -943,6 +948,12 @@ function onRestart(
   }
 }
 
+function onCancel(state: InviterSessionState): InviterStepResult {
+  // Idle holds nothing, and final is a finished pairing: neither is the human's to cancel.
+  if (state.phase === 'idle' || state.phase === 'final') return nothing(state);
+  return abortTo(state, { discardSpace: true, reason: 'cancelled' });
+}
+
 /**
  * One transition. Pure: the same inputs give the same outputs, and `state` and `event` are not
  * changed. The driver persists, then runs `effects` in order.
@@ -984,5 +995,7 @@ export function step(
       return onPrepairingEnqueued(state);
     case 'restart':
       return onRestart(state, event, now);
+    case 'cancel':
+      return onCancel(state);
   }
 }

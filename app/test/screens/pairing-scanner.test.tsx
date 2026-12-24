@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, Linking } from 'react-native';
+import { AccessibilityInfo, AppState, Linking } from 'react-native';
+import type { AppStateStatus } from 'react-native';
 import { encodeQr } from '@buridan/core';
 import { Scanner } from '../../src/pairing/components/Scanner';
 import { PermissionPanel } from '../../src/pairing/components/PermissionPanel';
@@ -24,6 +25,7 @@ type CameraProps = {
 // `mock` prefixed names may be used inside the jest.mock factory.
 const mockCamera: { props: CameraProps | null; mounts: number } = { props: null, mounts: 0 };
 const mockRequest = jest.fn(() => Promise.resolve(null));
+const mockGetPermission = jest.fn(() => Promise.resolve(null));
 const mockPermHook = jest.fn();
 const mockMic = jest.fn();
 let mockPerm: Resp | null = null;
@@ -38,7 +40,7 @@ jest.mock('expo-camera', () => {
     },
     useCameraPermissions: (opts: unknown) => {
       mockPermHook(opts);
-      return [mockPerm, mockRequest, jest.fn()];
+      return [mockPerm, mockRequest, mockGetPermission];
     },
     useMicrophonePermissions: () => {
       mockMic();
@@ -66,6 +68,7 @@ beforeEach(() => {
   mockPerm = perm('undetermined', true);
   mockCamera.props = null;
   mockRequest.mockClear();
+  mockGetPermission.mockClear();
   mockPermHook.mockClear();
   mockMic.mockClear();
   nowMs = 1_000_000;
@@ -182,6 +185,28 @@ describe('permission', () => {
       await api!.request();
     });
     expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('reads the permission again when the app returns to the foreground (finding 9)', async () => {
+    let handler: ((s: AppStateStatus) => void) | null = null;
+    const remove = jest.fn();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+      _type: string,
+      h: (s: AppStateStatus) => void,
+    ) => {
+      handler = h;
+      return { remove };
+    }) as unknown as typeof AppState.addEventListener);
+    mockPerm = perm('denied', false);
+    await render(wrap(<Harness />));
+    expect(mockGetPermission).not.toHaveBeenCalled();
+    // The person goes to Settings and grants the camera, then comes back.
+    await act(async () => handler!('background'));
+    expect(mockGetPermission).not.toHaveBeenCalled();
+    await act(async () => handler!('active'));
+    expect(mockGetPermission).toHaveBeenCalledTimes(1);
+    await screen.unmount();
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 
   it('maps the OS states', async () => {

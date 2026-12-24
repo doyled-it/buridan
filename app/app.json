@@ -10,6 +10,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-no-backup.js",
+      "./plugins/with-no-telemetry.js",
       "./plugins/with-dev-network.js",
       [
         "expo-camera",
@@ -23,10 +24,21 @@
       "./plugins/with-nav-bar-appearance.js"
     ],
     "ios": {
-      "bundleIdentifier": "com.doyledit.buridan"
+      "bundleIdentifier": "com.doyledit.buridan",
+      "icon": {
+        "light": "./assets/icon/icon.png",
+        "dark": "./assets/icon/icon-dark.png",
+        "tinted": "./assets/icon/icon-tinted.png"
+      }
     },
     "android": {
-      "package": "com.doyledit.buridan"
-    }
+      "package": "com.doyledit.buridan",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon/android-foreground.png",
+        "backgroundColor": "#f8cc43",
+        "monochromeImage": "./assets/icon/android-monochrome.png"
+      }
+    },
+    "icon": "./assets/icon/icon.png"
   }
 }

@@ -19,7 +19,7 @@ Three builds, all from commit 3e2dee0 on `feat/pairing-screens`, made with
 resource shrinking on for the APKs; output folders under `app/.scratch/`, which is
 git-ignored). Real pairing only works in a `--dev-relay` build, because the production
 relay table is empty. The dev builds carry the Mac's LAN URL (the scratch relay on port
-8787), passed only through the environment of the build. It is not in any committed file.
+8790), passed only through the environment of the build. It is not in any committed file.
 If the Mac's address changes before the phone check, the dev builds must be rebuilt.
 
 - The product build has no `--dev-relay`. It must say "Pairing is not available in this
@@ -43,7 +43,7 @@ What was checked on the builds themselves, with no phone:
   present, no cleartext exception), and the script's check of the built manifest passed. The
   strings "Pairing is not available in this build", "Waiting for the other phone",
   "Pairing did not finish" and "Show a new code" are in `assets/index.android.bundle`. The
-  runtime check route is not in it. Neither the Mac's LAN address nor port 8787 appears in
+  runtime check route is not in it. Neither the Mac's LAN address nor port 8790 appears in
   the product bundle or in any file of the product APK, and no `BURIDAN_DEV_RELAY` key does
   either.
 - Dev-relay build: `verify-backup.mjs --dev` passed, `usesCleartextTraffic` is true in the
@@ -78,7 +78,7 @@ The simulator has no camera, so the scan is always done by the Android phone.
 
 1. Start the scratch relay on the Mac as one command, never deployed: `env -i
    HOME=<scratch> WRANGLER_SEND_METRICS=false PATH=... wrangler dev --local --persist-to
-   <scratch> --ip 0.0.0.0 --port 8787` (print HOME first). It listens on the Mac's LAN
+   <scratch> --ip 0.0.0.0 --port 8790` (print HOME first). It listens on the Mac's LAN
    address that the dev builds were made with. Never run `wrangler deploy` or `wrangler
    login`, and never write an account id, route, secret or token into a file.
 2. Direction A (merge): the simulator is the inviter and shows the code on the Mac screen.
@@ -89,7 +89,7 @@ The simulator has no camera, so the scan is always done by the Android phone.
 4. Backup if glare on the Mac screen defeats the scan: a saved image of the code shown full
    screen on the Mac. Take the code text only from a scratch run, never commit it, and
    delete the image afterwards.
-5. When done, stop the relay and confirm the port is free (`lsof -nP -iTCP:8787`).
+5. When done, stop the relay and confirm the port is free (`lsof -nP -iTCP:8790`).
 
 ## Checklist
 
@@ -97,27 +97,27 @@ The simulator has no camera, so the scan is always done by the Android phone.
 |---|---|---|---|---|---|
 | Release APK (R8 on) opens every pairing screen once: invite, expired, prescan, scan, allow, confirm, check, paired, startover, Us, banner, ended, earlier, recovery | Android phone | merge | pending until the owner is home | | dev-relay APK; most screens need the scratch relay |
 | Product build says "Pairing is not available in this build" and holds no cleartext exception | Android phone | merge | pending | | Bundle string present and cleartext absent (build time, verify-backup ok); the screen itself not yet seen on the phone |
-| Scan and pair, direction A: simulator inviter, phone scanner, Allow, Yes, both lists in sync | Android phone | merge | pending until the owner is home | | |
-| Scan and pair, direction A (inviter side) | iOS simulator | merge | pending until the owner is home | | App installed and launched on iPhone 17 Pro, iOS 26.5 |
+| Scan and pair, direction A: simulator inviter, phone scanner, Allow, Yes, both lists in sync | Android phone | merge | pass | 2026-12-23 | Phone scanned the Mac screen, Allow, No then Yes, both lists in sync; ideas travel both ways within seconds (Ramen from phone, Sushi from Sim). Inviter side shows no joiner name: finding 1, fixed, rerun below |
+| Scan and pair, direction A (inviter side) | iOS simulator | merge | pass | 2026-12-23 | Simulator invited and paired; the partner name did not show on this side (finding 1, fixed, rerun below) |
 | Scan and pair, direction B: phone shows the code, a second phone scans | two real phones | owed | owed | | |
-| The scanner works with no Google service on GrapheneOS (no Play services) | Android phone | merge | pending | | APK holds the bundled scanner (`libbarhopper_v3.so`) |
-| Camera permission: allow, deny, deny with "Don't ask again" then Open Settings; the microphone is never asked | Android phone | merge | pending | | No `RECORD_AUDIO` in the manifest |
+| The scanner works with no Google service on GrapheneOS (no Play services) | Android phone | merge | pass | 2026-12-23 | Scanned the Mac screen on GrapheneOS; logcat showed ML Kit queueing telemetry for Google (finding 10, rerun below) |
+| Camera permission: allow, deny, deny with "Don't ask again" then Open Settings; the microphone is never asked | Android phone | merge | partial | 2026-12-24 | One deny goes straight to the Settings card, no second system ask, no microphone prompt, Open Settings opens the app info; the return from Settings kept saying the camera is off (finding 9, fixed, rerun below) |
 | Code expires and regenerates; Allow expires; No on the confirm | Android phone | merge | pending until the owner is home | | |
-| Code expires and regenerates; Allow expires; No on the confirm | iOS simulator | merge | pending until the owner is home | | |
+| Code expires and regenerates; Allow expires; No on the confirm | iOS simulator | merge | partial | 2026-12-24 | Code expiry and regenerate seen on the simulator (new pattern, countdown back near 2:00); the wording is right. Allow expiry and the confirm No are not rerun yet |
 | First launch to paired in under a minute (timed) | Android phone | merge | pending until the owner is home | | |
 | First launch to paired in under a minute (timed) | iOS simulator | informational | pending until the owner is home | | |
 | First launch to paired in under a minute (timed) | two real phones | owed | owed | | |
-| Joiner with ideas: prescan wording, then Add all, resume after a kill, duplicates skipped | Android phone | merge | pending until the owner is home | | |
+| Joiner with ideas: prescan wording, then Add all, resume after a kill, duplicates skipped | Android phone | merge | partial | 2026-12-24 | Prescan wording for 50 ideas is correct; Add all, the kill and the timing not yet checked |
 | Joiner with ideas: prescan wording (scanning is on the phone only) | iOS simulator | merge | pending | | |
 | Leave from the Us sheet, read-only copy, partner's reactions absent | Android phone | merge | pending until the owner is home | | |
-| Leave from the Us sheet, read-only copy, partner's reactions absent | iOS simulator | merge | pending until the owner is home | | |
+| Leave from the Us sheet, read-only copy, partner's reactions absent | iOS simulator | merge | partial | 2026-12-24 | Simulator saw "Your partner ended the shared list" within seconds, reactions absent, Delete this copy returned to onboarding. The banner asked for Delete this copy twice (finding 5) and had no partner name (finding 1); both fixed, rerun below |
 | Tombstone cases against the scratch relay: delete the space in the relay store, then read-only only with a real leave; unverifiable keeps editing | Android phone | merge | pending until the owner is home | | |
 | Tombstone cases against the scratch relay (same) | iOS simulator | merge | pending until the owner is home | | |
-| Cannot reach since the date: stop the relay, wait, banner and Try again; start a new space after the offer | Android phone | merge | pending until the owner is home | | |
+| Cannot reach since the date: stop the relay, wait, banner and Try again; start a new space after the offer | Android phone | merge | fail | 2026-12-24 | Relay stopped for 2+ minutes: no banner on either device (finding 3). Owner decision D1: banner after one hour; fixed, rerun below |
 | Cannot reach since the date (same) | iOS simulator | merge | pending until the owner is home | | |
 | Light and dark match the mockups (`p-invite`, `p-prescan`, `p-scan`, `p-allow`, `p-check`, `p-confirm`, `p-paired`, `p-startover`, `p-readonly`) | Android phone | merge | pending | | |
 | Light and dark match the mockups (same nine, except `p-scan`, which needs a camera) | iOS simulator | merge | pending | | |
-| 200 percent text on invite, allow, confirm, scan, prescan, Us (system font scale) | Android phone | merge | pending | | |
+| 200 percent text on invite, allow, confirm, scan, prescan, Us (system font scale) | Android phone | merge | partial | 2026-12-24 | Us sheet fits at Android 14 non-linear 200 percent; the other screens not yet checked |
 | 200 percent text on invite, allow, confirm, prescan, Us (Dynamic Type) | iOS simulator | merge | pending | | |
 | TalkBack through the pairing once | Android phone | merge | pending | | |
 | VoiceOver spoken pass | real iPhone | owed | owed | | |
@@ -126,6 +126,27 @@ The simulator has no camera, so the scan is always done by the Android phone.
 | Screen-capture protection (only if Task 32 ships; the plan closed Task 32, so none) | any | n/a | not shipped | | |
 | Keychain access groups, App Groups, APNs, real-device iOS backup flag | real iPhone | owed, not a merge criterion | owed | | |
 
+## Rerun rows for the pairing-fix changes
+
+The device check of 2026-12-24 (relay on port 8790, the owner's phone and a simulator) found ten
+problems and took two owner decisions (D1: a plain outage raises the "Cannot reach" banner after
+one hour; D2: a row on the Us sheet reopens the recovery screen). Every row below is a merge
+criterion for the rerun. Evidence is a short note, never a screenshot of the phone.
+
+| Finding | Check | Where it runs | Result | Date | Evidence |
+|---|---|---|---|---|---|
+| 6 | Invite showing, go Home (Android) or to the Home screen (iOS), come back: a code with its countdown shows within a few seconds, no long blank tile; a code that expired meanwhile is replaced by a fresh one | Android phone and iOS simulator | pending | | |
+| 8 | Cancel the invite, force stop and relaunch: the relay log shows no more invite PUTs for that space; scanning the other phone's code then joins | Android phone and iOS simulator | pending | | |
+| 10 | Scanner open for a minute: logcat has no `Storing event` for `FIREBASE_ML_SDK` and the network shows nothing to `firebaselogging.googleapis.com`; the scanner still reads the code on GrapheneOS | Android phone | pending | | |
+| 1 | After pairing, the inviter's Us sheet and the paired screen name the joiner, cards from the joiner say "<name> added this", the Allow prompt names the joiner, and the name is still there after a force stop and relaunch | Both | pending | | |
+| 3 (D1) | Stop the relay for over an hour: the "Cannot reach your space since <date>" banner shows with Try again; a short blip shows nothing; the banner clears when the relay is back | Android phone | pending | | A shorter wait cannot show it |
+| 2 | While the Us sheet says Offline or Catching up it does not say "Everything is working." | Both | pending | | |
+| 4 | Move the phone clock a day ahead: the Us sheet shows the clock notice (Open date settings) and the list shows no "not reaching" line; set the clock back and the notice clears on the next connection | Android phone | pending | | |
+| 9 | On the scan screen after "The camera is off", open Settings, allow the camera, return: the scanner starts without closing the screen | Android phone | pending | | |
+| 5 | Leave from the Us sheet, then on the read-only banner press Delete this copy: the first screen is the confirmation, Cancel returns to the ended screen, confirming returns to onboarding. The same for Start a new list | Both | pending | | |
+| 7 | Us sheet "See the ended list" lands on the list with its ideas and the banner | Both | pending | | |
+| D2 | Break the keys so the recovery screen shows, close it: the Us sheet has the recovery row and it opens the screen again. The row is absent in a healthy state | Android phone | pending | | `db_unreadable` and `update_needed` also show this row, but the recovery screen draws nothing for them; not changed |
+
 ## Device checks carried from earlier tasks
 
 These came up in review of Tasks 6 to 34 and could not be proven in Jest. Each names the
@@ -133,8 +154,8 @@ task that parked it.
 
 | Check | Where it runs | Merge or owed | Result | Date | Evidence |
 |---|---|---|---|---|---|
-| Hermes runs the `qr` library with its own small text encoder: the invite tile draws and scans (Task 6) | Android phone | merge | pending until the owner is home | | |
-| ML Kit scan works offline on GrapheneOS, no Play services (Task 16) | Android phone | merge | pending | | Same row as the scanner check above |
+| Hermes runs the `qr` library with its own small text encoder: the invite tile draws and scans (Task 6) | Android phone | merge | pass | 2026-12-23 | The tile drew under Hermes and scanned |
+| ML Kit scan works offline on GrapheneOS, no Play services (Task 16) | Android phone | merge | pass | 2026-12-23 | Same run as the scanner row; no Play services |
 | "Add all": the cost of one write on the phone, so the progress line is honest (Tasks 13 and 30) | Android phone | merge | pending until the owner is home | | Note milliseconds per idea for 5, 50 and 200 ideas |
 | "Add all": the progress count is read by TalkBack, or the line must be focused to hear it (Task 30) | Android phone | merge | pending | | |
 | Hung Allow or Yes: if the relay stops answering after the tap, the prompt shows a failed state and not a spinner until the two minutes end (Task 19) | Android phone | merge | pending until the owner is home | | |
@@ -148,7 +169,7 @@ task that parked it.
 | Kill test on a real WAL: kill the app in the middle of Add all and in the middle of pairing, relaunch, nothing lost or doubled (Task 29) | Android phone | merge | pending until the owner is home | | |
 | Delete this copy from the ended screen pops back to onboarding from the stacked modal (Task 28) | Android phone | merge | pending until the owner is home | | |
 | Delete this copy (same) | iOS simulator | merge | pending until the owner is home | | |
-| Recovery screens: after Close there is no way back to the recovery screen until relaunch; record whether that is acceptable or an Us sheet row is wanted (Task 31, owner decision) | Android phone | merge | pending | | |
+| Recovery screens: after Close there is no way back to the recovery screen until relaunch; record whether that is acceptable or an Us sheet row is wanted (Task 31, owner decision) | Android phone | merge | decided | 2026-12-24 | Owner decision D2: an Us sheet row in the broken state reopens the recovery screen; rerun below |
 | Accessibility device rows: TalkBack and VoiceOver focus order, real 200 percent scaling, camera preview, live reduce-motion toggle (Task 33) | Android phone | merge | pending | | |
 | Accessibility device rows: VoiceOver spoken order, live reduce-motion toggle (Task 33) | real iPhone | owed | owed | | |
 

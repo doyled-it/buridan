@@ -38,14 +38,15 @@ export type Ended = {
   readonly confirmStart: () => void;
 };
 
-export function useEnded(onClose: () => void): Ended {
+export function useEnded(onClose: () => void, first: 'delete' | 'start' | null = null): Ended {
   const us = useUs();
   const snapshot = useUsSnapshot();
   const ideas = useIdeasSession();
   const launch = useLaunchOrNull();
   const model = useMemo(() => endedModel(snapshot), [snapshot]);
-  const [asking, setAsking] = useState(false);
-  const [askingStart, setAskingStart] = useState(false);
+  // `first` is the question the person already chose on the space banner: it shows at once.
+  const [asking, setAsking] = useState(first === 'delete');
+  const [askingStart, setAskingStart] = useState(first === 'start');
   const [deleting, setDeleting] = useState(false);
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<EndedFailure | null>(null);

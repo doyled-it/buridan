@@ -4,8 +4,9 @@
 // - "Try again" asks the session to connect now, once per tap (a press while one is running is ignored).
 // - "Start a new list" on the unreachable banner opens a confirmation naming the outcome; confirming
 //   calls `startNewSpace()` once. A failure keeps the list and the banner and says why.
-// - On the ended banners both buttons open the reserved `/ended` route (Task 28 draws the confirmed
-//   delete there, Task 29 the new list). The banner itself deletes and starts nothing.
+// - On the ended banners both buttons open the `/ended` route with `ask` naming the question
+//   (`start` or `delete`), so the screen opens straight at that confirmation and the person is not asked
+//   to press the same button twice. The banner itself deletes and starts nothing.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
@@ -87,8 +88,10 @@ export function useSpaceBanner(options: SpaceBannerOptions): SpaceBannerState {
           setConfirming(true);
           return;
         case 'start_new_list':
+          router.push({ pathname: US_ROUTES.ended, params: { ask: 'start' } });
+          return;
         case 'delete_copy':
-          router.push(US_ROUTES.ended);
+          router.push({ pathname: US_ROUTES.ended, params: { ask: 'delete' } });
           return;
       }
     },

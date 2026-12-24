@@ -584,6 +584,71 @@ describe('the inviter driver', () => {
     expect(second.transport.streams).toHaveLength(2);
   });
 
+  it('cancel in invite stores idle, deletes the space and arms no timer (finding 8)', async () => {
+    const r = await makeRig();
+    await r.driver.start();
+    await flush();
+    expect(r.timer.pending()).toEqual([QR_TIMER]);
+
+    await r.driver.cancel();
+    await flush();
+    expect((await stored(r.store)).phase).toBe('idle');
+    expect(r.driver.phase()).toBe('idle');
+    expect(r.timer.pending()).toEqual([]);
+    expect(r.transport.named('deleteSpace')).toHaveLength(1);
+    expect(r.log.qrs).toHaveLength(1);
+
+    // No fresh invite follows the deadline.
+    r.timer.advanceTo(NOW + 10n * QR_TTL);
+    await flush();
+    expect(r.transport.named('putInvite')).toHaveLength(1);
+  });
+
+  it('cancel in locked aborts the pending join and deletes the space', async () => {
+    const r = await makeRig();
+    await toLocked(r);
+    await r.driver.cancel();
+    await flush();
+    expect((await stored(r.store)).phase).toBe('idle');
+    expect(r.transport.named('abort')).toHaveLength(1);
+    expect(r.transport.named('deleteSpace')).toHaveLength(1);
+    expect(r.log.allow).toHaveLength(1);
+  });
+
+  it('cancel in idle or final does nothing', async () => {
+    const r = await makeRig();
+    await r.driver.cancel();
+    await flush();
+    expect(r.transport.named('deleteSpace')).toEqual([]);
+    expect(r.store.commits).toBe(0);
+  });
+
+  it('start over a stored invite from a stopped driver abandons it and shows a fresh code in a new space (finding 8)', async () => {
+    const first = await makeRig();
+    await first.driver.start();
+    await flush();
+    const old = decodeQr(lastQr(first));
+    await first.driver.stop();
+
+    const second = await makeRig({
+      store: first.store,
+      keys: first.keys,
+      clock: first.clock,
+      transport: first.transport,
+      random: first.random,
+      self: first.self,
+    });
+    await second.driver.start();
+    await flush();
+    expect(second.log.qrs).toHaveLength(1);
+    const fresh = decodeQr(lastQr(second));
+    expect(equalBytes(fresh.coupleId, old.coupleId)).toBe(false);
+    expect(equalBytes(fresh.s, old.s)).toBe(false);
+    expect(second.transport.named('deleteSpace')).toHaveLength(1);
+    expect(second.transport.named('createSpace')).toHaveLength(2);
+    expect((await stored(second.store)).phase).toBe('invite');
+  });
+
   it('a YESNO_TTL expiry aborts and starts over in a new space', async () => {
     const r = await makeRig();
     const join = await toLocked(r);

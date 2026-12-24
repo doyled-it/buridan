@@ -241,10 +241,11 @@ describe('the ended banners', () => {
     fake.setMode('readonly');
     fake.setEnded({ model: ideasModel(1), endedAtMs: BigInt(DEC_3), by: 'partner' });
     await renderWithSession(themed(<SpaceBanner />), fake);
+    // Each button names its question, so the sheet opens straight at it (finding 5).
     await fireEvent.press(screen.getByRole('button', { name: COPY.ended.startNewList }));
-    expect(mockPush).toHaveBeenLastCalledWith('/ended');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ended', params: { ask: 'start' } });
     await fireEvent.press(screen.getByRole('button', { name: COPY.ended.deleteCopy }));
-    expect(mockPush).toHaveBeenLastCalledWith('/ended');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ended', params: { ask: 'delete' } });
     // Nothing is deleted or started from the banner itself.
     expect(fake.calls).toEqual([]);
   });
