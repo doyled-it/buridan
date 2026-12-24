@@ -50,3 +50,7 @@ No new dependency and no scanner swap.
 - `play-services-code-scanner` (Google Play services scanner activity) is never launched by the app. It is
   absent from the screen path, and GrapheneOS has no Play services by default.
 - ML Kit's Firebase Installations and Remote Config use were not observed in the merged manifest.
+- `play-services-mlkit-document-scanner` 16.0.0-beta1 is also bundled by expo-camera by default. The app never
+  calls it, and its events would go through the same `cct` backend that is now removed (review, 2026-12-24).
+- Phone check to confirm: with the scanner open for a minute, logcat has no `CctTransportBackend` line and no
+  upload to `firebaselogging.googleapis.com`. A local "Storing event" line may remain.
