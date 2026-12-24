@@ -525,7 +525,8 @@ describe('ideas screens accessibility', () => {
           ...(STARTER_IDEAS[0] as NonNullable<StarterStackModel['card']>),
           fields: { ...(STARTER_IDEAS[0]?.fields ?? {}), name: LONG_NAME },
         },
-        progress: { position: 1, total: 40, kept: 0 },
+        progress: { position: 1, decided: 0, total: 100, kept: 0 },
+        prompt: false,
         keeps: 0,
         canUndo: false,
         pending: false,
@@ -533,6 +534,7 @@ describe('ideas screens accessibility', () => {
         keep: () => undefined,
         skip: () => undefined,
         back: () => undefined,
+        continueStarter: () => undefined,
       };
       const starter = await renderWithSession(
         wrap(e, <StarterStack stack={stack} />),

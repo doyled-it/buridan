@@ -10,6 +10,9 @@
 //   - Skip saves the set through the store, in order, and never waits for it or fails on it.
 //   - Back undoes the most recent action of this visit: a delete for Keep (only while the model
 //     still holds that idea), a removal from the skipped set for Skip.
+//   - The keep-going prompt shows once, on the 20th decision of a visit (see `shouldPrompt`). While it
+//     shows, Keep and Skip are ignored; Keep going closes it, Back undoes the 20th decision and closes
+//     it. That it was shown is saved on this phone the moment it first shows, so it never returns.
 //
 // Privacy: no reaction is read here, and nothing is logged.
 
@@ -22,9 +25,9 @@ import { COPY } from './copy';
 import { capabilities } from './capabilities';
 import { useIdeasSession, useSnapshot } from './session';
 import { liveIdeasFor } from './live-ideas';
-import { remainingCards, starterProgress } from './starter-model';
-import type { StarterAction } from './starter-model';
-import { useSkippedStore } from './starter-skipped';
+import { remainingCards, shouldPrompt, starterProgress } from './starter-model';
+import type { StarterAction, StarterProgress } from './starter-model';
+import { usePromptStore, useSkippedStore } from './starter-skipped';
 import { deleteIdea, saveIdea } from './write-flow';
 
 interface Visit {
@@ -36,19 +39,23 @@ interface Visit {
   history: readonly StarterAction[];
   /** Keeps this visit that are still kept (an undone keep is not counted). */
   keeps: number;
+  /** The keep-going prompt is on screen. */
+  prompt: boolean;
 }
 
 const EMPTY: ReadonlySet<string> = new Set<string>();
-const START: Visit = { skipped: EMPTY, unconfirmed: EMPTY, history: [], keeps: 0 };
+const START: Visit = { skipped: EMPTY, unconfirmed: EMPTY, history: [], keeps: 0, prompt: false };
 
 export interface StarterStackModel {
   /** False until the skipped set has been read. */
   ready: boolean;
   /** The card showing, or null at the end of the pack. */
   card: StarterIdea | null;
-  progress: { position: number; total: 40; kept: number };
+  progress: StarterProgress;
   /** Keeps made on this visit, for the "Added N ideas" toast. */
   keeps: number;
+  /** True while the keep-going prompt shows in place of the next card. */
+  prompt: boolean;
   canUndo: boolean;
   /** True while a Keep or Back write runs. */
   pending: boolean;
@@ -57,6 +64,8 @@ export interface StarterStackModel {
   keep(): void;
   skip(): void;
   back(): void;
+  /** Closes the keep-going prompt and goes on to the next card. */
+  continueStarter(): void;
 }
 
 function nameOf(card: StarterIdea): string {
@@ -70,6 +79,7 @@ export function useStarterStack(): StarterStackModel {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const store = useSkippedStore();
+  const promptStore = usePromptStore();
   const deviceId = snapshot.selfDeviceId;
 
   const [visit, setVisit] = useState<Visit>(START);
@@ -78,31 +88,42 @@ export function useStarterStack(): StarterStackModel {
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const saveChain = useRef<Promise<void>>(Promise.resolve());
+  // Whether the prompt was ever shown on this phone: read with the skipped set, set when it first shows.
+  const promptShown = useRef(false);
 
   const commit = useCallback((next: Visit): void => {
     visitRef.current = next;
     setVisit(next);
   }, []);
 
-  // Read the skipped set once. Keys skipped before the read finished (none can be: the buttons wait)
-  // would be kept by the union below.
+  // Read the skipped set and the prompt mark once. Keys skipped before the read finished (none can be:
+  // the buttons wait) would be kept by the union below. A failed read of either still opens the stack.
   useEffect(() => {
     let live = true;
-    store.load(deviceId).then(
-      (keys) => {
-        if (!live) return;
+    const marked = promptStore.wasShown(deviceId).then(
+      (was) => {
+        if (was) promptShown.current = true;
+      },
+      () => undefined,
+    );
+    Promise.all([
+      store.load(deviceId).then(
+        (keys) => keys,
+        () => null,
+      ),
+      marked,
+    ]).then(([keys]) => {
+      if (!live) return;
+      if (keys !== null) {
         const cur = visitRef.current;
         commit({ ...cur, skipped: new Set([...keys, ...cur.skipped]) });
-        setReady(true);
-      },
-      () => {
-        if (live) setReady(true);
-      },
-    );
+      }
+      setReady(true);
+    });
     return () => {
       live = false;
     };
-  }, [store, deviceId, commit]);
+  }, [store, promptStore, deviceId, commit]);
 
   const persist = useCallback(
     (skipped: ReadonlySet<string>): void => {
@@ -135,6 +156,19 @@ export function useStarterStack(): StarterStackModel {
     return remainingCards(liveIdeasFor(session.snapshot()), gone)[0] ?? null;
   };
 
+  // The visit after a decision: on the 20th, once ever on this phone, the keep-going prompt opens. The
+  // mark is saved at once (it never rejects), so killing the app on the prompt does not bring it back.
+  const withPrompt = (next: Visit): Visit => {
+    const gone = new Set([...next.skipped, ...next.unconfirmed]);
+    const remaining = remainingCards(liveIdeasFor(session.snapshot()), gone).length;
+    const decisions = next.history.length;
+    if (!shouldPrompt({ decisions, shown: promptShown.current, remaining })) return next;
+    promptShown.current = true;
+    promptStore.markShown(deviceId).catch(() => undefined);
+    announce(`${COPY.extra.starterPrompt.title} ${COPY.extra.starterPrompt.body}`);
+    return { ...next, prompt: true };
+  };
+
   const begin = (): boolean => {
     if (busy.current) return false;
     busy.current = true;
@@ -147,7 +181,8 @@ export function useStarterStack(): StarterStackModel {
 
   const keep = (): void => {
     const target = cardNow();
-    if (!ready || target === null || !capabilities(session.snapshot()).canAdd || !begin()) return;
+    if (!ready || target === null || visitRef.current.prompt) return;
+    if (!capabilities(session.snapshot()).canAdd || !begin()) return;
     setPending(true);
     const plan = {
       create: { kind: target.kind, fields: { ...target.fields } },
@@ -166,13 +201,15 @@ export function useStarterStack(): StarterStackModel {
         }
         const cur = visitRef.current;
         const known = ideaView(session.snapshot().model, result.ideaId) !== undefined;
-        commit({
-          ...cur,
-          unconfirmed: known ? cur.unconfirmed : new Set([...cur.unconfirmed, target.key]),
-          history: [...cur.history, { key: target.key, action: 'keep', ideaId: result.ideaId }],
-          keeps: cur.keeps + 1,
-        });
         announce(COPY.extra.starterKept(nameOf(target)));
+        commit(
+          withPrompt({
+            ...cur,
+            unconfirmed: known ? cur.unconfirmed : new Set([...cur.unconfirmed, target.key]),
+            history: [...cur.history, { key: target.key, action: 'keep', ideaId: result.ideaId }],
+            keeps: cur.keeps + 1,
+          }),
+        );
       },
       () => {
         end();
@@ -183,12 +220,18 @@ export function useStarterStack(): StarterStackModel {
 
   const skip = (): void => {
     const target = cardNow();
-    if (!ready || target === null || !begin()) return;
+    if (!ready || target === null || visitRef.current.prompt || !begin()) return;
     const cur = visitRef.current;
     const skipped = new Set([...cur.skipped, target.key]);
-    commit({ ...cur, skipped, history: [...cur.history, { key: target.key, action: 'skip' }] });
-    persist(skipped);
     announce(COPY.extra.starterSkipped(nameOf(target)));
+    commit(
+      withPrompt({
+        ...cur,
+        skipped,
+        history: [...cur.history, { key: target.key, action: 'skip' }],
+      }),
+    );
+    persist(skipped);
     busy.current = false;
   };
 
@@ -204,7 +247,7 @@ export function useStarterStack(): StarterStackModel {
     if (last.action === 'skip') {
       const skipped = new Set(cur.skipped);
       skipped.delete(last.key);
-      commit({ ...cur, skipped, history: rest });
+      commit({ ...cur, skipped, history: rest, prompt: false });
       persist(skipped);
       spoken(last.key);
       busy.current = false;
@@ -215,7 +258,13 @@ export function useStarterStack(): StarterStackModel {
       const now = visitRef.current;
       const unconfirmed = new Set(now.unconfirmed);
       unconfirmed.delete(last.key);
-      commit({ ...now, unconfirmed, history: rest, keeps: Math.max(0, now.keeps - 1) });
+      commit({
+        ...now,
+        unconfirmed,
+        history: rest,
+        keeps: Math.max(0, now.keeps - 1),
+        prompt: false,
+      });
       spoken(last.key);
     };
     if (view === undefined || view.deleted) {
@@ -237,16 +286,23 @@ export function useStarterStack(): StarterStackModel {
     );
   };
 
+  const continueStarter = (): void => {
+    if (!visitRef.current.prompt) return;
+    commit({ ...visitRef.current, prompt: false });
+  };
+
   return {
     ready,
     card,
     progress,
     keeps: visit.keeps,
+    prompt: visit.prompt,
     canUndo: visit.history.length > 0,
     pending,
     canAdd: capabilities(snapshot).canAdd,
     keep,
     skip,
     back,
+    continueStarter,
   };
 }
