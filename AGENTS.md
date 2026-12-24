@@ -216,6 +216,24 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   microphone string.
 - `sanitisePeerText` (`peer-text.ts`) runs on every partner-supplied string (name, model, notice
   or banner text) before a screen shows it.
+- App state and cancel: `Platform.appState` (`app/src/runtime/platform/compose.ts`, React Native's `AppState`)
+  is subscribed by `createControlledAppSession` and drives `AppSession.onAppState`; nothing else calls it. A
+  backgrounded or inactive invite hides its code and shows it again on return (the same still-valid code with
+  its remaining countdown; a new one only when it expired). `InviterDriver.cancel()` (reducer event `cancel`,
+  abort reason `cancelled`) ends an invite for good: it discards the space, stops the relay refresh and leaves
+  an idle record, which the joiner driver treats as no pairing. `PairingSession` abandons (cancel, then stop)
+  on Cancel, failure and a new attempt, queues the next attempt behind that, and abandons a stored `invite`
+  record at boot instead of resuming it. A stopped or failed inviter never blocks a join.
+- Sync clock and outage: `sync-driver.ts` compares the relay's `challenge.timeMs` with the phone clock at every
+  hello (`CLOCK_SKEW_LIMIT_MS`, 5 minutes). A larger gap closes the connection with `clock_skew` (the notice
+  carries the relay's time) and `partnerStalled` answers false until a connection has shown the clocks agree,
+  so a clock jump cannot raise "not reaching your partner" alone. A plain outage (`network`, `bad_request`,
+  `ended` closes) counts from the first failure since the last ready (`outageSinceMs` in `sync-client.ts`) and
+  raises `cannot_reach` after `OUTAGE_NOTICE_MS` (1 hour); it never counts toward the end-of-space suspicion.
+  A return to the foreground calls `notify()` so the banner re-reads the wall clock.
+- The ended banner's two buttons open `/ended` with `ask=start` or `ask=delete`, and `useEnded(onClose, first)`
+  opens straight at that question. The Us row "See the ended list" dismisses to the list (`dismissTo('/')`).
+  The Us sheet says `COPY.extra.noNotices` only while the connection is `live`.
 - The tombstone rule lives in the runtime. `AppSession.banner()` and `AppSession.notices()` decide
   what a screen shows and whether a copy is read-only; screens only render them. An unverifiable
   tombstone (`relay_unproven_end`, `relay_unproven_end_clock`) keeps the copy read-write. Repeated
