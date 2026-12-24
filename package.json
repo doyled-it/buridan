@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint . && node app/scripts/gen-theme.mjs --check && node app/scripts/gen-icons.mjs --check",
+    "lint": "eslint . && node app/scripts/gen-theme.mjs --check && node app/scripts/gen-icons.mjs --check && node app/scripts/gen-app-icon.mjs --check",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "test": "pnpm -r test",
