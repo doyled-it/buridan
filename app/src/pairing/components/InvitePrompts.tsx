@@ -153,7 +153,7 @@ function Paired(p: { name: string; model: string | null; onDone: () => void }): 
   const name = peerName(p.name).text;
   return (
     <PairingFrame
-      title={COPY.invite.title}
+      title={null}
       onClose={p.onDone}
       footer={<Button label={COPY.paired.seeList} onPress={p.onDone} testID="paired-done" />}
     >

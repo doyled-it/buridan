@@ -8,7 +8,7 @@
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import { AppText } from '../../theme/AppText';
-import { useTheme } from '../../theme/theme';
+import { useLargeText, useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
 import { peerName, peerNameInline } from '../peer-display';
@@ -42,6 +42,10 @@ export function AllowPrompt(p: AllowPromptProps): ReactElement {
   const heading = peerName(p.name).text;
   const inline = peerNameInline(p.name).text;
   const busy = pending !== null;
+  // At large text the sentence the person must read and the timer come first; the label and the
+  // sharing line, which can wait, go below or away (design 10).
+  const large = useLargeText();
+  const sharing = <AppText tone="ink2">{COPY.allow.sharing}</AppText>;
 
   return (
     <PairingFrame
@@ -71,13 +75,15 @@ export function AllowPrompt(p: AllowPromptProps): ReactElement {
       <View style={{ alignSelf: 'stretch', gap: theme.space[3] }}>
         <PromptHeading text={COPY.allow.heading(heading)} testID="allow-heading" />
         <View style={{ gap: theme.space[1] }}>
-          <AppText variant="small" tone="ink2">
-            {COPY.allow.theirPhone}
-          </AppText>
+          {large ? null : (
+            <AppText variant="small" tone="ink2">
+              {COPY.allow.theirPhone}
+            </AppText>
+          )}
           <PeerCard name={p.name} model={p.model} />
         </View>
         <AppText tone="ink2">{COPY.allow.safety(inline)}</AppText>
-        <AppText tone="ink2">{COPY.allow.sharing}</AppText>
+        {large ? null : sharing}
         <TimerRow
           deadlineMs={p.deadlineMs}
           nowMs={p.nowMs}
@@ -85,6 +91,7 @@ export function AllowPrompt(p: AllowPromptProps): ReactElement {
           announceStart={COPY.extra.requestExpiresAnnounceStart}
           announceThirty={COPY.extra.requestExpiresAnnounce30}
         />
+        {large ? sharing : null}
       </View>
     </PairingFrame>
   );

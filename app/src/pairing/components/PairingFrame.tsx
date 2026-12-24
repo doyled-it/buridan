@@ -6,17 +6,19 @@ import type { ReactElement, ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '../../theme/AppText';
-import { useTheme } from '../../theme/theme';
+import { useLargeText, useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
 
 export function PairingFrame(p: {
-  title: string;
+  /** The step's title (design 6); null draws none (the paired screen). At large text it shrinks to one line. */
+  title: string | null;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
 }): ReactElement {
   const theme = useTheme();
+  const large = useLargeText();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.bg }} edges={['top', 'bottom']}>
       <View
@@ -29,9 +31,16 @@ export function PairingFrame(p: {
         }}
       >
         <View style={{ flex: 1 }}>
-          <AppText variant="title" accessibilityRole="header">
-            {p.title}
-          </AppText>
+          {p.title === null ? null : (
+            <AppText
+              variant="title"
+              accessibilityRole="header"
+              numberOfLines={large ? 1 : undefined}
+              testID="pairing-title"
+            >
+              {p.title}
+            </AppText>
+          )}
         </View>
         <Button
           label={COPY.extra.close}

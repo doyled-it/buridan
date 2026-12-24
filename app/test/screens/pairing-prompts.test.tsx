@@ -623,3 +623,54 @@ describe('the prompt components', () => {
     expect(screen.getAllByRole('button').length).toBe(3);
   });
 });
+
+describe('header titles and large text (rerun problem G)', () => {
+  const titleOf = (): string | null => {
+    const t = screen.queryByTestId('pairing-title');
+    return t === null ? null : String(t.props.children);
+  };
+
+  it('each inviter step carries the title the design gives it', async () => {
+    await openRoute();
+    await emit(allowView());
+    expect(titleOf()).toBe(COPY.allow.title);
+    await emit(confirmView());
+    expect(titleOf()).toBe(COPY.confirm.title);
+    await emit({ kind: 'paired', name: 'Sam', model: 'Pixel 9' });
+    expect(titleOf()).toBeNull();
+    await emit({ kind: 'failed', reason: 'cannot_reach' });
+    expect(titleOf()).toBe(COPY.startOver.title);
+  });
+
+  it('the allow screen at 200 percent keeps the safety line and timer ahead of the rest', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(allowView());
+    // The title shrinks to one line and the label stack goes, so the sentence the person must read
+    // clears the pinned bar. The safety line and the timer come before the sharing line.
+    expect(screen.getByTestId('pairing-title').props.numberOfLines).toBe(1);
+    expect(screen.queryByText(COPY.allow.theirPhone)).toBeNull();
+    const text = allText();
+    const safety = text.indexOf(COPY.allow.safety('Sam'));
+    const timer = text.indexOf('This request expires');
+    const sharing = text.indexOf(COPY.allow.sharing);
+    expect(safety).toBeGreaterThan(-1);
+    expect(safety).toBeLessThan(timer);
+    expect(timer).toBeLessThan(sharing);
+  });
+
+  it('the allow screen at normal size keeps the label and the full title', async () => {
+    await openRoute();
+    await emit(allowView());
+    expect(screen.getByTestId('pairing-title').props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(COPY.allow.theirPhone)).toBeTruthy();
+  });
+
+  it('the check screen at 200 percent shrinks the title so the phrase is in view', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(confirmView());
+    expect(screen.getByTestId('pairing-title').props.numberOfLines).toBe(1);
+    expect(screen.getByText(COPY.confirm.phrase('Alex'))).toBeTruthy();
+  });
+});

@@ -163,7 +163,7 @@ function Paired({ m, onClose }: Part): ReactElement {
   const label = peerName(name).text;
   return (
     <PairingFrame
-      title={COPY.startOver.title}
+      title={null}
       onClose={onClose}
       footer={
         <Button
