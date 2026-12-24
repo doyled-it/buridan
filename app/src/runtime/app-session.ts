@@ -786,6 +786,23 @@ export async function createControlledAppSession(p: {
     });
   }
 
+  /** The partner of an ended copy booted without a client: the banner and the Us sheet name them. */
+  async function endedPartner(
+    pairing: PersistedPairing,
+  ): Promise<{ deviceId: string; name: string } | null> {
+    let couple: CoupleOfRecord | null = null;
+    try {
+      couple = coupleOf(pairing);
+      const persisted =
+        couple === null || sql === null ? null : await sql.store.loadSync(couple.coupleId);
+      return await partnerOf(pairing, persisted?.receiver ?? null);
+    } catch {
+      return null;
+    } finally {
+      couple?.coupleKey.fill(0);
+    }
+  }
+
   /** A space that ended on an earlier run boots read-only, without a client or a relay call. */
   async function enterEndedIfRecorded(c: Classified | null): Promise<boolean> {
     if (sql === null || c === null) return false;
@@ -806,6 +823,7 @@ export async function createControlledAppSession(p: {
       return false;
     }
     slot = c.pairing.role === 'joiner' ? 1 : 0;
+    partnerInfo = await endedPartner(c.pairing);
     ended = recorded;
     mode = 'readonly';
     endedModel = stripOtherReactions(await readOnlyCopy(c), slot);
