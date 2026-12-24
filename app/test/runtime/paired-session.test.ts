@@ -469,6 +469,31 @@ describe('the end of a space is suspected, never assumed', () => {
     expect(t.session.mode).toBe('paired');
   });
 
+  it('one network close after a long quiet gap fetches the tombstone (rerun problem A)', async () => {
+    // A phone that sat in a 5 minute backoff while the partner left: the first refused upgrade
+    // (a 410 that React Native reads as `network`) must not wait for two more attempts.
+    const t = await bootPaired();
+    const base = t.fetched.mock.calls.length;
+    t.fx.clockMs.value += 6n * 60_000n;
+    t.fetched.mockResolvedValue(
+      await tombstoneBy(t.partner, t.coupleId, t.fx.clockMs.value - 1000n),
+    );
+    t.sync.script.push({ kind: 'network' });
+    t.reconnect();
+    await flush();
+    expect(t.fetched.mock.calls.length).toBeGreaterThan(base);
+    expect(t.session.mode).toBe('readonly');
+  });
+
+  it('close attempts a few seconds apart do not each fetch', async () => {
+    const t = await bootPaired();
+    const base = t.fetched.mock.calls.length;
+    // The boot open was the first close; one more is two in a row, below the third.
+    t.reconnect();
+    await flush();
+    expect(t.fetched.mock.calls.length).toBe(base);
+  });
+
   it('a network close in the background does not fetch', async () => {
     const t = await bootPaired();
     t.session.onAppState('background');
