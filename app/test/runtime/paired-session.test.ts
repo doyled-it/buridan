@@ -14,6 +14,7 @@ import {
 } from '@buridan/core';
 import type { SyncCloseReason, SyncClient, SyncTransport, Tombstone } from '@buridan/core';
 import { fail, reply } from '../../../core/test/sync/fake-relay-http';
+import { FakeSyncTransport } from '../../../core/test/sync/fakes';
 import { createControlledAppSession, stripOtherReactions } from '../../src/runtime/app-session';
 import type { AppSession, SessionControl } from '../../src/runtime/app-session';
 import { hexOf } from '../../src/runtime/boot';
@@ -86,6 +87,8 @@ async function bootPaired(
     config?: typeof DEV_CONFIG;
     /** False leaves the roster as the pre-pairing enqueue made it (this phone only). */
     partnerOnRoster?: boolean;
+    /** Replaces the scripted transport (a live connection). */
+    transport?: SyncTransport;
   } = {},
 ): Promise<Paired> {
   const fx = makeFixture();
@@ -128,7 +131,7 @@ async function bootPaired(
   const fetched = jest.fn<Promise<Tombstone | null>, [Uint8Array]>(async () => null);
   relaySpy.mockImplementation((args: Parameters<typeof real.createRelayTransport>[0]) => ({
     ...real.createRelayTransport(args),
-    syncTransport: sync,
+    syncTransport: p.transport ?? sync,
     fetchTombstone: fetched,
   }));
   const { session, control } = await createControlledAppSession({
@@ -253,6 +256,25 @@ describe('paired boot and the tombstone wrapper', () => {
     expect(session.endedCopy()?.by).toBe('partner');
     expect(session.model().ideas.size).toBe(2);
     expect(await session.write(draft(5))).toEqual({ ok: false, reason: 'read_only' });
+  });
+
+  it('an ended copy that boots read-only still knows its partner by name (rerun problem B)', async () => {
+    const t = await bootPaired();
+    t.fetched.mockResolvedValue(
+      await tombstoneBy(t.partner, t.coupleId, t.fx.clockMs.value - HOUR),
+    );
+    t.sync.script.push({ kind: 'gone' });
+    t.reconnect();
+    await flush();
+    // The live path keeps the name too.
+    expect(t.session.partner()?.name).toBe('Sam');
+    await t.session.stop();
+    const { session } = await createControlledAppSession({
+      platform: t.fx.platform,
+      config: DEV_CONFIG,
+    });
+    expect(session.mode).toBe('readonly');
+    expect(session.partner()).toEqual({ deviceId: hexOf(t.partner.dr.deviceId), name: 'Sam' });
   });
 
   it('a bad signature sets relay_unproven_end once and the copy stays paired and writable', async () => {
@@ -445,6 +467,31 @@ describe('the end of a space is suspected, never assumed', () => {
     }
     expect(t.fetched.mock.calls.length).toBeGreaterThan(base);
     expect(t.session.mode).toBe('paired');
+  });
+
+  it('one network close after a long quiet gap fetches the tombstone (rerun problem A)', async () => {
+    // A phone that sat in a 5 minute backoff while the partner left: the first refused upgrade
+    // (a 410 that React Native reads as `network`) must not wait for two more attempts.
+    const t = await bootPaired();
+    const base = t.fetched.mock.calls.length;
+    t.fx.clockMs.value += 6n * 60_000n;
+    t.fetched.mockResolvedValue(
+      await tombstoneBy(t.partner, t.coupleId, t.fx.clockMs.value - 1000n),
+    );
+    t.sync.script.push({ kind: 'network' });
+    t.reconnect();
+    await flush();
+    expect(t.fetched.mock.calls.length).toBeGreaterThan(base);
+    expect(t.session.mode).toBe('readonly');
+  });
+
+  it('close attempts a few seconds apart do not each fetch', async () => {
+    const t = await bootPaired();
+    const base = t.fetched.mock.calls.length;
+    // The boot open was the first close; one more is two in a row, below the third.
+    t.reconnect();
+    await flush();
+    expect(t.fetched.mock.calls.length).toBe(base);
   });
 
   it('a network close in the background does not fetch', async () => {
@@ -676,5 +723,28 @@ describe('ending a copy keeps only this phone side of the answers', () => {
     await t.session.leave();
     const copy = t.session.endedCopy();
     expect([...(copy?.model.reactions.keys() ?? [])].every((k) => k.endsWith('|0'))).toBe(true);
+  });
+});
+
+describe('a partner leaves while this phone is connected (rerun problem A)', () => {
+  it('ends the copy at once through the live space_deleted frame', async () => {
+    const live = new FakeSyncTransport();
+    live.onOpen = (c) =>
+      c.push(
+        { t: 'ready', headSeq: 0n, yourLastCounter: 0n, expiresAtMs: 0n, partnerOnline: true },
+        { t: 'caught_up', headSeq: 0n },
+      );
+    const t = await bootPaired({ transport: live });
+    await flush();
+    const at = t.fx.clockMs.value - 1000n;
+    t.fetched.mockResolvedValue(await tombstoneBy(t.partner, t.coupleId, at));
+    const conn = live.connections[0];
+    expect(conn).toBeDefined();
+    expect(t.session.status()).toBe('live');
+    conn?.push({ t: 'space_deleted', deletedAtMs: at });
+    conn?.fail({ kind: 'ended' });
+    await flush();
+    expect(t.session.mode).toBe('readonly');
+    expect(t.session.endedCopy()?.by).toBe('partner');
   });
 });

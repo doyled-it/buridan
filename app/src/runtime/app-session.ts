@@ -153,6 +153,11 @@ export type SessionControl = {
 
 /** React Native hides the HTTP status of a refused upgrade, so a deleted space can read as `network`. */
 const NETWORK_CLOSES_BEFORE_CHECK = 3;
+/**
+ * A backoff grows to 5 minutes, so "every third close" can take 15 minutes to notice a space that
+ * ended during an outage. A network close this long after the last check asks at once.
+ */
+const NETWORK_CHECK_GAP_MS = 60_000n;
 const FAILURES_BEFORE_NEW_LIST = 3;
 const MAX_NAME_CHARS = 40;
 const MAX_NAME_BYTES = 64;
@@ -371,14 +376,22 @@ export async function createControlledAppSession(p: {
   /**
    * Counts consecutive `network` results of the relay socket (an open that failed, or a connection
    * that closed `network`). React Native does not tell a deleted space from a dead network at the
-   * upgrade, so every third one in a row while the app is in the foreground asks for the tombstone.
+   * upgrade, so every third one in a row, or any one a minute after the last check, while the app is in the foreground asks
+   * for the tombstone (backoff reaches 5 minutes, so waiting for three would take up to 15).
    * Anything else (a `ready`, any other close) starts the count again.
    */
   function countNetwork(inner: SyncTransport, onThird: () => void): SyncTransport {
     let run = 0;
+    let lastCheckMs = platform.clock.now();
     const network = (): void => {
       run += 1;
-      if (run % NETWORK_CLOSES_BEFORE_CHECK === 0 && foreground) onThird();
+      const now = platform.clock.now();
+      const due =
+        run % NETWORK_CLOSES_BEFORE_CHECK === 0 || now - lastCheckMs >= NETWORK_CHECK_GAP_MS;
+      if (due && foreground) {
+        lastCheckMs = now;
+        onThird();
+      }
     };
     const observe = (f: SyncFrame): void => {
       if (f.t === 'ready') run = 0;
@@ -787,6 +800,23 @@ export async function createControlledAppSession(p: {
     });
   }
 
+  /** The partner of an ended copy booted without a client: the banner and the Us sheet name them. */
+  async function endedPartner(
+    pairing: PersistedPairing,
+  ): Promise<{ deviceId: string; name: string } | null> {
+    let couple: CoupleOfRecord | null = null;
+    try {
+      couple = coupleOf(pairing);
+      const persisted =
+        couple === null || sql === null ? null : await sql.store.loadSync(couple.coupleId);
+      return await partnerOf(pairing, persisted?.receiver ?? null);
+    } catch {
+      return null;
+    } finally {
+      couple?.coupleKey.fill(0);
+    }
+  }
+
   /** A space that ended on an earlier run boots read-only, without a client or a relay call. */
   async function enterEndedIfRecorded(c: Classified | null): Promise<boolean> {
     if (sql === null || c === null) return false;
@@ -809,6 +839,7 @@ export async function createControlledAppSession(p: {
       return false;
     }
     slot = c.pairing.role === 'joiner' ? 1 : 0;
+    partnerInfo = await endedPartner(c.pairing);
     ended = recorded;
     mode = 'readonly';
     endedModel = stripOtherReactions(await readOnlyCopy(c), slot);

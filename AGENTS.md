@@ -246,6 +246,10 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `ended` closes) counts from the first failure since the last ready (`outageSinceMs` in `sync-client.ts`) and
   raises `cannot_reach` after `OUTAGE_NOTICE_MS` (1 hour); it never counts toward the end-of-space suspicion.
   A return to the foreground calls `notify()` so the banner re-reads the wall clock.
+- Ended space seen from a refused upgrade: React Native hides the 410 of a refused ws upgrade, so it reads as `network`.
+  `countNetwork` (`app-session.ts`) fetches the tombstone on every third network close in a row, and also on any close
+  `NETWORK_CHECK_GAP_MS` (1 minute) after the last check, while in the foreground. Without the time rule a space that ended
+  during a long outage (backoff up to 5 minutes) took up to three attempts to notice.
 - The ended banner's two buttons open `/ended` with `ask=start` or `ask=delete`, and `useEnded(onClose, first)`
   opens straight at that question. The Us row "See the ended list" dismisses to the list (`dismissTo('/')`).
   The Us sheet says `COPY.extra.noNotices` only while the connection is `live`.
