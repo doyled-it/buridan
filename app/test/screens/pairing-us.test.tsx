@@ -5,7 +5,7 @@
 
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import ReactNative, { AccessibilityInfo, Platform, View } from 'react-native';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import Tonight from '../../src/app/(tabs)/tonight';
 import Us from '../../src/app/us';
 import { ideasLabelFilter, ideasQuery } from '../../src/ideas/use-ideas-list';
@@ -272,6 +272,19 @@ describe('the avatars button', () => {
     await fireEvent.press(button);
     await act(async () => mockFocus.cb?.());
     expect(focus).toHaveBeenLastCalledWith(handleFor('us-button'));
+  });
+
+  it('on iOS is an item of the native Ideas header, named for its state, and opens the sheet once', async () => {
+    Platform.OS = 'ios';
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    await renderWithSession(themed(<Ideas />), fake);
+    const header = within(screen.getByTestId('native-header'));
+    expect(header.getByRole('button', { name: 'Us' })).toBeTruthy();
+    await act(async () => fake.setNotices([{ code: 'update_required' }]));
+    const button = header.getByRole('button', { name: 'Us, needs attention' });
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(mockPush.mock.calls.filter((c) => c[0] === '/us')).toHaveLength(1);
   });
 
   it('a quick second tap opens the sheet once', async () => {

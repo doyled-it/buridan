@@ -16,16 +16,12 @@ import { useUsSnapshot } from '../us-session';
 const REOPEN_GUARD_MS = 800;
 const DOT = 10;
 
-export function UsHeaderButton(p: {
-  /** The button's native node, so the screen can return accessibility focus to it. */
-  buttonRef?: Ref<HostInstance>;
-  /** Told when a press opens the sheet. */
-  onOpen?: () => void;
-}): ReactElement {
-  const theme = useTheme();
+/**
+ * Opens the Us sheet, ignoring a second press inside `REOPEN_GUARD_MS`. The Android button and the iOS
+ * header item both use it, so a double tap never pushes the sheet twice.
+ */
+export function useOpenUs(onOpen?: () => void): () => void {
   const router = useRouter();
-  const attention = usNeedsAttention(useUsSnapshot());
-  const [focused, setFocused] = useState(false);
   const guard = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -35,14 +31,26 @@ export function UsHeaderButton(p: {
     [],
   );
 
-  const press = (): void => {
+  return () => {
     if (guard.current !== null) return;
     guard.current = setTimeout(() => {
       guard.current = null;
     }, REOPEN_GUARD_MS);
-    p.onOpen?.();
+    onOpen?.();
     router.push(US_ROUTES.us);
   };
+}
+
+export function UsHeaderButton(p: {
+  /** The button's native node, so the screen can return accessibility focus to it. */
+  buttonRef?: Ref<HostInstance>;
+  /** Told when a press opens the sheet. */
+  onOpen?: () => void;
+}): ReactElement {
+  const theme = useTheme();
+  const attention = usNeedsAttention(useUsSnapshot());
+  const [focused, setFocused] = useState(false);
+  const press = useOpenUs(p.onOpen);
 
   return (
     <Pressable

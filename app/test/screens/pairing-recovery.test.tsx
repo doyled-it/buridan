@@ -5,7 +5,7 @@
 
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import ReactNative, { AccessibilityInfo, Platform, View } from 'react-native';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import Recovery from '../../src/app/recovery';
 import { capabilities } from '../../src/ideas/capabilities';
 import { COPY as IDEAS_COPY } from '../../src/ideas/copy';

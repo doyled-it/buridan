@@ -41,7 +41,7 @@ import EditIdea from '../../src/app/idea/[id]';
 import NewIdea from '../../src/app/idea/new';
 import LabelsRoute from '../../src/app/labels';
 import Starter from '../../src/app/starter';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import { resetCardModelCache } from '../../src/ideas/components/IdeaCard';
 import { COPY } from '../../src/ideas/copy';
 import { deriveRows } from '../../src/ideas/derive';

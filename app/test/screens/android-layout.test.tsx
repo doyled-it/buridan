@@ -7,7 +7,7 @@ import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import Onboarding from '../../src/app/onboarding';
 import Tonight from '../../src/app/(tabs)/tonight';
 import { FormScreen } from '../../src/ideas/components/FormScreen';
@@ -130,8 +130,25 @@ describe('the Tonight screen on Android', () => {
   });
 });
 
-describe('the Ideas header on iOS', () => {
-  it('keeps the Starter ideas link and the plus at the right edge when they wrap under the title', async () => {
+describe('the Ideas header', () => {
+  it('on Android keeps the Starter ideas link at the right edge when it wraps under the title', async () => {
+    Platform.OS = 'android';
+    const fake = createFakeSession();
+    fake.loadSaved((w) => [w.ideaCreate(Number(fake.nowMs()), 'do', { name: 'Visit grandma' })]);
+    await renderWithSession(
+      <ThemeProvider scheme="light">
+        <ToastHost>
+          <Ideas />
+        </ToastHost>
+      </ThemeProvider>,
+      fake,
+    );
+    // A wrapped flex row with space-between leaves a lone item at the start; auto margin pushes it right.
+    const group = screen.getByTestId('starter-link').parent;
+    expect(StyleSheet.flatten(group?.props.style).marginLeft).toBe('auto');
+  });
+
+  it('on iOS is the native header: no in-page title row, and no top inset under it', async () => {
     Platform.OS = 'ios';
     await renderWithSession(
       <ThemeProvider scheme="light">
@@ -141,9 +158,11 @@ describe('the Ideas header on iOS', () => {
       </ThemeProvider>,
       createFakeSession(),
     );
-    // A wrapped flex row with space-between leaves a lone item at the start; auto margin pushes it right.
-    const group = screen.getByTestId('add-idea').parent;
-    expect(StyleSheet.flatten(group?.props.style).marginLeft).toBe('auto');
+    expect(screen.getByTestId('native-header').props.accessibilityHint).toBe('Ideas');
+    // The only "Ideas" title is the native header's.
+    expect(screen.getAllByText('Ideas')).toHaveLength(1);
+    const edges = screen.getAllByTestId('safe-area').map((n) => String(n.props.accessibilityHint));
+    expect(edges.every((e) => !e.split(',').includes('top'))).toBe(true);
   });
 });
 
@@ -207,7 +226,7 @@ describe('the form, starter and labels sheets on Android', () => {
     Platform.OS = 'android';
     await render(
       <ThemeProvider scheme="light">
-        <FormScreen title="Sheet" onClose={jest.fn()}>
+        <FormScreen title="Sheet" screen="new" onClose={jest.fn()}>
           {null}
         </FormScreen>
       </ThemeProvider>,
@@ -222,7 +241,7 @@ describe('keyboard avoidance on Android', () => {
     Platform.OS = 'android';
     await render(
       <ThemeProvider scheme="light">
-        <FormScreen title="Sheet" onClose={jest.fn()} footer={<View />}>
+        <FormScreen title="Sheet" screen="new" onClose={jest.fn()} footer={<View />}>
           {null}
         </FormScreen>
       </ThemeProvider>,

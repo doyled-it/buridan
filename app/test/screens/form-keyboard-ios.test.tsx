@@ -57,7 +57,12 @@ describe('the form sheet on iOS', () => {
     const handlers = captureKeyboard();
     await render(
       <ThemeProvider scheme="light">
-        <FormScreen title="New idea" onClose={jest.fn()} footer={<View testID="save-footer" />}>
+        <FormScreen
+          title="New idea"
+          screen="new"
+          onClose={jest.fn()}
+          footer={<View testID="save-footer" />}
+        >
           {null}
         </FormScreen>
       </ThemeProvider>,

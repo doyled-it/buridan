@@ -6,7 +6,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import ReactNative, { AccessibilityInfo, Platform, View } from 'react-native';
 import { reactionView } from '@buridan/core';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import Us from '../../src/app/us';
 import { ideasLabelFilter, ideasQuery } from '../../src/ideas/use-ideas-list';
 import { COPY as IDEAS_COPY } from '../../src/ideas/copy';

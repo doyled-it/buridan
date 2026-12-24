@@ -257,6 +257,19 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   toast lifts above the iOS tab bar from `useToastAnchor()` (measured gap plus the safe-area inset the tab screen
   sees). A dirty or saving form holds against the iOS swipe down through `usePreventRemove` in `useIdeaForm`; the
   callback shows the same discard alert as Close and `finish()` lifts the hold before `router.back()`.
+- iOS header: on iOS the Ideas tab and the sheets (add and edit form, Labels, Starter ideas) use the system
+  header, so iOS 26 draws glass bar items and iOS 18 draws plain ones. What each screen declares is the pure
+  `app/src/shell/header-items.ts` (`nativeHeader(screen, platform, options)`, null on Android); `NativeHeader.tsx`
+  turns it into expo-router `Stack.Screen` options and `Stack.Toolbar.Button` items; `FormScreen` takes a
+  `screen` prop and skips its in-page title row when a native header exists. Android keeps its in-page headers.
+  Jest mocks `NativeHeader` globally (`test/support/mock-native-header.tsx`, a `native-header` view with a
+  Pressable per item); `test/screens/native-header.test.tsx` covers the real one. The Ideas tab lives in the
+  route group `(tabs)/(ideas)/` (iOS stack for the large title, Android `Slot`) and the tab trigger is
+  `(ideas)`. Save on iOS is the header item (enabled with an empty name, where a press shows the name error;
+  disabled while saving or read-only) and the pinned bottom Save is Android only. An empty Ideas list hides the
+  filter chips, the Starter ideas action and (iOS) the header plus; its empty state has Add an idea. The iOS
+  filter chips use `Chip compact` so the five kinds and Labels fit one line at default text.
+
 - The ideas screens' phone and simulator checks, with their results, are in
   `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
   form, fonts or the release build.

@@ -28,9 +28,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ideaView } from '@buridan/core';
 import { Icon } from '../../icons/Icon';
 import { SpaceBanner } from '../../pairing/components/SpaceBanner';
-import { UsHeaderButton } from '../../pairing/components/UsHeaderButton';
+import { UsHeaderButton, useOpenUs } from '../../pairing/components/UsHeaderButton';
+import { usNeedsAttention } from '../../pairing/us-model';
+import { useUsSnapshot } from '../../pairing/us-session';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
+import { nativeHeader } from '../../shell/header-items';
+import { NativeHeader } from '../../shell/NativeHeader';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { useToast } from '../../ui/ToastHost';
@@ -171,8 +175,9 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const { keys: skippedKeys, refresh: refreshSkipped } = useSkippedKeys(snapshot.selfDeviceId);
 
   // After a screen pushed over this one closes, focus goes back to the add control, or to the avatars
-  // button when the Us sheet was opened from it (Q6). The first
-  // focus is the screen opening, which is not a return.
+  // button when the Us sheet was opened from it (Q6). The first focus is the screen opening, which is not a
+  // return. On iOS both are native toolbar items with no ref, so this does nothing there and the system
+  // decides where VoiceOver lands.
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -208,6 +213,11 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     // The model is mutated in place by sync; the snapshot version is what changes.
     [tab, pending, snapshot.version],
   );
+
+  // An empty list has nothing to filter and its own starter entry (Browse starter ideas), so the chips
+  // and the header's Starter ideas action wait for the first idea. A filter that leaves nothing is
+  // `no_results`, not empty, so its chips stay.
+  const listEmpty = list.state === 'empty';
 
   const starterLeft = useMemo(
     () =>
@@ -273,31 +283,25 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     <SearchBar value={list.filters.query} onChange={list.setQuery} />
   ) : null;
 
-  const addPlus =
-    tab && caps.canAdd && Platform.OS === 'ios' ? (
-      <Pressable
-        ref={addControl}
-        testID="add-idea"
-        accessibilityRole="button"
-        accessibilityLabel={COPY.extra.addIdeaShort}
-        onPress={addIdea}
-        style={({ pressed }) => ({
-          width: theme.hit,
-          height: theme.hit,
-          borderRadius: theme.radius.full,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: theme.colors.accent,
-          opacity: pressed ? 0.8 : 1,
-        })}
-      >
-        <Icon name="plus" size={24} color={theme.colors.onAccent} />
-      </Pressable>
-    ) : null;
+  // iOS: the title, the Starter ideas action and the plus are the system header's items (glass on iOS 26),
+  // declared by the Ideas tab only; Android and the search tab draw their own. An empty list shows the title
+  // alone: its Add an idea button is the one way in, as in the mockup.
+  const iosHeader = tab && Platform.OS === 'ios';
+  const usAttention = usNeedsAttention(useUsSnapshot());
+  const openUs = useOpenUs(() => {
+    usOpened.current = true;
+  });
+  const headerSpec = iosHeader
+    ? nativeHeader('ideas', 'ios', {
+        canAdd: caps.canAdd && !listEmpty,
+        starter: starterLeft && !listEmpty,
+        us: { attention: usAttention },
+      })
+    : null;
 
   const header = (
     <View style={{ gap: theme.space[3], paddingBottom: theme.space[3] }}>
-      {tab ? (
+      {tab && !iosHeader ? (
         <View
           style={{
             flexDirection: 'row',
@@ -320,7 +324,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
               marginLeft: 'auto',
             }}
           >
-            {starterLeft ? (
+            {starterLeft && !listEmpty ? (
               <Button
                 testID="starter-link"
                 variant="quiet"
@@ -329,7 +333,6 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
                 onPress={() => router.push('/starter')}
               />
             ) : null}
-            {addPlus}
             <UsHeaderButton
               buttonRef={usControl}
               onOpen={() => {
@@ -340,7 +343,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
         </View>
       ) : null}
       {searchBar}
-      {tab ? (
+      {tab && !listEmpty ? (
         <FilterBar
           kind={list.filters.kind}
           onKind={list.setKind}
@@ -414,10 +417,16 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
     <SafeAreaView
       ref={toastAnchored.ref}
       onLayout={toastAnchored.onLayout}
-      edges={['top']}
+      // The native header already sits below the status bar.
+      edges={iosHeader ? [] : ['top']}
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
     >
+      <NativeHeader
+        spec={headerSpec}
+        on={{ add: addIdea, starter: () => router.push('/starter'), us: openUs }}
+      />
       <IdeaList
+        nativeHeader={iosHeader}
         rows={rows}
         loading={list.state === 'loading'}
         canEdit={caps.canEdit}
