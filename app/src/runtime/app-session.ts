@@ -251,6 +251,11 @@ export type SessionInternals = {
   setPartnerName(name: string): Promise<void>;
   /** Every app state change, in order. Returns the unsubscribe. */
   onAppState(l: (s: 'active' | 'inactive' | 'background') => void): () => void;
+  /**
+   * Every time the pairing state on disk was thrown away (Delete this copy, Start a new list, the
+   * archive, a fresh start after lost keys): in-memory pairing screens must not outlive it.
+   */
+  onWiped(l: () => void): () => void;
 };
 
 const internalsByApp = new WeakMap<AppSession, SessionInternals>();
@@ -962,6 +967,18 @@ export async function createControlledAppSession(p: {
     await platform.vault.delete('staged');
     await platform.vault.delete('last-couple');
     await reclassify();
+    notifyWiped();
+  }
+
+  const wipedListeners = new Set<() => void>();
+  function notifyWiped(): void {
+    for (const l of [...wipedListeners]) {
+      try {
+        l();
+      } catch {
+        // A listener bug must not undo a wipe.
+      }
+    }
   }
 
   /** Best effort after an archive whose reclassify failed: the committed solo record, in memory. */
@@ -1194,6 +1211,7 @@ export async function createControlledAppSession(p: {
           // as far as it can. A relaunch classifies the same record and fixes whatever is left.
           await adoptArchivedSolo(solo, self);
         }
+        notifyWiped();
       });
     },
 
@@ -1366,6 +1384,12 @@ export async function createControlledAppSession(p: {
       appStateListeners.add(l);
       return () => {
         appStateListeners.delete(l);
+      };
+    },
+    onWiped: (l) => {
+      wipedListeners.add(l);
+      return () => {
+        wipedListeners.delete(l);
       };
     },
   });

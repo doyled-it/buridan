@@ -559,6 +559,16 @@ export function createPairingSession(p: {
     }
   });
 
+  // ---- a wipe ----
+
+  // Delete this copy, Start a new list and the archive throw the pairing state away. Whatever the
+  // screens last saw ("Paired with ...", a code) must not be handed to the next screen that
+  // subscribes, so the attempt ends (an inviter cancels its space) and the view goes back to idle.
+  internals?.onWiped(() => {
+    if (attempt !== null) finish(attempt, true);
+    if (view.kind !== 'idle') show({ kind: 'idle' });
+  });
+
   // ---- resume at boot ----
 
   void (async () => {

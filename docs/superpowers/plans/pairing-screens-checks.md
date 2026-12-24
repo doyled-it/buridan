@@ -161,6 +161,7 @@ criterion for the rerun. Evidence is a short note, never a screenshot of the pho
 | D2 | Break the keys so the recovery screen shows, close it: the Us sheet has the recovery row and it opens the screen again. The row is absent in a healthy state | Android phone | pending | | `db_unreadable` and `update_needed` also show this row, but the recovery screen draws nothing for them; not changed |
 | A (round 2) | Phone leaves while the simulator is in a long reconnect backoff (relay stopped for minutes, then back): the simulator shows "Your partner ended the shared list" at its next attempt, not up to 15 minutes later. React Native hides the 410 of a refused upgrade, so a network close this long after the last tombstone check now asks for the tombstone at once | Both | pending | | The first rerun saw an editable, Offline list for minutes after the leave |
 | B (round 2) | After the leave, force stop and relaunch the inviter: the ended banner names the joiner ("<name> ended the shared list on <date>") | iOS simulator | pending | | |
+| C (round 2) | After a pairing, Leave from the Us sheet on the other phone, Delete this copy on the ended screen (no relaunch), type a name and press "My partner already started one": the join flow opens (scanner), not "Paired with ...". The same after Start a new list. | Both | pending | | Seen on the simulator with the build of c7c9267; the cause was the pairing view that survived the wipe |
 
 ## Device checks carried from earlier tasks
 

@@ -239,6 +239,11 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `countNetwork` (`app-session.ts`) fetches the tombstone on every third network close in a row, and also on any close
   `NETWORK_CHECK_GAP_MS` (1 minute) after the last check, while in the foreground. Without the time rule a space that ended
   during a long outage (backoff up to 5 minutes) took up to three attempts to notice.
+- A wipe resets the in-memory pairing screens. `PairingSession` replays its last view to every new subscriber, so a
+  finished "Paired with ..." view outlived Delete this copy and was shown instead of the join flow. `AppSession` calls
+  the `onWiped` listeners of `SessionInternals` after `wipeAll` (Delete this copy, Start a new list, a fresh start) and
+  after `archiveEndedAndStartSolo`; the pairing session ends its attempt and returns to `idle`. New module-level
+  pairing state needs the same hook.
 - The ended banner's two buttons open `/ended` with `ask=start` or `ask=delete`, and `useEnded(onClose, first)`
   opens straight at that question. The Us row "See the ended list" dismisses to the list (`dismissTo('/')`).
   The Us sheet says `COPY.extra.noNotices` only while the connection is `live`.

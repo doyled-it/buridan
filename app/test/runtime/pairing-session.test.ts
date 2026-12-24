@@ -443,6 +443,42 @@ describe('what the screens see', () => {
     expect(seen.map((v) => v.kind)).toEqual(['failed', 'idle']);
   });
 
+  it('Delete this copy clears a finished pairing view, so a later screen starts from idle (rerun problem C)', async () => {
+    const t = await soloPhone();
+    const jn = fakeJoiner();
+    t.pairing.startJoining(qrFor(255));
+    await flush();
+    jn.seen.ui?.showConfirming('Sam');
+    jn.seen.ui?.showPaired('Sam');
+    await flush();
+    expect(last(t.views).kind).toBe('paired');
+    await t.app.deleteThisCopy();
+    await flush();
+    // The open screen is told, and one that mounts afterwards is not handed the old "Paired with".
+    expect(last(t.views)).toEqual({ kind: 'idle' });
+    const late: PairingView[] = [];
+    t.pairing.subscribe((v) => late.push(v));
+    expect(late).toEqual([]);
+  });
+
+  it('a wipe in the middle of an attempt ends that attempt and drops its code', async () => {
+    const t = await soloPhone();
+    const inv = fakeInviter();
+    t.pairing.startInviting();
+    await flush();
+    const qr = new Uint8Array(32).fill(5);
+    inv.seen.ui?.showQr(qr, 9_999_999_999_999n);
+    const shown = last(t.views);
+    if (shown.kind !== 'qr') throw new Error('expected the code view');
+    const held = shown.qr;
+    expect(held).not.toBeNull();
+    await t.app.deleteThisCopy();
+    await flush();
+    expect(last(t.views)).toEqual({ kind: 'idle' });
+    expect(Array.from(held ?? []).every((b) => b === 0)).toBe(true);
+    expect(inv.d.stop).toHaveBeenCalled();
+  });
+
   it('cancel with no attempt and an idle view notifies nobody', async () => {
     const t = await soloPhone();
     const seen: PairingView[] = [];
