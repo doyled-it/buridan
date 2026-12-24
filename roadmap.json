@@ -710,7 +710,7 @@
     {
       "id": "first-use",
       "title": "Two weeks of real use",
-      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app Includes the TalkBack pass the owner deferred from ideas-screens (2026-12-23).",
+      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app. Includes the TalkBack pass the owner deferred from ideas-screens (2026-12-23).",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
