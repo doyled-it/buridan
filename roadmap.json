@@ -441,7 +441,7 @@
       "detail": "The phone-side runtime both screens issues build on: the SQLite Store, Keys in the secure store, the relay Transport and SyncTransport, a transport that fetches the space tombstone and verifies leave_sig against the roster before it reports a space as gone, and the AppSession that ties them together. Also the core fix JoinerUi.showConfirming, so the joining phone shows Paired with the inviter before the inviter taps Yes (protocol 6.2 step 6), with the pairing simulation re-run. Holds keys, so its security tasks and final review run at high effort. Added by the owner 2026-12-13. The database holding the couple key is excluded from iOS backup and Android backup is off (owner, 2026-12-13); a space the relay cannot find only raises a banner, per protocol 5.2 as amended. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
       "epic": "app",
       "release": "v0.1",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "qr-pairing"
       ],
@@ -453,26 +453,50 @@
           "approved_on": "2026-12-13",
           "evidence": "https://github.com/doyled-it/buridan/pull/29"
         },
-        "R",
-        "G",
-        "S",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 reviews (high for key tasks) and final whole-feature review",
+          "approved_on": "2026-12-20",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "approved_by": "CI green on 340e006",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone) and root (iOS simulator)",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33#issuecomment-7971301389"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/33"
+        }
       ],
       "merge_requests": [
         {
           "ref": "doyled-it/buridan#33",
           "url": "https://github.com/doyled-it/buridan/pull/33",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
       ]
     },
     {
       "id": "ideas-screens",
       "title": "Add and browse ideas",
-      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens.",
+      "detail": "Native tabs, idea list, adding with pre-filled fields, labels, reactions, starter ideas; the owner's phone checks of the Stackyard look. Gate S to merge: the owner's Android phone and the iOS simulator (owner, 2026-12-14); the real-iPhone checks run later with the smoke build's iPhone half, before decide-screens. Merged 2026-12-23 after two owner-review fix rounds: no light flash in dark transitions, a continuous mane on Buri, native iOS 26 glass toolbars with Save in the header (owner's call), and an empty list that hides chips, Starter ideas and the add button. TalkBack is owed in first-use; the real-iPhone rows run with the smoke build's iPhone half.",
       "epic": "app",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "data-model",
         "visual-design",
@@ -486,18 +510,53 @@
           "approved_on": "2026-12-13",
           "evidence": "https://github.com/doyled-it/buridan/pull/26"
         },
-        "R",
-        "S",
-        "M"
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 reviews of each fix round plus a Sonnet re-review, no blocking findings",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/35"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone checks, iOS simulator screenshots against the mockups)",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/35#issuecomment-8017855032"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/35"
+        }
       ],
       "release": "v0.1",
       "merge_requests": [
         {
           "ref": "doyled-it/buridan#35",
           "url": "https://github.com/doyled-it/buridan/pull/35",
-          "state": "open",
-          "draft": true
+          "state": "merged",
+          "draft": false
         }
+      ]
+    },
+    {
+      "id": "starter-more",
+      "title": "More starter ideas",
+      "detail": "The owner liked the starter stack but wants more cards (2026-12-23): about 100 in total, around 25 per kind, with a prompt after every 20 cards asking whether to keep going and saying starter ideas stay one tap away on the Ideas screen. The owner reviews the new card list before it is built.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "to_do",
+      "depends_on": [
+        "ideas-screens"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
       ]
     },
     {
@@ -536,7 +595,7 @@
     {
       "id": "decide-screens",
       "title": "Decide together or apart",
-      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look",
+      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look. Design starts once the ux-stories findings for Buridan arrive from the doyled-it-skills program (owner, 2026-12-23)",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -560,22 +619,98 @@
       "detail": "After Start a new list, Leave or Wipe this copy, the old couple key and roster rows can stay in SQLite free pages and the WAL until the file is next compacted (SqlStore.dropSync and wipe skip VACUUM). Add a scrub in the core SqlStore and a clearEnded step, re-run the relay simulation, and check on the owner's Android phone that the old key bytes are gone from the file. Found in the app-runtime and pairing-screens final reviews; added by the owner 2026-12-21 as a v0.1 issue before the two weeks of real use. Touches key storage, so its review runs at high effort. Gate S here is that Android phone check only, as app-runtime narrows it; there is no new screen.",
       "epic": "app",
       "release": "v0.1",
-      "status": "to_do",
+      "status": "in_progress",
       "depends_on": [
         "pairing-screens"
       ],
       "gates": [
-        "D",
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/41"
+        },
         "R",
         "G",
-        "S",
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone scrub check)",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/41"
+        },
         "M"
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#41",
+          "url": "https://github.com/doyled-it/buridan/pull/41",
+          "state": "open",
+          "draft": true
+        }
+      ]
+    },
+    {
+      "id": "solo-write-perf",
+      "title": "Fast saves before pairing",
+      "detail": "Before pairing, every save rewrote the whole solo record (n+3 statements) and replayed it, so a save took about 1 s at 850 ideas on the owner's phone. Now a solo write appends (StoreBatch.soloAppend, a flat 6 statements) and the app session applies the op in place. Found on the owner's phone during the ideas-screens checks; the owner chose to fix it before v0.1 (2026-12-22). Data-integrity code, so its review ran at high effort.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "done",
+      "depends_on": [
+        "app-runtime"
+      ],
+      "gates": [
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 high review, no findings",
+          "approved_on": "2026-12-22",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "approved_by": "CI green on bfc4b41",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone runtime check)",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/42"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#42",
+          "url": "https://github.com/doyled-it/buridan/pull/42",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
       "id": "first-use",
       "title": "Two weeks of real use",
-      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app",
+      "detail": "TestFlight on the iPhone, direct install on the GrapheneOS phone; check under a minute, not homework, not one partner's app. Includes the TalkBack pass the owner deferred from ideas-screens (2026-12-23).",
       "epic": "app",
       "status": "to_do",
       "depends_on": [

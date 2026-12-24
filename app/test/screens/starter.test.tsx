@@ -43,12 +43,16 @@ const nameOf = (i: number): string => String(ORDER[i]?.fields.name);
 function createFakeDb(opts: { failExec?: boolean; failSave?: boolean } = {}): {
   db: SqlDb;
   rows: Map<string, Set<string>>;
+  prompted: Set<string>;
 } {
   const rows = new Map<string, Set<string>>();
+  const prompted = new Set<string>();
   const tx: SqlTx = {
     async run(sql: string, params: SqlParam[] = []): Promise<void> {
       if (opts.failSave) throw new Error('disk full');
-      if (/^\s*DELETE FROM starter_skipped/i.test(sql)) {
+      if (/starter_prompt/i.test(sql)) {
+        prompted.add(String(params[0]));
+      } else if (/^\s*DELETE FROM starter_skipped/i.test(sql)) {
         rows.delete(String(params[0]));
       } else if (/^\s*INSERT\b.*starter_skipped/i.test(sql)) {
         const set = rows.get(String(params[0])) ?? new Set<string>();
@@ -56,7 +60,10 @@ function createFakeDb(opts: { failExec?: boolean; failSave?: boolean } = {}): {
         rows.set(String(params[0]), set);
       }
     },
-    async all<T>(_sql: string, params: SqlParam[] = []): Promise<T[]> {
+    async all<T>(sql: string, params: SqlParam[] = []): Promise<T[]> {
+      if (/starter_prompt/i.test(sql)) {
+        return (prompted.has(String(params[0])) ? [{ device_id: String(params[0]) }] : []) as T[];
+      }
       return [...(rows.get(String(params[0])) ?? [])].map((key) => ({ key })) as T[];
     },
   };
@@ -68,7 +75,7 @@ function createFakeDb(opts: { failExec?: boolean; failSave?: boolean } = {}): {
     },
     transaction: (fn) => fn(tx),
   };
-  return { db, rows };
+  return { db, rows, prompted };
 }
 
 /** A launch whose only working part is `openNamedDb`; every mount gets a fresh object. */
@@ -96,6 +103,14 @@ const shown = (): string => String(screen.getByTestId('starter-name').props.chil
 
 async function press(testID: string): Promise<void> {
   await fireEvent.press(screen.getByTestId(testID));
+}
+
+/** Skip `n` cards, stepping past the keep-going prompt if it shows. */
+async function skipCards(n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    if (screen.queryByTestId('starter-continue') !== null) await press('starter-continue');
+    await press('starter-skip');
+  }
 }
 
 beforeEach(() => {
@@ -239,8 +254,8 @@ describe('the starter stack', () => {
   it('exhausting the pack shows the end line', async () => {
     const { db } = createFakeDb();
     await openStarter(launchOver(async () => db));
-    for (let i = 0; i < STARTER_IDEAS.length; i++) await press('starter-skip');
-    expect(screen.getByText('That is all 40. Add your own any time.')).toBeTruthy();
+    await skipCards(STARTER_IDEAS.length);
+    expect(screen.getByText('That is all 100. Add your own any time.')).toBeTruthy();
     expect(screen.queryByTestId('starter-keep')).toBeNull();
     await press('starter-done');
     expect(mockBack).toHaveBeenCalledTimes(1);
@@ -332,10 +347,12 @@ describe('the starter stack', () => {
     const { db } = createFakeDb();
     await openStarter(launchOver(async () => db));
     expect(screen.getByText(COPY.starter.intro)).toBeTruthy();
-    expect(screen.getByText('Idea 1 of 40 · 0 kept')).toBeTruthy();
-    expect(screen.getByTestId('starter-card').props.accessibilityLabel).toMatch(/^Card 1 of 40\. /);
+    expect(screen.getByText('Idea 1 of 100 · 0 kept')).toBeTruthy();
+    expect(screen.getByTestId('starter-card').props.accessibilityLabel).toMatch(
+      /^Card 1 of 100\. /,
+    );
     await press('starter-keep');
-    expect(screen.getByText('Idea 2 of 40 · 1 kept')).toBeTruthy();
+    expect(screen.getByText('Idea 2 of 100 · 1 kept')).toBeTruthy();
   });
 
   it('at font scale 2 the card name keeps the heading size at normal text', async () => {
@@ -387,6 +404,185 @@ describe('the starter stack', () => {
     await openStarter(launchOver(async () => db));
     const style = StyleSheet.flatten(screen.getByTestId('starter-card-motion').props.style);
     expect(style.transform).toBeDefined();
+  });
+});
+
+describe('the keep-going prompt', () => {
+  const promptTitle = (): string =>
+    String(screen.getByTestId('starter-prompt-title').props.children);
+
+  it('shows once after the 20th decision, in place of the next card', async () => {
+    const { db } = createFakeDb();
+    const { fake } = await openStarter(launchOver(async () => db));
+    await skipCards(19);
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    await press('starter-skip');
+    expect(screen.getByTestId('starter-prompt')).toBeTruthy();
+    expect(promptTitle()).toBe(COPY.extra.starterPrompt.title);
+    expect(screen.getByText(COPY.extra.starterPrompt.body)).toBeTruthy();
+    expect(COPY.extra.starterPrompt.body).toBe(
+      'You can come back to starter ideas any time from the Ideas screen.',
+    );
+    expect(screen.queryByTestId('starter-card')).toBeNull();
+    expect(screen.queryByTestId('starter-keep')).toBeNull();
+    expect(screen.queryByTestId('starter-skip')).toBeNull();
+    expect(screen.getByTestId('starter-continue')).toBeTruthy();
+    expect(screen.getByTestId('starter-finish')).toBeTruthy();
+    expect(screen.getByTestId('starter-back')).toBeTruthy();
+    expect(fake.writes).toHaveLength(0);
+  });
+
+  it('counts both keeps and skips toward the 20', async () => {
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    for (let i = 0; i < 10; i++) await press('starter-keep');
+    await skipCards(10);
+    expect(screen.getByTestId('starter-prompt')).toBeTruthy();
+  });
+
+  it('the count line says how many are done while it shows, and goes back to Idea N after', async () => {
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    for (let i = 0; i < 3; i++) await press('starter-keep');
+    await skipCards(17);
+    expect(screen.getByTestId('starter-progress').props.children).toBe('20 of 100 done · 3 kept');
+    await press('starter-continue');
+    expect(screen.getByTestId('starter-progress').props.children).toBe('Idea 21 of 100 · 3 kept');
+  });
+
+  it('Keep going shows the next card and writes nothing', async () => {
+    const { db } = createFakeDb();
+    const { fake } = await openStarter(launchOver(async () => db));
+    await skipCards(20);
+    await press('starter-continue');
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    expect(shown()).toBe(nameOf(20));
+    expect(fake.writes).toHaveLength(0);
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('never shows again in the visit', async () => {
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    await skipCards(20);
+    await press('starter-continue');
+    await skipCards(60);
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    expect(shown()).toBe(nameOf(80));
+  });
+
+  it('saves that it was shown, and a later visit does not show it again', async () => {
+    const { db, rows, prompted } = createFakeDb();
+    const first = await openStarter(launchOver(async () => db));
+    expect(prompted.size).toBe(0);
+    await skipCards(20);
+    await waitFor(() => expect(prompted.has(SELF_DEVICE)).toBe(true));
+    await waitFor(() => expect(rows.get(SELF_DEVICE)?.size).toBe(20));
+    await act(async () => first.unmount());
+
+    await openStarter(launchOver(async () => db));
+    await skipCards(25);
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    expect(shown()).toBe(nameOf(45));
+  });
+
+  it('a visit with fewer than 20 decisions does not use it up', async () => {
+    const { db, rows, prompted } = createFakeDb();
+    const first = await openStarter(launchOver(async () => db));
+    await skipCards(12);
+    expect(prompted.size).toBe(0);
+    await waitFor(() => expect(rows.get(SELF_DEVICE)?.size).toBe(12));
+    await act(async () => first.unmount());
+    await openStarter(launchOver(async () => db));
+    // 12 saved skips, so 8 more decisions in a new visit are not 20.
+    await skipCards(8);
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    await skipCards(12);
+    expect(screen.getByTestId('starter-prompt')).toBeTruthy();
+  });
+
+  it('still shows once when the database cannot be used (the flag lives in memory)', async () => {
+    const failing = createFakeDb({ failExec: true, failSave: true });
+    await openStarter(launchOver(async () => failing.db));
+    await skipCards(20);
+    expect(screen.getByTestId('starter-prompt')).toBeTruthy();
+    await press('starter-continue');
+    await skipCards(30);
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+  });
+
+  it('Done for now is Done: it goes back and says how many were added', async () => {
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    for (let i = 0; i < 4; i++) await press('starter-keep');
+    await skipCards(16);
+    await press('starter-finish');
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Added 4 ideas')).toBeTruthy();
+  });
+
+  it('Back undoes the 20th decision and closes the prompt; it does not come back', async () => {
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    await skipCards(20);
+    await press('starter-back');
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    expect(shown()).toBe(nameOf(19));
+    await press('starter-skip');
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    expect(shown()).toBe(nameOf(20));
+  });
+
+  it('is not shown when the 20th decision ends the pack', async () => {
+    const { db, rows } = createFakeDb();
+    rows.set(
+      SELF_DEVICE,
+      new Set(
+        orderStarter()
+          .slice(0, 80)
+          .map((c) => c.key),
+      ),
+    );
+    await openStarter(launchOver(async () => db));
+    await skipCards(20);
+    expect(screen.queryByTestId('starter-prompt')).toBeNull();
+    expect(screen.getByTestId('starter-end')).toBeTruthy();
+  });
+
+  it('works in read-only mode, where Skip still counts', async () => {
+    const { db } = createFakeDb();
+    await openStarter(
+      launchOver(async () => db),
+      createFakeSession({ mode: 'readonly' }),
+    );
+    await skipCards(20);
+    expect(screen.getByTestId('starter-prompt')).toBeTruthy();
+  });
+
+  it('announces itself to screen readers', async () => {
+    const spy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    await skipCards(20);
+    expect(spy).toHaveBeenCalledWith(
+      `${COPY.extra.starterPrompt.title} ${COPY.extra.starterPrompt.body}`,
+    );
+  });
+
+  it('at font scale 2 the buttons stay outside the scroll area and the text wraps', async () => {
+    mockFontScale(2);
+    const { db } = createFakeDb();
+    await openStarter(launchOver(async () => db));
+    await skipCards(20);
+    for (const id of ['starter-continue', 'starter-finish', 'starter-back']) {
+      expect(screen.getByTestId(id)).toBeTruthy();
+    }
+    const scroll = screen.getByTestId('starter-scroll');
+    expect(within(scroll).queryByTestId('starter-continue')).toBeNull();
+    expect(within(scroll).getByTestId('starter-prompt')).toBeTruthy();
+    expect(screen.getByTestId('starter-prompt-title').props.numberOfLines).toBeUndefined();
+    const go = StyleSheet.flatten(screen.getByTestId('starter-continue').props.style);
+    expect(go.minHeight).toBeGreaterThanOrEqual(56);
   });
 });
 

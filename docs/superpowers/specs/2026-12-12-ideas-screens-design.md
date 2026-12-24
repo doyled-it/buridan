@@ -347,6 +347,9 @@ choice, announces the new state, and returns focus to the button.
 
 ### 6.6 Starter ideas
 
+Update 2026-12-23: the pack grew to 100 cards with a keep-going prompt shown once; see
+`2026-12-23-starter-more-design.md`. The 40 card text below is the original design.
+
 Mockup: `g-starter-*`. A full-screen stack of cards, one at a time, each a real idea (name, kind
 icon, chips) with Keep and Skip buttons, and "Back to the last one". Swipe right keeps, swipe left
 skips, and both have buttons; reduced motion replaces the fling with a cross-fade.
