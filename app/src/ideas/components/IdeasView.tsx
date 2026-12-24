@@ -279,7 +279,10 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   // alone: its Add an idea button is the one way in, as in the mockup.
   const iosHeader = tab && Platform.OS === 'ios';
   const headerSpec = iosHeader
-    ? nativeHeader('ideas', 'ios', { canAdd: caps.canAdd && !listEmpty, starter: starterLeft && !listEmpty })
+    ? nativeHeader('ideas', 'ios', {
+        canAdd: caps.canAdd && !listEmpty,
+        starter: starterLeft && !listEmpty,
+      })
     : null;
 
   const header = (
