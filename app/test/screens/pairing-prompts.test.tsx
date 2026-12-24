@@ -5,7 +5,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, AppState, BackHandler } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, StyleSheet } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import Invite from '../../src/app/pair/invite';
 import { AllowPrompt } from '../../src/pairing/components/AllowPrompt';
@@ -13,8 +13,11 @@ import { ConfirmPrompt } from '../../src/pairing/components/ConfirmPrompt';
 import { InvitePrompts } from '../../src/pairing/components/InvitePrompts';
 import { COPY } from '../../src/pairing/copy';
 import { PairingProvider } from '../../src/pairing/pairing-port';
+import { adaptUs, UsProvider } from '../../src/pairing/us-session';
+import { ToastHost } from '../../src/ui/ToastHost';
 import type { PairingView } from '../../src/runtime/pairing-session';
 import { ThemeProvider } from '../../src/theme/theme';
+import { typeScale } from '../../src/theme/tokens';
 import { createFakePairing, type FakePairing } from '../support/fake-pairing';
 import { adaptSession, IdeasSessionProvider } from '../../src/ideas/session';
 import { renderWithSession } from '../support/render';
@@ -112,9 +115,13 @@ afterEach(() => {
 
 const route = (): ReactElement => (
   <ThemeProvider scheme="light">
-    <PairingProvider port={fake}>
-      <Invite />
-    </PairingProvider>
+    <UsProvider session={adaptUs(createFakeSession({ selfName: 'Alex' }))}>
+      <ToastHost>
+        <PairingProvider port={fake}>
+          <Invite />
+        </PairingProvider>
+      </ToastHost>
+    </UsProvider>
   </ThemeProvider>
 );
 
@@ -625,6 +632,11 @@ describe('the prompt components', () => {
 });
 
 describe('header titles and large text (rerun problem G)', () => {
+  const titleSize = (): number =>
+    StyleSheet.flatten(screen.getByTestId('pairing-title').props.style).fontSize as number;
+  // Drawn in full the title is the theme's `lg` step; at large text it is the `sm` step.
+  const normalTitleSize = (): number => typeScale.lg;
+
   const titleOf = (): string | null => {
     const t = screen.queryByTestId('pairing-title');
     return t === null ? null : String(t.props.children);
@@ -646,9 +658,9 @@ describe('header titles and large text (rerun problem G)', () => {
     mockFontScale(2);
     await openRoute();
     await emit(allowView());
-    // The title shrinks to one line and the label stack goes, so the sentence the person must read
+    // The title is drawn small and the label stack goes, so the sentence the person must read
     // clears the pinned bar. The safety line and the timer come before the sharing line.
-    expect(screen.getByTestId('pairing-title').props.numberOfLines).toBe(1);
+    expect(titleSize()).toBe(typeScale.sm);
     expect(screen.queryByText(COPY.allow.theirPhone)).toBeNull();
     const text = allText();
     const safety = text.indexOf(COPY.allow.safety('Sam'));
@@ -662,7 +674,7 @@ describe('header titles and large text (rerun problem G)', () => {
   it('the allow screen at normal size keeps the label and the full title', async () => {
     await openRoute();
     await emit(allowView());
-    expect(screen.getByTestId('pairing-title').props.numberOfLines).toBeUndefined();
+    expect(titleSize()).toBe(normalTitleSize());
     expect(screen.getByText(COPY.allow.theirPhone)).toBeTruthy();
   });
 
@@ -670,7 +682,7 @@ describe('header titles and large text (rerun problem G)', () => {
     mockFontScale(2);
     await openRoute();
     await emit(confirmView());
-    expect(screen.getByTestId('pairing-title').props.numberOfLines).toBe(1);
+    expect(titleSize()).toBe(typeScale.sm);
     expect(screen.getByText(COPY.confirm.phrase('Alex'))).toBeTruthy();
   });
 });

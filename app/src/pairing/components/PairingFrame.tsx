@@ -11,7 +11,7 @@ import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
 
 export function PairingFrame(p: {
-  /** The step's title (design 6); null draws none (the paired screen). At large text it shrinks to one line. */
+  /** The step's title (design 6); null draws none (the paired screen). At large text it is drawn small, in full, so the body keeps the room. */
   title: string | null;
   onClose: () => void;
   children: ReactNode;
@@ -33,9 +33,8 @@ export function PairingFrame(p: {
         <View style={{ flex: 1 }}>
           {p.title === null ? null : (
             <AppText
-              variant="title"
+              variant={large ? 'small' : 'title'}
               accessibilityRole="header"
-              numberOfLines={large ? 1 : undefined}
               testID="pairing-title"
             >
               {p.title}

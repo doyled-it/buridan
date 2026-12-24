@@ -25,6 +25,7 @@ import { useLargeText, useTheme } from '../../theme/theme';
 import { Buri } from '../../ui/Buri';
 import { Button } from '../../ui/Button';
 import { announce } from '../../ui/feedback';
+import { usePairedStartOver } from '../use-paired-start-over';
 import type { JoinerScreen } from '../flow-model';
 import { COPY } from '../copy';
 import { failureText } from '../notice-map';
@@ -161,6 +162,7 @@ function Check({ m, onClose }: Part): ReactElement {
 function Paired({ m, onClose }: Part): ReactElement {
   const name = m.peerName ?? '';
   const label = peerName(name).text;
+  const startOver = usePairedStartOver(onClose);
   return (
     <PairingFrame
       title={null}
@@ -181,6 +183,7 @@ function Paired({ m, onClose }: Part): ReactElement {
         model={m.peerModel}
         line={COPY.extra.onItsWayJoiner(label)}
         announceLine
+        onStartOver={startOver}
       />
     </PairingFrame>
   );

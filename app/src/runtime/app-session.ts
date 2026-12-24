@@ -84,7 +84,17 @@ export interface AppSession {
    * same commit, and the session goes solo. Rejects `not_available` unless the copy is read-only with an
    * ended record, and `failed` when nothing could be written (the ended copy is then untouched).
    */
-  archiveEndedAndStartSolo(): Promise<void>;
+  archiveEndedAndStartSolo(keep?: 'all' | 'own' | 'before'): Promise<void>;
+  /**
+   * "Not this phone? Start over" on the paired screen: the signed leave (it deletes the relay space), then
+   * a solo list with nothing from the other phone. A joiner gets its ideas from before pairing back; an
+   * inviter keeps only the ideas this device wrote. `network` and `refused` are the leave's own failures
+   * (nothing changed); `failed` means the space ended but the new list could not be written (the ended copy
+   * is left, and "Start a new list" still works); `not_available` when this is not a paired phone.
+   */
+  startOverAfterPairing(): Promise<
+    { ok: true } | { ok: false; reason: 'network' | 'refused' | 'failed' | 'not_available' }
+  >;
   /** Keys present, database empty, `last-couple` set: sign `leave` with the old key, then wipe. */
   leaveOldThenStartNew(): Promise<{ ok: boolean }>;
   /** `keys_unreadable`: read the vault again. */
@@ -1157,7 +1167,7 @@ export async function createControlledAppSession(p: {
       });
     },
 
-    archiveEndedAndStartSolo() {
+    archiveEndedAndStartSolo(keep = 'all') {
       return serial(async () => {
         if (
           stopped ||
@@ -1185,7 +1195,14 @@ export async function createControlledAppSession(p: {
         }
         let solo: PersistedSolo;
         try {
-          solo = await archiveRecord(endedModel, self, Number(platform.clock.now()));
+          // `before`: the joiner's ideas from before it paired (its old record), not the shared copy.
+          const source = keep === 'before' ? (soloCopyModel ?? createState()) : endedModel;
+          solo = await archiveRecord(
+            source,
+            self,
+            Number(platform.clock.now()),
+            keep === 'own' ? { onlyAddedBy: slot } : {},
+          );
         } catch {
           throw new Error('failed');
         }
@@ -1298,6 +1315,29 @@ export async function createControlledAppSession(p: {
         await finishEnd(deletedAtMs, 'self');
         return { ok: true } as const;
       });
+    },
+
+    async startOverAfterPairing() {
+      if (stopped || mode !== 'paired') return { ok: false, reason: 'not_available' } as const;
+      // Which phone this is decides what stays; read it before the leave drops the pairing screens.
+      let keep: 'own' | 'before';
+      let pairing: PersistedPairing | null = null;
+      try {
+        pairing = (await sql?.store.load()) ?? null;
+        keep = pairing?.role === 'joiner' ? 'before' : 'own';
+      } catch {
+        return { ok: false, reason: 'failed' } as const;
+      } finally {
+        zeroPairing(pairing);
+      }
+      const left = await session.leave();
+      if (!left.ok) return left;
+      try {
+        await session.archiveEndedAndStartSolo(keep);
+      } catch {
+        return { ok: false, reason: 'failed' } as const;
+      }
+      return { ok: true } as const;
     },
 
     async startNewSpace() {

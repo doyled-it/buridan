@@ -410,6 +410,21 @@ export const COPY = {
     leaveDeleteBody:
       'This removes the list from this phone and sends the end to your partner. It cannot be undone.',
     leaveFailed: 'Could not leave. Check your connection and try again.',
+    // "Not this phone? Start over" on the paired screen: the question, then what a failure says.
+    startOverPaired: {
+      title: 'Start over?',
+      body: 'This ends the pairing on both phones. Anything from the other phone is removed from this one.',
+      confirm: 'Start over',
+      cancel: 'Cancel',
+    },
+    startOverDone: 'You started over. Your list is on this phone.',
+    startOverFailed: {
+      network: 'Could not start over. Check your connection and try again.',
+      refused: 'The relay turned this down, so nothing changed. Try again in a minute.',
+      failed:
+        'The pairing ended, but this phone could not set up a new list. Open the ended list and choose Start a new list.',
+      not_available: 'Could not start over. Try again.',
+    },
     // The relay answered and said no, so a retry needs a minute, not a better connection (composed).
     leaveRefused:
       'The relay turned this down, so you have not left. Your list is unchanged. Try again in a minute.',

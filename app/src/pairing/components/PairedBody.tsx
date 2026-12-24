@@ -9,6 +9,7 @@ import { View } from 'react-native';
 import { AppText } from '../../theme/AppText';
 import { useTheme } from '../../theme/theme';
 import { announce } from '../../ui/feedback';
+import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
 import { PeerCard } from './PeerCard';
 import { PromptHeading } from './PromptParts';
@@ -22,6 +23,8 @@ export function PairedBody(p: {
   line: string;
   /** Speak the line on iOS when the screen appears. */
   announceLine?: boolean;
+  /** "Not this phone? Start over": shown under the line when given. */
+  onStartOver?: { ask: () => void; running: boolean };
 }): ReactElement {
   const theme = useTheme();
   const { announceLine = false, line } = p;
@@ -40,6 +43,16 @@ export function PairedBody(p: {
       <AppText tone="ink2" accessibilityLiveRegion="polite" testID="paired-line">
         {line}
       </AppText>
+      {p.onStartOver === undefined ? null : (
+        <Button
+          label={COPY.extra.notThisPhone}
+          variant="quiet"
+          loading={p.onStartOver.running}
+          disabled={p.onStartOver.running}
+          onPress={p.onStartOver.ask}
+          testID="paired-start-over"
+        />
+      )}
     </View>
   );
 }

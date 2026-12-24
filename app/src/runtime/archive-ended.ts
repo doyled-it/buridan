@@ -9,7 +9,7 @@
 // an ended copy, and this phone's own are not copied, as Add all does), no label and nothing of the
 // old space's keys or roster can be in it.
 
-import { DraftWriter, HlcClock, createSoloWriter, createState } from '@buridan/core';
+import { DraftWriter, HlcClock, createSoloWriter, createState, listIdeas } from '@buridan/core';
 import type { ModelState, PersistedSolo, PersistedSoloHead, Store } from '@buridan/core';
 import { buildDraft, planAddAll } from '../pairing/add-all';
 
@@ -53,15 +53,26 @@ function memoryStore(): { store: Store; record(): PersistedSolo | null } {
 /**
  * The solo record of `deviceId` that holds the live ideas of `model`, oldest first. An empty copy
  * gives an empty, unsealed record (it still has to replace an inviter's sealed one). Rejects with
- * `archive_failed` when the writer refuses an idea, which a planned idea never is.
+ * `archive_failed` when the writer refuses an idea, which a planned idea never is. With `onlyAddedBy`
+ * only the ideas that slot created are kept ("Not this phone? Start over": nothing the other phone
+ * wrote may stay on this one).
  */
 export async function archiveRecord(
   model: ModelState,
   deviceId: Uint8Array,
   nowMs: number,
+  opts: { onlyAddedBy?: 0 | 1 } = {},
 ): Promise<PersistedSolo> {
   const self = deviceId.slice();
   const plan = planAddAll(model, createState(), new Set(), { skipDuplicates: false });
+  if (opts.onlyAddedBy !== undefined) {
+    const mine = new Set(
+      listIdeas(model)
+        .filter((i) => i.addedBy === opts.onlyAddedBy)
+        .map((i) => i.id),
+    );
+    plan.toAdd = plan.toAdd.filter((i) => mine.has(i.earlierId));
+  }
   const held = memoryStore();
   const writer = createSoloWriter({ store: held.store }, { deviceId: self });
   const drafts = new DraftWriter(new HlcClock(0n));

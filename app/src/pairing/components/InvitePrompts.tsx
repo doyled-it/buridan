@@ -27,6 +27,7 @@ import { ALLOW_WINDOW_MS, YESNO_WINDOW_MS } from '../countdown';
 import { COPY } from '../copy';
 import { peerName } from '../peer-display';
 import { usePairing } from '../pairing-port';
+import { usePairedStartOver } from '../use-paired-start-over';
 import { AllowPrompt } from './AllowPrompt';
 import { ConfirmPrompt } from './ConfirmPrompt';
 import { PairedBody } from './PairedBody';
@@ -151,6 +152,7 @@ function Confirming(p: { onCancel: () => void; noticeText: string | null }): Rea
 
 function Paired(p: { name: string; model: string | null; onDone: () => void }): ReactElement {
   const name = peerName(p.name).text;
+  const startOver = usePairedStartOver(p.onDone);
   return (
     <PairingFrame
       title={null}
@@ -162,6 +164,7 @@ function Paired(p: { name: string; model: string | null; onDone: () => void }): 
         name={p.name}
         model={p.model}
         line={COPY.paired.onItsWay(name)}
+        onStartOver={startOver}
       />
     </PairingFrame>
   );

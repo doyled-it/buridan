@@ -279,8 +279,16 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL` set. A product build shows "Pairing is not available in
   this build" and holds no cleartext exception.
 - v0.1 gaps, accepted by the owner: no typed fallback for the QR (the camera is the only path); no
-  rename of the partner; no "Not this phone? Start over" after the Yes; `expo-screen-capture` is
-  not installed. Do not build these without a new owner decision.
+  rename of the partner; no "Not this phone? Start over" row on the Us sheet (spec 6.4, a later
+  issue); `expo-screen-capture` is not installed. Do not build these without a new owner decision.
+- "Not this phone? Start over" on the paired screen (inviter and joiner, `use-paired-start-over.ts`,
+  `AppSession.startOverAfterPairing()`): a confirm alert, then the signed `leave()` (it deletes the relay
+  space and the other phone shows the ended banner), then `archiveEndedAndStartSolo(keep)`. A joiner
+  keeps `'before'`, the ideas it had before pairing (`soloCopy()`), so nothing the shared list held stays; an
+  inviter keeps `'own'`, only ideas whose `addedBy` is this slot (`archiveRecord(..., { onlyAddedBy })`).
+  An own idea the partner later edited keeps the partner's edited text. A leave failure leaves the phone
+  paired with a toast; `failed` (the space ended but the new list could not be written) leaves the ended
+  copy, where Start a new list still works. The link shows on the paired screen only.
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
 - The native tab bar draws Android icons (`md=`) through `expo-symbols`, which expo-router loads with a bare

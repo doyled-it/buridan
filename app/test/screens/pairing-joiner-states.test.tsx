@@ -3,7 +3,8 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, AppState } from 'react-native';
+import { AccessibilityInfo, Alert, AppState } from 'react-native';
+import type { AlertButton } from 'react-native';
 import Invite from '../../src/app/pair/invite';
 import Join from '../../src/app/pair/join';
 import { adaptSession, IdeasSessionProvider } from '../../src/ideas/session';
@@ -13,8 +14,10 @@ import { PairingProvider } from '../../src/pairing/pairing-port';
 import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import type { PairingFailure, PairingView } from '../../src/runtime/pairing-session';
 import { ThemeProvider } from '../../src/theme/theme';
+import { ToastHost } from '../../src/ui/ToastHost';
 import { createFakePairing, type FakePairing } from '../support/fake-pairing';
-import { createFakeSession, type FakeSession } from '../support/fake-session';
+import { createFakeSession, modelWith, type FakeSession } from '../support/fake-session';
+import { listIdeas } from '@buridan/core';
 import { mockFontScale, restoreFontScale } from '../support/text-scale';
 
 // The module object itself (an `import *` namespace is a copy, so a spy on it would never be called).
@@ -93,7 +96,9 @@ async function open(route: ReactElement = <Join />): Promise<void> {
     <IdeasSessionProvider session={adaptSession(app)}>
       <UsProvider session={adaptUs(app)}>
         <ThemeProvider scheme="light">
-          <PairingProvider port={fake}>{route}</PairingProvider>
+          <ToastHost>
+            <PairingProvider port={fake}>{route}</PairingProvider>
+          </ToastHost>
         </ThemeProvider>
       </UsProvider>
     </IdeasSessionProvider>,
@@ -295,7 +300,7 @@ describe('paired', () => {
     expect(screen.getByTestId('peer-name')).toHaveTextContent('Alex');
     expect(screen.queryByTestId('peer-model')).toBeNull();
     expect(screen.getByText(COPY.extra.onItsWayJoiner('Alex'))).toBeTruthy();
-    expect(screen.queryByText(COPY.extra.notThisPhone)).toBeNull();
+    expect(screen.getByText(COPY.extra.notThisPhone)).toBeTruthy();
     expect(focusSpy).toHaveBeenCalledWith(handleOf('paired-heading'));
     expect(announceSpy).toHaveBeenCalledWith(COPY.extra.onItsWayJoiner('Alex'));
   });
@@ -336,5 +341,88 @@ describe('the inviter', () => {
     await emit({ kind: 'failed', reason: 'welcome_rejected', welcomeCode: 'decrypt' });
     expect(screen.queryByText(COPY.startOver.details)).toBeNull();
     expect(screen.queryByText(/decrypt/)).toBeNull();
+  });
+});
+
+describe('Not this phone? Start over (rerun problem G1)', () => {
+  const asked = (): AlertButton[] => {
+    const spy = Alert.alert as unknown as jest.Mock;
+    return spy.mock.calls.at(-1)?.[2] as AlertButton[];
+  };
+  const names = (): string[] =>
+    listIdeas(app.model())
+      .map((i) => String(i.fields['name']))
+      .sort();
+
+  beforeEach(() => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    app = createFakeSession();
+  });
+  // The app is paired by the time the paired view shows, but the route opens before the join.
+  const goPaired = async (view: PairingView): Promise<void> => {
+    await emit(view);
+    await act(async () => {
+      app.setMode('paired');
+    });
+  };
+
+  it('asks first and does nothing on Cancel', async () => {
+    await open();
+    await goPaired({ kind: 'paired', name: 'Alex', model: null });
+    await press(COPY.extra.notThisPhone);
+    const call = (Alert.alert as unknown as jest.Mock).mock.calls[0] as unknown[];
+    expect(call[0]).toBe(COPY.extra.startOverPaired.title);
+    expect(call[1]).toBe(COPY.extra.startOverPaired.body);
+    const buttons = asked();
+    expect(buttons.map((b) => b.text)).toEqual([
+      COPY.extra.startOverPaired.cancel,
+      COPY.extra.startOverPaired.confirm,
+    ]);
+    expect(app.calls).not.toContain('startOverAfterPairing');
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('a joiner goes back to its ideas from before and closes to the list', async () => {
+    app.setSoloCopy(modelWith((w) => [w.ideaCreate(1000, 'eat', { name: 'Mine before' })]));
+    app.partnerWrites((w) => [w.ideaCreate(2000, 'eat', { name: 'From Alex' })]);
+    await open();
+    await goPaired({ kind: 'paired', name: 'Alex', model: null });
+    await press(COPY.extra.notThisPhone);
+    await act(async () => {
+      asked()[1]?.onPress?.();
+    });
+    expect(app.calls.filter((c) => c === 'startOverAfterPairing')).toHaveLength(1);
+    expect(names()).toEqual(['Mine before']);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('an inviter keeps only the ideas this phone wrote', async () => {
+    app.loadSaved((w) => [w.ideaCreate(1000, 'eat', { name: 'Mine' })]);
+    app.partnerWrites((w) => [w.ideaCreate(2000, 'eat', { name: 'From Alex' })]);
+    expect(names()).toEqual(['From Alex', 'Mine']);
+    await open(<Invite />);
+    await goPaired({ kind: 'paired', name: 'Alex', model: null });
+    await press(COPY.extra.notThisPhone);
+    await act(async () => {
+      asked()[1]?.onPress?.();
+    });
+    expect(names()).toEqual(['Mine']);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed leave stays on the screen, still paired, and says why', async () => {
+    app.startOverResult({ ok: false, reason: 'network' });
+    app.loadSaved((w) => [w.ideaCreate(1000, 'eat', { name: 'Mine' })]);
+    await open(<Invite />);
+    await goPaired({ kind: 'paired', name: 'Alex', model: null });
+    await press(COPY.extra.notThisPhone);
+    await act(async () => {
+      asked()[1]?.onPress?.();
+    });
+    expect(screen.getByText(COPY.extra.startOverFailed.network)).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(app.mode).toBe('paired');
+    // The link works again.
+    expect(screen.getByRole('button', { name: COPY.extra.notThisPhone })).toBeTruthy();
   });
 });
