@@ -669,8 +669,10 @@ export function createInviterDriver(
           r = null;
         }
         if (stopped) return null;
-        if (run.cancel !== null) return run.cancel === 'landed' ? FINALIZED : { type: 'cancel' };
+        // An ok answer is the relay's own word that the join is final, so it outranks a Cancel whose
+        // abort got no answer; otherwise that Cancel would delete a space the joiner already paired in.
         if (r !== null && r.ok) return FINALIZED;
+        if (run.cancel !== null) return run.cancel === 'landed' ? FINALIZED : { type: 'cancel' };
         if (r !== null && r.error !== 'rate_limited') {
           return {
             type: 'finalize_result',

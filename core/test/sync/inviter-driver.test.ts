@@ -615,6 +615,31 @@ describe('the inviter driver', () => {
     expect(r.timer.pending()).toEqual([]);
   });
 
+  it('a finalize that answers ok wins over a Cancel whose abort got no answer (review 3)', async () => {
+    const r = await makeRig();
+    const join = await toLocked(r);
+    await toAskedYesNo(r, join);
+    let answer: (v: { ok: true }) => void = () => undefined;
+    (r.transport as unknown as { finalize: () => Promise<{ ok: true }> }).finalize = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    void r.driver.yes();
+    await flush();
+
+    // The abort fails first, so Cancel has no verdict from the relay. Then the finalize answers ok:
+    // the relay did pair, so the pairing stands on both phones.
+    r.transport.script.abort = 'throw';
+    const cancelled = r.driver.cancel();
+    await flush();
+    answer({ ok: true });
+    await cancelled;
+    await flush();
+    expect(r.driver.phase()).toBe('final');
+    expect(r.log.paired).toHaveLength(1);
+    expect(r.transport.named('deleteSpace')).toEqual([]);
+  });
+
   it('stop ends an unanswered finalize without a verdict (rerun problem D)', async () => {
     const r = await makeRig();
     const join = await toLocked(r);
