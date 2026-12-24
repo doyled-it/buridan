@@ -5,7 +5,7 @@
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReactNative, { AccessibilityInfo, Platform, View } from 'react-native';
-import Ideas from '../../src/app/(tabs)/index';
+import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import NewIdea from '../../src/app/idea/new';
 import Starter from '../../src/app/starter';
 import { SpaceBanner } from '../../src/pairing/components/SpaceBanner';

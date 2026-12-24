@@ -16,7 +16,9 @@ describe('the route files', () => {
     const fsText = jest.requireActual<{ readFileSync(p: string, e: 'utf8'): string }>('fs');
     expect(fs.existsSync(route('(tabs)', 'ideas.tsx'))).toBe(false);
     expect(fs.existsSync(route('(tabs)', 'tonight.tsx'))).toBe(true);
-    expect(fsText.readFileSync(route('(tabs)', 'index.tsx'), 'utf8')).toContain('IdeasView');
+    expect(fsText.readFileSync(route('(tabs)', '(ideas)', 'index.tsx'), 'utf8')).toContain(
+      'IdeasView',
+    );
     expect(fsText.readFileSync(route('(tabs)', 'tonight.tsx'), 'utf8')).toContain(
       'PlaceholderScreen',
     );

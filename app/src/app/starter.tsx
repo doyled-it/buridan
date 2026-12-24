@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactElement } from 'react';
+import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { FormScreen } from '../ideas/components/FormScreen';
 import { SpaceBanner } from '../pairing/components/SpaceBanner';
@@ -34,12 +35,19 @@ export default function StarterRoute(): ReactElement {
     router.back();
   };
 
+  // iOS: Done is a header item, so the footer keeps only Keep, Skip and Back, and has nothing at the end.
+  const ios = Platform.OS === 'ios';
+  const atEnd = stack.ready && stack.card === null;
+  const footer =
+    ios && atEnd ? undefined : <StarterFooter stack={stack} onDone={ios ? undefined : done} />;
+
   return (
     <FormScreen
       title={COPY.starter.title}
+      screen="starter"
       onClose={done}
       notice={stack.canAdd ? undefined : <SpaceBanner plainLine />}
-      footer={<StarterFooter stack={stack} onDone={done} />}
+      footer={footer}
     >
       <StarterStack stack={stack} />
     </FormScreen>

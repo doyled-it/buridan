@@ -4,9 +4,8 @@ import { isKind } from '@buridan/core';
 import { COPY } from '../../ideas/copy';
 import { NEW_DRAFT_KEY, stateFromRetry } from '../../ideas/draft-store';
 import { FormFields } from '../../ideas/components/FormFields';
-import { FormFooter } from '../../ideas/components/FormFooter';
+import { formFooter, formNotice, headerSave } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
-import { SpaceBanner } from '../../pairing/components/SpaceBanner';
 import { initialCreate } from '../../ideas/form-model';
 import { pendingSaves } from '../../ideas/pending-saves';
 import { useIdeaForm } from '../../ideas/use-idea-form';
@@ -34,9 +33,12 @@ export default function NewIdea(): ReactElement {
   return (
     <FormScreen
       title={COPY.form.newTitle}
+      screen="new"
       onClose={form.close}
-      notice={form.readOnly ? <SpaceBanner plainLine /> : null}
-      footer={<FormFooter form={form} />}
+      onSave={headerSave(form)}
+      header={{ saveDisabled: form.busy || form.readOnly }}
+      notice={formNotice(form)}
+      footer={formFooter(form)}
     >
       <FormFields
         state={form.state}

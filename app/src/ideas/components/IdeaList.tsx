@@ -31,6 +31,8 @@ export type IdeaListProps = {
   onDelete: (id: string) => void;
   onReact: (id: string, anchor: Anchor, origin: HostInstance | null) => void;
   onOverflow: (id: string) => void;
+  /** iOS: a native header sits above the list; the list insets its content below it and scrolls under it. */
+  nativeHeader?: boolean;
 };
 
 type Actions = Pick<IdeaListProps, 'onEdit' | 'onDelete' | 'onReact' | 'onOverflow'>;
@@ -122,6 +124,7 @@ export function IdeaList({
   onDelete,
   onReact,
   onOverflow,
+  nativeHeader = false,
 }: IdeaListProps): ReactElement {
   const theme = useTheme();
   const latest = useRef<Actions>({ onEdit, onDelete, onReact, onOverflow });
@@ -201,6 +204,7 @@ export function IdeaList({
       windowSize={LIST_TUNING.windowSize}
       removeClippedSubviews={Platform.OS === 'android'}
       keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior={nativeHeader ? 'automatic' : 'never'}
       contentContainerStyle={{
         paddingHorizontal: theme.space[4],
         paddingBottom: theme.space[6] + bottomInset,

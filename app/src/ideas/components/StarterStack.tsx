@@ -255,12 +255,17 @@ export function StarterFooter({
   onDone,
 }: {
   stack: StarterStackModel;
-  onDone: () => void;
+  /** Android: the Done buttons. iOS passes nothing, as Done is a header item there. */
+  onDone?: () => void;
 }): ReactElement {
   const theme = useTheme();
   const atEnd = stack.ready && stack.card === null;
   if (atEnd) {
-    return <Button testID="starter-done" label={COPY.done} onPress={onDone} />;
+    return onDone === undefined ? (
+      <View />
+    ) : (
+      <Button testID="starter-done" label={COPY.done} onPress={onDone} />
+    );
   }
   const off = !stack.ready;
   return (
@@ -297,7 +302,9 @@ export function StarterFooter({
           disabled={off || !stack.canUndo}
           onPress={stack.back}
         />
-        <Button testID="starter-done" variant="quiet" label={COPY.done} onPress={onDone} />
+        {onDone === undefined ? null : (
+          <Button testID="starter-done" variant="quiet" label={COPY.done} onPress={onDone} />
+        )}
       </View>
     </View>
   );

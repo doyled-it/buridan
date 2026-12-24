@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { KINDS } from '@buridan/core';
 import type { Kind } from '@buridan/core';
 import { Button } from '../../ui/Button';
@@ -34,6 +34,11 @@ export function FilterBar({
   onClear,
 }: FilterBarProps): ReactElement {
   const theme = useTheme();
+  // The five kinds and Labels are six chips; on iOS (wider chips, round ends) they only fit one line at
+  // default text with tighter padding and gap and no tag icon on Labels (its text stays). Measured on an
+  // iPhone 17 Pro the row was about 30 pt too wide without these. Android fits as is. Large text still wraps.
+  const compact = Platform.OS === 'ios';
+  const gap = compact ? theme.space[1] : theme.space[2];
   const options: { id: string; value: Kind | null; label: string }[] = [
     { id: 'all', value: null, label: COPY.extra.allKinds },
     ...KINDS.map((k) => ({ id: k, value: k as Kind | null, label: KIND_LABEL[k] })),
@@ -48,14 +53,14 @@ export function FilterBar({
         flexDirection: 'row',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: theme.space[2],
+        gap,
       }}
     >
       <View
         testID="kind-group"
         accessibilityRole="radiogroup"
         accessibilityLabel={COPY.extra.kindFilter}
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+        style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}
       >
         {options.map((o) => {
           const selected = o.value === kind;
@@ -67,6 +72,7 @@ export function FilterBar({
               label={o.label}
               selected={selected}
               minHeight={TARGET}
+              compact={compact}
               onPress={() => {
                 if (!selected) onKind(o.value);
               }}
@@ -77,10 +83,11 @@ export function FilterBar({
       <Chip
         testID="filter-labels"
         role="button"
-        icon="tag"
+        icon={compact ? undefined : 'tag'}
         label={labelsName}
         selected={labelCount > 0}
         minHeight={TARGET}
+        compact={compact}
         onPress={onOpenLabels}
       />
       {anyFilter ? (

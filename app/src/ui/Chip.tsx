@@ -18,6 +18,8 @@ export type ChipProps = {
   dashed?: boolean;
   /** Raises the touch height above the platform hit size (a filter row asks for 48 on every platform). */
   minHeight?: number;
+  /** Tighter side padding and icon gap, so a row of six chips fits one line on a phone at default text. */
+  compact?: boolean;
   testID?: string;
 };
 
@@ -34,6 +36,7 @@ export function Chip({
   disabled = false,
   dashed = false,
   minHeight,
+  compact = false,
   testID,
 }: ChipProps): ReactElement {
   const theme = useTheme();
@@ -89,9 +92,9 @@ export function Chip({
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.space[2],
+    gap: compact ? theme.space[1] : theme.space[2],
     minHeight: Math.max(theme.hit, minHeight ?? 0),
-    paddingHorizontal: 14,
+    paddingHorizontal: compact ? 9 : 14,
     paddingVertical: theme.space[1],
     borderRadius: Platform.OS === 'ios' ? theme.radius.full : theme.radius.chip,
     borderWidth: 1.5,

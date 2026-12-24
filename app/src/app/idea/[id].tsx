@@ -5,9 +5,8 @@ import { ideaView } from '@buridan/core';
 import type { IdeaView } from '@buridan/core';
 import { ChangeKindPanel } from '../../ideas/components/ChangeKindPanel';
 import { FormFields } from '../../ideas/components/FormFields';
-import { FormFooter } from '../../ideas/components/FormFooter';
+import { formFooter, formNotice, headerSave } from '../../ideas/components/FormFooter';
 import { FormScreen } from '../../ideas/components/FormScreen';
-import { SpaceBanner } from '../../pairing/components/SpaceBanner';
 import { useCapabilities } from '../../ideas/capabilities';
 import { COPY } from '../../ideas/copy';
 import { initialEdit } from '../../ideas/form-model';
@@ -48,9 +47,12 @@ function EditForm(p: { view: IdeaView }): ReactElement {
   return (
     <FormScreen
       title={COPY.extra.editTitle}
+      screen="edit"
       onClose={form.close}
-      notice={form.readOnly ? <SpaceBanner plainLine /> : null}
-      footer={viewOnly ? undefined : <FormFooter form={form} />}
+      onSave={headerSave(form)}
+      header={{ canSave: !viewOnly, saveDisabled: form.busy || form.readOnly }}
+      notice={formNotice(form)}
+      footer={viewOnly ? undefined : formFooter(form)}
     >
       <FormFields
         state={form.state}
@@ -108,7 +110,12 @@ export default function EditIdea(): ReactElement {
   });
   if (view === undefined) {
     return (
-      <FormScreen title={COPY.extra.editTitle} onClose={() => router.back()}>
+      <FormScreen
+        title={COPY.extra.editTitle}
+        screen="edit"
+        header={{ canSave: false }}
+        onClose={() => router.back()}
+      >
         <View testID="idea-not-found" style={{ paddingTop: theme.space[4] }}>
           <AppText>{COPY.extra.ideaNotFound}</AppText>
         </View>
