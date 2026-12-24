@@ -3,7 +3,7 @@
 // exposes it, so a test can play "the screen came back into focus".
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { AccessibilityInfo, Platform, View } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import ReactNative from 'react-native';
 import { OP, opKey } from '@buridan/core';
 import type { FieldName, FieldValue, Kind } from '@buridan/core';
@@ -327,6 +327,8 @@ describe('the empty list', () => {
       expect(screen.getByTestId('empty-list')).toBeTruthy();
       expect(screen.queryByTestId('filter-bar-row')).toBeNull();
       expect(screen.queryByTestId('starter-link')).toBeNull();
+      // On iOS the header plus goes too: the empty state's Add an idea is the one way in.
+      expect(screen.queryByTestId('add-idea')).toBeNull();
       expect(screen.getByRole('button', { name: COPY.extra.addIdea })).toBeTruthy();
       expect(screen.getByRole('button', { name: COPY.empty.browseStarter })).toBeTruthy();
     },
@@ -345,6 +347,7 @@ describe('the empty list', () => {
     });
     expect(screen.getByTestId('filter-bar-row')).toBeTruthy();
     expect(screen.getByTestId('starter-link')).toBeTruthy();
+    if (os === 'ios') expect(screen.getByTestId('add-idea')).toBeTruthy();
   });
 
   it('keeps the chips when a filter leaves nothing, so the filter can be changed', async () => {
@@ -369,7 +372,9 @@ describe('the add controls, starter link and navigation', () => {
 
   it('iOS shows the plus button, not the FAB, and opens the form', async () => {
     setPlatform('ios', '26.1');
-    await openIdeas();
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await add(fake, 'eat', { name: 'Thai takeout' });
+    await openIdeas(fake);
     expect(screen.queryByTestId('add-idea-fab')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Add idea' }));
     expect(mockPush).toHaveBeenLastCalledWith('/idea/new');
@@ -509,5 +514,31 @@ describe('saves that may not have landed', () => {
     await openIdeas(fake);
     await act(async () => pendingSaves.add(opKey(SELF_DEVICE, 1), 'Pho', 'Pho'));
     expect(screen.getByText(/Could not confirm that Pho saved/)).toBeTruthy();
+  });
+});
+
+describe('the filter chips on iOS', () => {
+  it('use the compact chip so the five kinds and Labels fit one line at default text', async () => {
+    setPlatform('ios', '26.1');
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await openIdeas(fake);
+    await act(async () => {
+      await add(fake, 'eat', { name: 'Thai takeout' });
+    });
+    for (const id of ['kind-all', 'kind-eat', 'filter-labels']) {
+      expect(StyleSheet.flatten(screen.getByTestId(id).props.style).paddingHorizontal).toBe(9);
+    }
+  });
+
+  it('keep the full padding on Android', async () => {
+    setPlatform('android', '15');
+    const fake = createFakeSession({ partnerName: 'Alex' });
+    await openIdeas(fake);
+    await act(async () => {
+      await add(fake, 'eat', { name: 'Thai takeout' });
+    });
+    expect(StyleSheet.flatten(screen.getByTestId('kind-eat').props.style).paddingHorizontal).toBe(
+      14,
+    );
   });
 });

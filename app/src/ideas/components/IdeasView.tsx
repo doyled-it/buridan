@@ -275,10 +275,11 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   ) : null;
 
   // iOS: the title, the Starter ideas action and the plus are the system header's items (glass on iOS 26),
-  // declared by the Ideas tab only; Android and the search tab draw their own.
+  // declared by the Ideas tab only; Android and the search tab draw their own. An empty list shows the title
+  // alone: its Add an idea button is the one way in, as in the mockup.
   const iosHeader = tab && Platform.OS === 'ios';
   const headerSpec = iosHeader
-    ? nativeHeader('ideas', 'ios', { canAdd: caps.canAdd, starter: starterLeft && !listEmpty })
+    ? nativeHeader('ideas', 'ios', { canAdd: caps.canAdd && !listEmpty, starter: starterLeft && !listEmpty })
     : null;
 
   const header = (
