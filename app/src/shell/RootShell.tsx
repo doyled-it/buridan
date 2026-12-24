@@ -6,6 +6,7 @@
 import { useEffect, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { Stack, ThemeProvider as NavigationThemeProvider, useRouter } from 'expo-router';
+import { COPY } from '../ideas/copy';
 import { AppIdeasSessionProvider, needsOnboarding, useSnapshot } from '../ideas/session';
 import { joinIntent } from '../pairing/join-intent';
 import { AppPairingProvider } from '../pairing/pairing-port';
@@ -67,7 +68,10 @@ const formScreenOptions: ComponentProps<typeof Stack.Screen>['options'] =
 
 // The labels sheet: the same sheet as the form on iOS (it opens over the Ideas tab or over the form),
 // a full-screen card on Android. It draws its own header with Done.
-const labelsScreenOptions: ComponentProps<typeof Stack.Screen>['options'] = formScreenOptions;
+// The native title is also set here, not only by the screen's own header, so it never falls back to the route
+// name ("labels") while the sheet opens.
+const labelsScreenOptions: ComponentProps<typeof Stack.Screen>['options'] =
+  Platform.OS === 'ios' ? { ...formScreenOptions, title: COPY.labels.title } : formScreenOptions;
 
 // The pairing routes are full-screen modals on both platforms (they show or scan a code and draw their
 // own header), and the camera and QR screens must never sit in a sheet that can be dragged half open.

@@ -236,6 +236,21 @@ describe('the form, starter and labels sheets on Android', () => {
   });
 });
 
+describe('the iOS sheet under its native header', () => {
+  it('insets the top, so the first field is not behind the translucent bar', async () => {
+    Platform.OS = 'ios';
+    await render(
+      <ThemeProvider scheme="light">
+        <FormScreen title="Sheet" screen="new" onClose={jest.fn()}>
+          {null}
+        </FormScreen>
+      </ThemeProvider>,
+    );
+    const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
+    expect(hint).toContain('top');
+  });
+});
+
 describe('keyboard avoidance on Android', () => {
   it('the form pads for the keyboard, because edge-to-edge no longer resizes the window', async () => {
     Platform.OS = 'android';
