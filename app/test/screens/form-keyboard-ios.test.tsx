@@ -78,12 +78,12 @@ describe('the form sheet on iOS', () => {
   it('lifts the footer by the keyboard height, and drops the home-indicator inset meanwhile', async () => {
     const handlers = await renderForm();
     expect(bodyPadding()).toBe(0);
-    expect(String(screen.getByTestId('safe-area').props.accessibilityHint)).toBe('bottom');
+    expect(String(screen.getByTestId('safe-area').props.accessibilityHint)).toBe('top,bottom');
     await act(async () =>
       handlers.keyboardWillChangeFrame?.({ endCoordinates: { screenY: 538, height: 336 } }),
     );
     expect(bodyPadding()).toBe(336);
-    expect(String(screen.getByTestId('safe-area').props.accessibilityHint)).toBe('');
+    expect(String(screen.getByTestId('safe-area').props.accessibilityHint)).toBe('top');
   });
 
   it('puts the footer back when the keyboard hides', async () => {
@@ -95,6 +95,6 @@ describe('the form sheet on iOS', () => {
       handlers.keyboardWillHide?.({ endCoordinates: { screenY: 874, height: 0 } }),
     );
     expect(bodyPadding()).toBe(0);
-    expect(String(screen.getByTestId('safe-area').props.accessibilityHint)).toBe('bottom');
+    expect(String(screen.getByTestId('safe-area').props.accessibilityHint)).toBe('top,bottom');
   });
 });

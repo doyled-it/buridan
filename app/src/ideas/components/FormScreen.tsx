@@ -73,9 +73,14 @@ export function FormScreen(p: {
   const cover = useKeyboardCover();
   // iOS: with the keyboard up the sheet's bottom is the window's bottom, so the keyboard's own height is
   // the whole padding and the home-indicator inset is dropped (the keyboard already covers that strip).
-  const iosEdges = cover === null ? (['bottom'] as const) : ([] as const);
   // iOS draws the title, Close and Save (or Done) as the system's header items; Android draws its own row.
   const spec = nativeHeader(p.screen, Platform.OS, p.header);
+  // The native header is translucent and the sheet draws under it, so the top inset (the bar's height, which
+  // UIKit reports as a safe-area inset) keeps the first field and the notice from sitting behind the buttons.
+  const iosEdges = [
+    ...(spec !== null ? (['top'] as const) : []),
+    ...(cover === null ? (['bottom'] as const) : []),
+  ];
   const Body = Platform.OS === 'ios' ? View : KeyboardAvoidingView;
   const bodyProps =
     Platform.OS === 'ios'
