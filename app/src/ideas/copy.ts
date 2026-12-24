@@ -77,7 +77,7 @@ export const COPY = {
     title: 'Starter ideas',
     intro:
       'Keep what sounds good. Skip the rest. Nothing here is a commitment, and you can change any detail after you keep one.',
-    end: 'That is all 40. Add your own any time.',
+    end: (total: number) => `That is all ${total}. Add your own any time.`,
   },
   done: 'Done',
   skip: 'Skip',
@@ -100,6 +100,16 @@ export const COPY = {
     noMatches: (query: string) => `No ideas match ${query}.`,
     starterProgress: (position: number, total: number, kept: number) =>
       `Idea ${position} of ${total} · ${kept} kept`,
+    // The count line while the keep-going prompt shows: there is no card N then.
+    starterPaused: (decided: number, total: number, kept: number) =>
+      `${decided} of ${total} done · ${kept} kept`,
+    // The keep-going prompt, shown once after the first 20 decisions.
+    starterPrompt: {
+      title: 'Keep going?',
+      body: 'You can come back to starter ideas any time from the Ideas screen.',
+      keepGoing: 'Keep going',
+      doneForNow: 'Done for now',
+    },
     labelNotAdded: (name: string) =>
       `Could not add the label ${name}. Add it from the edit screen.`,
     notesTooLong: 'Shorten the notes.',

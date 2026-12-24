@@ -84,8 +84,15 @@ describe('copy table, design section 7', () => {
     expect(COPY.starter.intro).toBe(
       'Keep what sounds good. Skip the rest. Nothing here is a commitment, and you can change any detail after you keep one.',
     );
-    expect(COPY.starter.end).toBe('That is all 40. Add your own any time.');
-    expect(COPY.extra.starterProgress(7, 40, 12)).toBe('Idea 7 of 40 · 12 kept');
+    expect(COPY.starter.end(100)).toBe('That is all 100. Add your own any time.');
+    expect(COPY.extra.starterProgress(7, 100, 12)).toBe('Idea 7 of 100 · 12 kept');
+    expect(COPY.extra.starterPaused(20, 100, 3)).toBe('20 of 100 done · 3 kept');
+    expect(COPY.extra.starterPrompt).toEqual({
+      title: 'Keep going?',
+      body: 'You can come back to starter ideas any time from the Ideas screen.',
+      keepGoing: 'Keep going',
+      doneForNow: 'Done for now',
+    });
     expect(COPY.extra.noMatches('zzz')).toBe('No ideas match zzz.');
   });
 });

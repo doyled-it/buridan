@@ -140,6 +140,10 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `display.ts`), small module stores (`query-store.ts`, `draft-store.ts`, `pending-saves.ts`,
   `skipped-store.ts`, `starter-skipped.ts`), `use-*.ts` hooks that join them to React, and `components/`.
   Routes in `app/src/app/` (`(tabs)/`, `idea/`, `labels.tsx`, `starter.tsx`, `onboarding.tsx`) stay thin.
+- Starter stack: 100 cards (25 per kind, in `core/src/starter-ideas.ts`), round robin over the kinds with the
+  first five of each kind the broadest. After the 20th decision of a visit a card shaped keep-going prompt shows
+  once ever on that phone (`shouldPrompt` in `starter-model.ts`; the mark is the `starter_prompt` table in
+  `buridan-ui.db` through `prompt-store.ts`, not synced). Design: `docs/superpowers/specs/2026-12-23-starter-more-design.md`.
 - Screens read an `IdeasSession` (`app/src/ideas/session.ts`), never the `AppSession`. The adapter wraps
   the real session, bumps its own `version` on every notification, caches one `Snapshot` per version
   (never compare model identity), folds the session's write results into `WriteOutcome` and turns

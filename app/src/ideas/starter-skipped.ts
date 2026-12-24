@@ -3,11 +3,13 @@
 // same set lives in memory for the rest of the run and the stack keeps working (a skipped card is
 // a convenience, never worth blocking Keep or Skip for).
 //
-// UI-only state: it holds starter card keys and nothing else.
+// UI-only state: it holds starter card keys and the "keep-going prompt was shown" mark, nothing else.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Launch } from '../runtime/launch';
 import { useLaunchOrNull } from '../runtime/session-context';
+import { createMemoryPromptStore, createSqlitePromptStore } from './prompt-store';
+import type { PromptStore } from './prompt-store';
 import { createMemorySkippedStore, createSqliteSkippedStore } from './skipped-store';
 import type { SkippedStore } from './skipped-store';
 
@@ -51,28 +53,75 @@ export function createResilientSkippedStore(open: () => Promise<SkippedStore>): 
   };
 }
 
-const perLaunch = new WeakMap<Launch, SkippedStore>();
-let noLaunch: SkippedStore | null = null;
+/**
+ * A prompt store over `open` that falls back to memory, like the skipped store. `markShown` always
+ * lands in memory first, so within this run the mark holds even when the file cannot be written.
+ * Neither method rejects. A failed read counts as not shown.
+ */
+export function createResilientPromptStore(open: () => Promise<PromptStore>): PromptStore {
+  const memory = createMemoryPromptStore();
+  let opened: Promise<PromptStore | null> | null = null;
+  const file = (): Promise<PromptStore | null> => {
+    if (opened === null) opened = open().catch(() => null);
+    return opened;
+  };
+  return {
+    async wasShown(deviceId) {
+      if (await memory.wasShown(deviceId)) return true;
+      try {
+        const store = await file();
+        return store === null ? false : await store.wasShown(deviceId);
+      } catch {
+        return false;
+      }
+    },
+    async markShown(deviceId) {
+      await memory.markShown(deviceId);
+      try {
+        const store = await file();
+        if (store !== null) await store.markShown(deviceId);
+      } catch {
+        // The mark stays in memory for this run.
+      }
+    },
+  };
+}
 
-/** The store of one launch, made once. Without a launch (a tree without the session gate) a shared memory store. */
-function storeFor(launch: Launch | null): SkippedStore {
+interface UiStores {
+  skipped: SkippedStore;
+  prompt: PromptStore;
+}
+
+const perLaunch = new WeakMap<Launch, UiStores>();
+let noLaunch: UiStores | null = null;
+
+/** The stores of one launch, made once and sharing one database. Without a launch, shared memory stores. */
+function storesFor(launch: Launch | null): UiStores {
   if (launch === null) {
-    noLaunch ??= createMemorySkippedStore();
+    noLaunch ??= { skipped: createMemorySkippedStore(), prompt: createMemoryPromptStore() };
     return noLaunch;
   }
-  let store = perLaunch.get(launch);
-  if (store === undefined) {
-    store = createResilientSkippedStore(async () =>
-      createSqliteSkippedStore(await launch.openNamedDb(UI_DB_NAME)),
-    );
-    perLaunch.set(launch, store);
+  let stores = perLaunch.get(launch);
+  if (stores === undefined) {
+    let db: ReturnType<Launch['openNamedDb']> | null = null;
+    const open = (): ReturnType<Launch['openNamedDb']> => (db ??= launch.openNamedDb(UI_DB_NAME));
+    stores = {
+      skipped: createResilientSkippedStore(async () => createSqliteSkippedStore(await open())),
+      prompt: createResilientPromptStore(async () => createSqlitePromptStore(await open())),
+    };
+    perLaunch.set(launch, stores);
   }
-  return store;
+  return stores;
 }
 
 export function useSkippedStore(): SkippedStore {
   const launch = useLaunchOrNull();
-  return useMemo(() => storeFor(launch), [launch]);
+  return useMemo(() => storesFor(launch).skipped, [launch]);
+}
+
+export function usePromptStore(): PromptStore {
+  const launch = useLaunchOrNull();
+  return useMemo(() => storesFor(launch).prompt, [launch]);
 }
 
 const NONE: ReadonlySet<string> = new Set<string>();

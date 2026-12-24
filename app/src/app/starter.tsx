@@ -39,7 +39,9 @@ export default function StarterRoute(): ReactElement {
   const ios = Platform.OS === 'ios';
   const atEnd = stack.ready && stack.card === null;
   const footer =
-    ios && atEnd ? undefined : <StarterFooter stack={stack} onDone={ios ? undefined : done} />;
+    ios && atEnd ? undefined : (
+      <StarterFooter stack={stack} onDone={ios ? undefined : done} onDoneForNow={done} />
+    );
 
   return (
     <FormScreen
