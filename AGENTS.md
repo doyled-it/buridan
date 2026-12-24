@@ -81,6 +81,10 @@ between two equally good haystacks.
   writes 4 rows and reads a flat 13; a hint checks the push budget before any
   write; a replay of more than one batch is limited to one per device per
   minute. Re-measure rows written and read when a handler changes.
+- ML Kit telemetry (`docs/research/2026-12-24-ml-kit-telemetry.md`): `app/plugins/with-no-telemetry.js`
+  removes the datatransport backend service from the merged Android manifest so the bundled barcode
+  scanner has nowhere to upload usage events, and `check_built_manifest` fails a build that still has it.
+  Keep the plugin registered in `app.json`.
 - Backups and platform config (`app/`): Android excludes the database and the secure-store
   preferences through `app/plugins/with-no-backup.js` (`allowBackup="false"` plus generated
   `res/xml` rules, every variant). iOS excludes the SQLite directory through the local Expo module

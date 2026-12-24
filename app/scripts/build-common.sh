@@ -120,7 +120,8 @@ verify_backup() {
 
 # check_built_manifest <aapt dump xmltree text of the built AndroidManifest.xml>
 # The built (merged) manifest must have allowBackup false and both backup rule attributes, and no
-# usesCleartextTraffic at all unless the build is --dev-relay.
+# usesCleartextTraffic at all unless the build is --dev-relay. It must not contain the datatransport
+# backend service (plugins/with-no-telemetry.js removes it).
 check_built_manifest() {
   manifest_text=$1
   backup=$(printf '%s\n' "$manifest_text" | sed -n '/android:allowBackup/{p;q;}')
@@ -130,6 +131,10 @@ check_built_manifest() {
   esac
   case $manifest_text in *'android:dataExtractionRules('*) ;; *) die "the built manifest has no android:dataExtractionRules" ;; esac
   case $manifest_text in *'android:fullBackupContent('*) ;; *) die "the built manifest has no android:fullBackupContent" ;; esac
+  # ML Kit telemetry: datatransport finds its upload backend only through this service.
+  case $manifest_text in
+    *TransportBackendDiscovery*) die "the built manifest still has the datatransport backend service (TransportBackendDiscovery); ML Kit telemetry could be uploaded" ;;
+  esac
   if [ "$DEV_RELAY" != 1 ]; then
     case $manifest_text in
       *usesCleartextTraffic*) die "the built manifest has usesCleartextTraffic without --dev-relay" ;;

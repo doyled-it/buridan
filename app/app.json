@@ -10,6 +10,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-no-backup.js",
+      "./plugins/with-no-telemetry.js",
       "./plugins/with-dev-network.js",
       [
         "expo-camera",
