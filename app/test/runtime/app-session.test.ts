@@ -702,6 +702,18 @@ describe('lifecycle', () => {
     await s.stop();
   });
 
+  it('a return to the foreground tells the screens to read again: the banner follows the wall clock (finding 4)', async () => {
+    const { fx } = await pairedFixture();
+    const s = await sessionOf(fx, DEV_CONFIG);
+    const seen = jest.fn();
+    s.subscribe(seen);
+    fx.appState.emit('background');
+    seen.mockClear();
+    fx.appState.emit('active');
+    expect(seen).toHaveBeenCalled();
+    await s.stop();
+  });
+
   it('stop removes the session from the platform app state', async () => {
     const fx = makeFixture();
     await seedIdentity(fx);

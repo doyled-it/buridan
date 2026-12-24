@@ -111,6 +111,8 @@ function Notices(p: {
   useAnnounceNew(model.notices);
   if (model.mode !== 'paired') return null;
   if (model.notices.length === 0) {
+    // "Everything is working" is a claim about the connection: only a live one earns it.
+    if (model.connection?.status !== 'live') return null;
     return (
       <AppText tone="ink2" testID="us-no-notices">
         {COPY.extra.noNotices}

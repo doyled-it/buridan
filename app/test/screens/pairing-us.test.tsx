@@ -156,12 +156,24 @@ describe('the Us sheet by mode', () => {
 
   it('paired lists the active notices and leaves out the ones with no words', async () => {
     const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    fake.setStatus('live');
     await openUs(fake);
     expect(screen.getByText(COPY.extra.noNotices)).toBeTruthy();
     await act(async () => fake.setNotices([{ code: 'update_required' }, { code: 'cannot_reach' }]));
     expect(screen.getAllByTestId(/^us-notice-/)).toHaveLength(1);
     expect(screen.getByText(/needs a newer Buridan/)).toBeTruthy();
     expect(screen.queryByText(COPY.extra.noNotices)).toBeNull();
+  });
+
+  it('says everything is working only while the connection is live (finding 2)', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    await openUs(fake);
+    for (const status of ['offline', 'connecting', 'catching_up'] as const) {
+      await act(async () => fake.setStatus(status));
+      expect(screen.queryByText(COPY.extra.noNotices)).toBeNull();
+    }
+    await act(async () => fake.setStatus('live'));
+    expect(screen.getByText(COPY.extra.noNotices)).toBeTruthy();
   });
 
   it('readonly shows the ended entry and no Leave', async () => {

@@ -39,7 +39,7 @@ jest.mock('expo-camera', () => {
     },
     useCameraPermissions: (opts: unknown) => {
       mockPermHook(opts);
-      return [mockPerm, mockRequest, jest.fn()];
+      return [mockPerm, mockRequest, jest.fn(() => Promise.resolve(null))];
     },
   };
 });

@@ -1272,6 +1272,8 @@ export async function createControlledAppSession(p: {
         }
       }
       if (s !== 'active') return;
+      // The banner reads the wall clock, which can have moved while the app was away: read again.
+      notify();
       // The timer adapter sweeps its own deadlines on this same transition; the session asks the
       // client to connect now and the relay's open sockets to ping.
       relay?.notifyActive();
