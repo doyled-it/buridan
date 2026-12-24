@@ -108,6 +108,7 @@ export default tseslint.config(
       'docs/design/**', // mockup tooling, rendered by hand; not linted in CI
       'spikes/**',
       '**/node_modules/**',
+      '**/.scratch/**', // local build scratch copies (app/scripts), never source
       '**/dist/**',
       '**/build/**',
       '**/coverage/**',

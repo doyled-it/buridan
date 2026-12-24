@@ -135,6 +135,85 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   then `python core/vectors-check/verify.py --check core/test/vectors/sync-1a.json`.
   It runs in CI in its own workflow (`.github/workflows/vectors-check.yml`),
   outside `pnpm check`.
+- Ideas screens (`app/src/ideas/`): pure logic modules (`derive.ts`, `card-model.ts`, `form-model.ts`,
+  `label-ops.ts`, `starter-model.ts`, `reaction-model.ts`, `write-flow.ts`, `capabilities.ts`, `name.ts`,
+  `display.ts`), small module stores (`query-store.ts`, `draft-store.ts`, `pending-saves.ts`,
+  `skipped-store.ts`, `starter-skipped.ts`), `use-*.ts` hooks that join them to React, and `components/`.
+  Routes in `app/src/app/` (`(tabs)/`, `idea/`, `labels.tsx`, `starter.tsx`, `onboarding.tsx`) stay thin.
+- Screens read an `IdeasSession` (`app/src/ideas/session.ts`), never the `AppSession`. The adapter wraps
+  the real session, bumps its own `version` on every notification, caches one `Snapshot` per version
+  (never compare model identity), folds the session's write results into `WriteOutcome` and turns
+  `bigint` counters and `nowMs` into numbers. `editable` is true only for `solo` or `paired` with
+  `boot === 'normal'`; `readonly` and `lost` render a read-only list and notice. `AppSessionPort` is the
+  slice of `AppSession` the adapter needs, and what the test fake implements.
+- `app/src/ideas/copy.ts` is the only source of screen text. Strings the design does not specify live
+  under `COPY.extra`. Do not put a literal user-facing string in a component.
+- Theme colours and icons are generated, never hand-edited. `node app/scripts/gen-theme.mjs` rewrites
+  `app/src/theme/colors.generated.ts` from `docs/design/src/tokens/`; `node app/scripts/gen-icons.mjs`
+  rewrites `app/src/icons/icon-data.ts` from the vendored Lucide SVGs. Both run with `--check` inside
+  `lint`, so a stale file fails `pnpm check`. To add an icon, add its Lucide name to `ICON_NAMES` in
+  `gen-icons.mjs` (the SVG must exist in `docs/design/src/icons/`), rerun it (this extends `IconName`)
+  and commit the result.
+- Test a screen with `app/test/support/fake-session.ts` (`createFakeSession`): a real `DraftWriter`
+  and `applyOp`, a two-device roster, `script` and `scriptWhere` for failed or unconfirmed writes,
+  `partnerWrites` for the other phone, `setMode` for read-only. Render through `renderWithSession` in `app/test/support/render.tsx`
+  (`text-scale.ts` sets the font scale). No relay, store or mock of the model.
+- `app/test/hygiene.test.ts` scans every `.ts` and `.tsx` file under `app/src` and `core/src` (not tests)
+  and fails on an em dash or an emoji.
+- Screens read the partner's reaction only through `reactionView(state, idea, viewer)`, which yields
+  `mine` and `bothLove` and nothing else; the badge "You both love this" is the only partner signal.
+  ESLint bans `reactionsForDrawing` and the raw `.reactions` map in `app/**` (the one allowed read is
+  `stripOtherReactions` in `app/src/runtime/app-session.ts`, with a disable comment), and
+  `app/test/contract/ideas-contract.test.tsx` fails if a screen touches `reactionsForDrawing` or if a
+  source scan finds `.reactions` under `app/src`.
+- The runtime check route carries "Add 500 test ideas" and "Add 5000 test ideas" buttons for the list
+  performance checks. They exist only in a build made with `EXPO_PUBLIC_RUNTIME_CHECK=1`, like the rest
+  of that route.
+- `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
+  and Jest; keep it that way when adding tooling config.
+- The native tab bar draws Android icons (`md=`) through `expo-symbols`, which expo-router loads with a bare
+  `require` and which is therefore a pinned app dependency. The iOS simulator and the screen tests (which fake
+  `expo-router/native-tabs`) never exercise it; `app/test/android-tab-icons.test.ts` pins the dependency, its
+  resolution from expo-router and every `md` name. Any Android-only code path needs a check on an Android build.
+- Android is edge-to-edge (no top inset, no window resize for the keyboard). Every screen root that draws
+  its own header uses a `SafeAreaView` with a `top` edge, a form or onboarding `KeyboardAvoidingView` uses
+  `behavior="padding"` on both platforms, and the tab bar colours come from `app/src/shell/tab-bar-style.ts`
+  (Android only; iOS keeps its own bar). The toast host lifts the toast above the system navigation bar, and
+  above the native tab bar when a tab screen has reported its bottom edge through `useToastAnchor()`
+  (`app/src/ui/toast-anchor.ts`; a new tab screen root must call it). The strip behind the transparent system
+  navigation bar is the window background, set to the `surface` token (light and dark) by
+  `app/plugins/with-window-background.js`, which reads `colors.generated.ts` and also sets the light or dark
+  status and navigation bar icons and turns the navigation bar contrast scrim off (enforced, the scrim is purple in
+  dark mode on the owner's phone). With the scrim off React Native no longer sets the navigation bar button colour,
+  so `app/plugins/with-nav-bar-appearance.js` patches `MainActivity.kt` to set it from the system theme (startup,
+  resume, focus, theme change) and throws when the template changes. `ThemedStatusBar` (root shell) sets the
+  status bar style from the app theme on Android. `app/test/screens/android-layout.test.tsx`
+  pins these, and scans every `SafeAreaView` in `app/src` for a top edge on Android.
+- Navigators follow the theme: `RootShell` wraps the stack in `ThemeProvider` with `navigationTheme(scheme)` and sets
+  `contentStyle: sceneStyle(scheme)` (`app/src/shell/nav-theme.ts`), so no scene, card container or tab scene shows
+  expo-router's default light grey in dark mode. A new navigator or stack needs the same. The starter sheet opens at
+  full height at large text (`starterSheetDetents` in `app/src/shell/sheet-options.ts`).
+- iOS form sheets: `KeyboardAvoidingView` measures against the wrong origin inside a sheet, so `FormScreen` pads
+  itself with `useKeyboardCover()` (`app/src/ui/keyboard-padding.ts`) and Android keeps `KeyboardAvoidingView`. The
+  toast lifts above the iOS tab bar from `useToastAnchor()` (measured gap plus the safe-area inset the tab screen
+  sees). A dirty or saving form holds against the iOS swipe down through `usePreventRemove` in `useIdeaForm`; the
+  callback shows the same discard alert as Close and `finish()` lifts the hold before `router.back()`.
+- iOS header: on iOS the Ideas tab and the sheets (add and edit form, Labels, Starter ideas) use the system
+  header, so iOS 26 draws glass bar items and iOS 18 draws plain ones. What each screen declares is the pure
+  `app/src/shell/header-items.ts` (`nativeHeader(screen, platform, options)`, null on Android); `NativeHeader.tsx`
+  turns it into expo-router `Stack.Screen` options and `Stack.Toolbar.Button` items; `FormScreen` takes a
+  `screen` prop and skips its in-page title row when a native header exists. Android keeps its in-page headers.
+  Jest mocks `NativeHeader` globally (`test/support/mock-native-header.tsx`, a `native-header` view with a
+  Pressable per item); `test/screens/native-header.test.tsx` covers the real one. The Ideas tab lives in the
+  route group `(tabs)/(ideas)/` (iOS stack for the large title, Android `Slot`) and the tab trigger is
+  `(ideas)`. Save on iOS is the header item (enabled with an empty name, where a press shows the name error;
+  disabled while saving or read-only) and the pinned bottom Save is Android only. An empty Ideas list hides the
+  filter chips, the Starter ideas action and (iOS) the header plus; its empty state has Add an idea. The iOS
+  filter chips use `Chip compact` so the five kinds and Labels fit one line at default text.
+
+- The ideas screens' phone and simulator checks, with their results, are in
+  `docs/superpowers/plans/ideas-screens-checks.md`. Rerun the rows for any change to the list, the
+  form, fonts or the release build.
 
 ## Build output and disk
 

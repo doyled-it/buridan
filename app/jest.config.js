@@ -18,4 +18,9 @@ module.exports = {
   preset: 'jest-expo',
   testMatch: ['<rootDir>/test/**/*.test.{ts,tsx}'],
   transformIgnorePatterns: [widened, ...rest],
+  // The iOS header is native; screen tests see it as plain buttons (see test/support/mock-native-header).
+  setupFilesAfterEnv: ['<rootDir>/test/support/mock-native-header.tsx'],
+  // The build scripts leave scratch copies of the workspace under .scratch; their package.json files
+  // would collide with the real ones in the Haste map.
+  modulePathIgnorePatterns: ['<rootDir>/.scratch/'],
 };

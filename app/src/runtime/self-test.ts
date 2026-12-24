@@ -7,7 +7,16 @@
 // third statement leaves the old rows whole. Nothing here puts a seed, a key or an id in a message.
 
 import { OP, createSqlStore, modelFromSolo } from '@buridan/core';
-import type { Keys, PersistedSolo, SecretVault, SqlDb } from '@buridan/core';
+import type {
+  FieldName,
+  FieldValue,
+  Keys,
+  Kind,
+  PersistedSolo,
+  SecretVault,
+  SqlDb,
+} from '@buridan/core';
+import type { AppSession } from './app-session';
 
 /** The scratch database file of the checks (a separate file from the real database). */
 export const SCRATCH_DB_NAME = 'buridan-selftest.db';
@@ -212,4 +221,83 @@ export async function timeSignatures(p: {
   }
   const readMs = p.now() - readStart;
   return { count, signMs, readMs, perSignatureMs: signMs / count };
+}
+
+// -- Test ideas ---------------------------------------------------------------------------------
+// The "Add 500 test ideas" and "Add 5000 test ideas" buttons of the runtime check. They write real
+// ideaCreate drafts through the session, so the list, the filters and the store see what a couple's
+// list would hold. Only a flagged build ever reaches this code (the route is blocked otherwise).
+
+const TEST_KINDS: readonly Kind[] = ['eat', 'do', 'watch', 'chore'];
+const TIMES_OF_DAY = ['morning', 'afternoon', 'evening', 'any'] as const;
+const DAY_TYPES = ['weekday', 'weekend', 'any'] as const;
+const CUISINES = ['Thai', 'Italian', 'Mexican', 'Indian', 'Korean'];
+const GENRES = ['Comedy', 'Thriller', 'Drama', 'Documentary'];
+
+/** The writes of one chunk. The chunks are awaited one after the other so the UI keeps painting. */
+export const TEST_IDEA_CHUNK = 25;
+
+/** Fields for test idea `n` (1 based). Kinds, times of day and day types cycle at different rates. */
+export function testIdeaDraftArgs(
+  n: number,
+  nameNumber: number,
+): { kind: Kind; fields: Partial<Record<FieldName, FieldValue>> } {
+  const i = n - 1;
+  const kind = TEST_KINDS[i % 4] ?? 'eat';
+  const fields: Partial<Record<FieldName, FieldValue>> = {
+    name: `Test idea ${String(nameNumber).padStart(4, '0')}`,
+    timeOfDay: TIMES_OF_DAY[Math.floor(i / 4) % 4] ?? 'any',
+    dayType: DAY_TYPES[i % 3] ?? 'any',
+  };
+  if (kind === 'eat') {
+    fields['how'] = (['cook', 'order_in', 'go_out'] as const)[i % 3] ?? 'go_out';
+    fields['cost'] = (['free', '$', '$$', '$$$'] as const)[i % 4] ?? '$$';
+    fields['cuisine'] = CUISINES[i % CUISINES.length] ?? null;
+  } else if (kind === 'do') {
+    fields['energy'] = (['low', 'some', 'lots'] as const)[i % 3] ?? 'some';
+    fields['place'] = i % 2 === 0 ? 'out' : 'home';
+    fields['cost'] = (['free', '$', '$$'] as const)[i % 3] ?? '$';
+  } else if (kind === 'watch') {
+    fields['format'] = i % 2 === 0 ? 'movie' : 'show';
+    fields['genre'] = GENRES[i % GENRES.length] ?? null;
+  } else {
+    fields['choreEffort'] = (['light', 'medium', 'heavy'] as const)[i % 3] ?? 'medium';
+  }
+  return { kind, fields };
+}
+
+export type AddTestIdeasResult =
+  { ok: true; written: number } | { ok: false; written: number; code: string };
+
+/**
+ * Writes `count` test ideas through the session, `TEST_IDEA_CHUNK` at a time, awaiting each write
+ * and each chunk. A refused write or a thrown error stops at once and returns its code; nothing
+ * continues past a failure. `firstNameNumber` numbers the names so a second run does not repeat them.
+ */
+export async function addTestIdeas(p: {
+  session: Pick<AppSession, 'drafts' | 'write' | 'nowMs'>;
+  count: number;
+  firstNameNumber: number;
+  onProgress(written: number, total: number): void;
+  pause?: () => Promise<void>;
+}): Promise<AddTestIdeasResult> {
+  const pause = p.pause ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  let written = 0;
+  while (written < p.count) {
+    const chunkEnd = Math.min(written + TEST_IDEA_CHUNK, p.count);
+    while (written < chunkEnd) {
+      const { kind, fields } = testIdeaDraftArgs(written + 1, p.firstNameNumber + written);
+      try {
+        const draft = p.session.drafts().ideaCreate(Number(p.session.nowMs()), kind, fields);
+        const r = await p.session.write(draft);
+        if (!r.ok) return { ok: false, written, code: r.reason };
+      } catch (e) {
+        return { ok: false, written, code: e instanceof Error ? e.name : 'error' };
+      }
+      written += 1;
+    }
+    p.onProgress(written, p.count);
+    if (written < p.count) await pause();
+  }
+  return { ok: true, written };
 }

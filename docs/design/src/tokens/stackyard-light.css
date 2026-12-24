@@ -20,6 +20,8 @@
   --on-moss: oklch(0.99 0.01 155);
   --p1-bg: oklch(0.33 0.09 262); --p1-fg: oklch(0.985 0.004 265);
   --p2-bg: oklch(0.5 0.11 155);  --p2-fg: oklch(0.99 0.01 155);
+  --popover-bg: oklch(1 0 0);          /* reaction popover: lifted above the card, separated by the large shadow */
+  --popover-edge: oklch(0.6 0.03 265); /* 1px edge, 3:1 on the popover */
   --card-bg: var(--surface); --card-border: 1px solid transparent;
   --card-shadow: 0 1px 2px oklch(0.3 0.04 262 / 0.08), 0 6px 16px oklch(0.3 0.04 262 / 0.07);
   --m-body: oklch(0.6 0.03 60); --m-muzzle: oklch(0.9 0.03 80); --m-inner: oklch(0.82 0.06 30); --m-nose: oklch(0.32 0.03 50);

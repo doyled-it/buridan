@@ -282,6 +282,8 @@ Stackyard (recommended), full output:
 | Body text on card (ink on surface) | 15.90:1 | 4.5:1 | pass |
 | Text on chip, unselected (ink on surface2) | 13.06:1 | 4.5:1 | pass |
 | Text on chip, selected (ink on chip-sel) | 12.69:1 | 4.5:1 | pass |
+| Reaction popover label (ink on popover-bg) | 16.05:1 | 4.5:1 | pass |
+| Reaction popover muted label (ink2 on popover-bg) | 7.45:1 | 4.5:1 | pass |
 | Text on a cut card (ink on cut-bg) | 13.66:1 | 4.5:1 | pass |
 | Struck name and chips on a cut card (ink2 on cut-bg) | 6.34:1 | 4.5:1 | pass |
 | Reveal body text (on-reveal on reveal-bg) | 10.45:1 | 4.5:1 | pass |
@@ -301,6 +303,9 @@ Stackyard (recommended), full output:
 | Primary button against canvas (accent on bg) | 11.25:1 | 3:1 | pass |
 | Control outline against card (edge on surface) | 3.91:1 | 3:1 | pass |
 | Control outline against canvas (edge on bg) | 3.60:1 | 3:1 | pass |
+| Reaction popover edge against its own fill (popover-edge on popover-bg) | 3.95:1 | 3:1 | pass |
+| Reaction popover edge against the card under it (popover-edge on surface) | 3.91:1 | 3:1 | pass |
+| Reaction popover edge against the canvas (popover-edge on bg) | 3.60:1 | 3:1 | pass |
 | Straw strike against card (cut on surface) | 5.83:1 | 3:1 | pass |
 | Straw strike on a cut card (cut on cut-bg) | 5.01:1 | 3:1 | pass |
 | Strike against the primary button (Stackyard only, where dark Hay is the button) (cut on accent) | 2.10:1 | 2:1 | pass |
@@ -317,6 +322,8 @@ Stackyard (recommended), full output:
 | Body text on card (ink on surface) | 14.39:1 | 4.5:1 | pass |
 | Text on chip, unselected (ink on surface2) | 12.23:1 | 4.5:1 | pass |
 | Text on chip, selected (ink on chip-sel) | 7.22:1 | 4.5:1 | pass |
+| Reaction popover label (ink on popover-bg) | 10.41:1 | 4.5:1 | pass |
+| Reaction popover muted label (ink2 on popover-bg) | 5.69:1 | 4.5:1 | pass |
 | Text on a cut card (ink on cut-bg) | 13.23:1 | 4.5:1 | pass |
 | Struck name and chips on a cut card (ink2 on cut-bg) | 7.24:1 | 4.5:1 | pass |
 | Reveal body text (on-reveal on reveal-bg) | 11.66:1 | 4.5:1 | pass |
@@ -336,6 +343,9 @@ Stackyard (recommended), full output:
 | Primary button against canvas (accent on bg) | 11.37:1 | 3:1 | pass |
 | Control outline against card (edge on surface) | 4.64:1 | 3:1 | pass |
 | Control outline against canvas (edge on bg) | 5.12:1 | 3:1 | pass |
+| Reaction popover edge against its own fill (popover-edge on popover-bg) | 3.93:1 | 3:1 | pass |
+| Reaction popover edge against the card under it (popover-edge on surface) | 5.43:1 | 3:1 | pass |
+| Reaction popover edge against the canvas (popover-edge on bg) | 5.99:1 | 3:1 | pass |
 | Straw strike against card (cut on surface) | 5.02:1 | 3:1 | pass |
 | Straw strike on a cut card (cut on cut-bg) | 4.61:1 | 3:1 | pass |
 | Strike against the primary button (Stackyard only, where dark Hay is the button) (cut on accent) | 2.06:1 | 2:1 | pass |
@@ -349,7 +359,7 @@ Lowest ratios per direction and mode (the 2:1 strike-against-button pair is excl
 | Direction and mode | Lowest text pair | Lowest control or graphic pair |
 | --- | --- | --- |
 | Stackyard, light | 5.54:1 (Done label) | 3.60:1 (Control outline against canvas) |
-| Stackyard, dark | 6.69:1 (Muted text on chip) | 4.61:1 (Straw strike on a cut card) |
+| Stackyard, dark | 5.69:1 (Reaction popover muted label) | 3.93:1 (Reaction popover edge against its own fill) |
 | Meadow Line, light | 6.15:1 (Muted text on chip) | 3.60:1 (Control outline against canvas) |
 | Meadow Line, dark | 6.33:1 (Muted text on chip) | 4.17:1 (Control outline against card) |
 | Barn Door, light | 5.42:1 (Primary button label) | 4.61:1 (Straw strike on a cut card) |

@@ -1,13 +1,27 @@
 # Ideas screens: add and browse ideas
 
-Date: 2026-12-12. Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Roadmap issue: `ideas-screens`
+Date: 2026-12-12. Status: implemented on feat/ideas-screens (PR pending); gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Roadmap issue: `ideas-screens`
 ("Add and browse ideas"), app epic. Author: the app epic lead.
 
-Depends on: `data-model` (done), `visual-design` (done), `smoke-build` (simulator and emulator
-proof passed, real phones pending). Nothing below is implemented; per the owner's 2026-12-12
-decision this was design only, ahead of the smoke build's iPhone result. The owner approved the
-design on 2026-12-13, including 14.7. No plan and no app code until root confirms
-gate S.
+Implementation notes. These seams differ from the design as written (the seam table and appendix of
+`docs/superpowers/plans/2026-12-15-ideas-screens.md` have the detail):
+
+- Section 4 describes a `model` plus a version number, `mode` of three values and `self { name, slot }`.
+  The real `AppSession` has none of those. `app/src/ideas/session.ts` adapts it: its own version bumped
+  per notification, `editable` derived from `mode` and `boot`, and an additive `slot()` accessor on the
+  session.
+- The starter stack's skipped set lives in a separate UI-only database, `buridan-ui.db`, opened through
+  `openNamedDb` and keyed by device id (the session offers no local profile store).
+- Strings the design does not specify are collected in `COPY.extra` in `app/src/ideas/copy.ts` for the
+  owner's review.
+- There is no Maestro flow; the end to end flow is the manual script in
+  `docs/superpowers/plans/ideas-screens-checks.md`.
+- A `lost` boot shows a plain read-only list with a notice until the pairing screens exist.
+
+Original status, kept for the record: Depends on: `data-model` (done), `visual-design` (done),
+`smoke-build` (simulator and emulator proof passed, real phones pending). Nothing below was
+implemented when this was written; per the owner's 2026-12-12 decision this was design only, ahead of
+the smoke build's iPhone result. The owner approved the design on 2026-12-13, including 14.7.
 
 Read with: the product design (`2026-12-09-buridan-design.md`, sections 7.1, 7.2, 7.8, 8.8), the
 data model (`2026-12-09-core-data-model.md`), the Stackyard look (`docs/design/README.md`) and the

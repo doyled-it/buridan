@@ -19,6 +19,7 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyAround } from './copy-around.mjs';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(appRoot, '..');
@@ -92,16 +93,13 @@ const skip = (root) => (src) => {
   const top = rel.split(path.sep)[0];
   return !['.scratch', 'android', 'ios', '.expo', 'test', 'coverage'].includes(top);
 };
-cpSync(path.join(repoRoot, 'core'), path.join(ws, 'core'), {
-  recursive: true,
-  verbatimSymlinks: true,
-  filter: skip(path.join(repoRoot, 'core')),
+// The output folder may sit inside either tree (by default it is app/.scratch), and `cpSync` refuses to
+// copy a folder into its own subfolder, so `copyAround` leaves the output folder out as it copies.
+copyAround(path.join(repoRoot, 'core'), path.join(ws, 'core'), {
+  avoid: out,
+  keep: skip(path.join(repoRoot, 'core')),
 });
-cpSync(appRoot, path.join(ws, 'app'), {
-  recursive: true,
-  verbatimSymlinks: true,
-  filter: skip(appRoot),
-});
+copyAround(appRoot, path.join(ws, 'app'), { avoid: out, keep: skip(appRoot) });
 
 const args = ['node_modules/expo/bin/cli', 'prebuild', '--no-install', '--clean'];
 if (platform !== 'all') args.push('--platform', platform);

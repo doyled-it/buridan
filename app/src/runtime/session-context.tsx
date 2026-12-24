@@ -23,6 +23,11 @@ export function useLaunch(): Launch {
   return launch;
 }
 
+/** The launch, or null outside the gate. For code that has a fallback and must not throw (a hook shared with tests). */
+export function useLaunchOrNull(): Launch | null {
+  return useContext(LaunchContext);
+}
+
 /** The context value for tests that render a screen without the gate. */
 export const LaunchProvider = LaunchContext.Provider;
 

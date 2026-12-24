@@ -1,4 +1,4 @@
-import { createDeviceKeys } from '@buridan/core';
+import { DraftWriter, HlcClock, createDeviceKeys } from '@buridan/core';
 import type { SqlDb, SqlParam, SqlTx } from '@buridan/core';
 import { FakeVault } from '../../../core/test/sync/fake-vault';
 import {
@@ -6,6 +6,7 @@ import {
   runAtomicityTest,
   runColdStartTest,
   stageKillTest,
+  testIdeaDraftArgs,
   timeSignatures,
 } from '../../src/runtime/self-test';
 import { NodeSqlDb } from './session-fixtures';
@@ -176,5 +177,18 @@ describe('timeSignatures', () => {
     const vault = new FakeVault();
     const keys = createDeviceKeys(vault, 'device');
     await expect(timeSignatures({ keys, vault, now: () => 0, count: 3 })).rejects.toThrow();
+  });
+});
+
+describe('the test idea fields', () => {
+  it('are all accepted by the real DraftWriter, across 5000 ideas', () => {
+    const writer = new DraftWriter(new HlcClock());
+    const kinds = new Set<string>();
+    for (let n = 1; n <= 5000; n += 1) {
+      const { kind, fields } = testIdeaDraftArgs(n, n);
+      kinds.add(kind);
+      expect(() => writer.ideaCreate(1_800_000_000_000, kind, fields)).not.toThrow();
+    }
+    expect(kinds.size).toBe(4);
   });
 });

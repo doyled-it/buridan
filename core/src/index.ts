@@ -20,3 +20,5 @@ export * from './conditions';
 export * from './decision';
 export * from './draw';
 export * from './decision-drafts';
+export * from './guess-kind';
+export * from './starter-ideas';
