@@ -1,4 +1,6 @@
 // The starter stack (ideas-screens design 6.6): one card at a time with Keep, Skip, Back and Done.
+// Once, after the first 20 decisions, a card shaped keep-going prompt takes the place of the next card
+// (starter-more design); it has Keep going and Done for now instead of Keep and Skip, and no swipe.
 // `StarterStack` draws the card (or the end of the pack) in the scrolling area; `StarterFooter`
 // pins the buttons below it, so they stay on screen however large the text is. Swipe right keeps and
 // left skips, and every swipe is also a button. Reduced motion drops the slide for a cross-fade.
@@ -52,6 +54,28 @@ function viewOf(card: StarterIdea): IdeaView {
     changed: {},
     labels: [],
   };
+}
+
+function PromptCard(): ReactElement {
+  const theme = useTheme();
+  const large = useLargeText();
+  return (
+    <View testID="starter-prompt">
+      <Card>
+        <View style={{ gap: theme.space[3], alignItems: 'flex-start' }}>
+          {large ? null : <Buri pose="empty" size={120} />}
+          <AppText
+            testID="starter-prompt-title"
+            variant={large ? 'title' : 'heading'}
+            accessibilityRole="header"
+          >
+            {COPY.extra.starterPrompt.title}
+          </AppText>
+          <AppText tone="ink2">{COPY.extra.starterPrompt.body}</AppText>
+        </View>
+      </Card>
+    </View>
+  );
 }
 
 function CardFace(p: { card: StarterIdea; position: number; total: number }): ReactElement {
@@ -148,7 +172,7 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
       x.stopAnimation();
       fade.stopAnimation();
     };
-  }, [cardKey, x, fade]);
+  }, [cardKey, stack.prompt, x, fade]);
 
   const pan = useMemo(
     () =>
@@ -186,11 +210,17 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
     <View style={{ gap: theme.space[1], paddingBottom: theme.space[3] }}>
       <AppText tone="ink2">{COPY.starter.intro}</AppText>
       <AppText testID="starter-progress" variant="caption" tone="ink2">
-        {COPY.extra.starterProgress(
-          stack.progress.position,
-          stack.progress.total,
-          stack.progress.kept,
-        )}
+        {stack.prompt
+          ? COPY.extra.starterPaused(
+              stack.progress.decided,
+              stack.progress.total,
+              stack.progress.kept,
+            )
+          : COPY.extra.starterProgress(
+              stack.progress.position,
+              stack.progress.total,
+              stack.progress.kept,
+            )}
       </AppText>
     </View>
   );
@@ -202,6 +232,8 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
         <Skeleton />
       </View>
     );
+  } else if (stack.prompt && stack.card !== null) {
+    body = <PromptCard />;
   } else if (stack.card === null) {
     body = (
       <View
@@ -210,7 +242,7 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
       >
         <Buri pose="empty" size={200} />
         <AppText variant="heading" accessibilityRole="header">
-          {COPY.starter.end}
+          {COPY.starter.end(stack.progress.total)}
         </AppText>
       </View>
     );
@@ -253,10 +285,13 @@ export function StarterStack({ stack }: { stack: StarterStackModel }): ReactElem
 export function StarterFooter({
   stack,
   onDone,
+  onDoneForNow,
 }: {
   stack: StarterStackModel;
   /** Android: the Done buttons. iOS passes nothing, as Done is a header item there. */
   onDone?: () => void;
+  /** Done for now on the keep-going prompt: the same as Done, on both platforms. */
+  onDoneForNow: () => void;
 }): ReactElement {
   const theme = useTheme();
   const atEnd = stack.ready && stack.card === null;
@@ -265,6 +300,34 @@ export function StarterFooter({
       <View />
     ) : (
       <Button testID="starter-done" label={COPY.done} onPress={onDone} />
+    );
+  }
+  if (stack.prompt) {
+    return (
+      <View style={{ gap: theme.space[2] }}>
+        <Button
+          testID="starter-continue"
+          label={COPY.extra.starterPrompt.keepGoing}
+          minHeight={56}
+          onPress={stack.continueStarter}
+        />
+        <Button
+          testID="starter-finish"
+          variant="secondary"
+          label={COPY.extra.starterPrompt.doneForNow}
+          onPress={onDoneForNow}
+        />
+        <View style={{ flexDirection: 'row' }}>
+          <Button
+            testID="starter-back"
+            variant="quiet"
+            icon="arrow-left"
+            label={COPY.backToLast}
+            disabled={!stack.canUndo || stack.pending}
+            onPress={stack.back}
+          />
+        </View>
+      </View>
     );
   }
   const off = !stack.ready;

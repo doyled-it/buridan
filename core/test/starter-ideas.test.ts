@@ -11,28 +11,49 @@ const byName = (name: string): StarterIdea => {
 };
 
 describe('STARTER_IDEAS', () => {
-  it('has 40 entries: 12 eat, 12 do, 8 watch, 8 chore', () => {
+  it('has 100 entries, 25 of each kind', () => {
     const counts: Record<Kind, number> = { eat: 0, do: 0, watch: 0, chore: 0 };
     for (const idea of STARTER_IDEAS) counts[idea.kind] += 1;
-    expect(STARTER_IDEAS).toHaveLength(40);
-    expect(counts).toEqual({ eat: 12, do: 12, watch: 8, chore: 8 });
+    expect(STARTER_IDEAS).toHaveLength(100);
+    expect(counts).toEqual({ eat: 25, do: 25, watch: 25, chore: 25 });
   });
 
   it('lists the eat entries first, then do, watch and chore, in the authored order', () => {
     const kinds = STARTER_IDEAS.map((idea) => idea.kind);
     expect(kinds).toEqual([
-      ...Array<Kind>(12).fill('eat'),
-      ...Array<Kind>(12).fill('do'),
-      ...Array<Kind>(8).fill('watch'),
-      ...Array<Kind>(8).fill('chore'),
+      ...Array<Kind>(25).fill('eat'),
+      ...Array<Kind>(25).fill('do'),
+      ...Array<Kind>(25).fill('watch'),
+      ...Array<Kind>(25).fill('chore'),
     ]);
     expect(STARTER_IDEAS[0]?.fields.name).toBe('Thai takeout');
-    expect(STARTER_IDEAS[39]?.fields.name).toBe('Clean the oven');
+    expect(STARTER_IDEAS[99]?.fields.name).toBe('Clear out the garage or storage');
   });
 
   it('keys are unique', () => {
     const keys = STARTER_IDEAS.map((idea) => idea.key);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('leads each kind with the broadest picks, so the first 20 of the stack are the crowd pleasers', () => {
+    const lead = (kind: Kind): string[] =>
+      STARTER_IDEAS.filter((i) => i.kind === kind)
+        .slice(0, 5)
+        .map((i) => String(i.fields.name));
+    expect(lead('eat')).toEqual([
+      'Thai takeout',
+      'Homemade pizza',
+      'Sushi night',
+      'Taco night',
+      'Burgers and fries',
+    ]);
+    expect(lead('do')[0]).toBe('Walk around the neighbourhood');
+    expect(lead('watch')[1]).toBe('Next episode of whatever we are watching');
+    expect(lead('chore')[4]).toBe('Plan the meals for the week together');
+  });
+
+  it('uses only plain letters and spaces in names', () => {
+    for (const idea of STARTER_IDEAS) expect(String(idea.fields.name)).toMatch(/^[A-Za-z ]+$/);
   });
 
   it('names are unique ignoring case', () => {
