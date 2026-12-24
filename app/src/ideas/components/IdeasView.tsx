@@ -169,7 +169,8 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
   const { keys: skippedKeys, refresh: refreshSkipped } = useSkippedKeys(snapshot.selfDeviceId);
 
   // After a screen pushed over this one closes, focus goes back to the add control (Q6). The first
-  // focus is the screen opening, which is not a return.
+  // focus is the screen opening, which is not a return. On iOS the add control is a native toolbar item
+  // with no ref, so this does nothing there and the system decides where VoiceOver lands.
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
