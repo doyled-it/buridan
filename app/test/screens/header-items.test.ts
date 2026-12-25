@@ -90,4 +90,19 @@ describe('nativeHeader on iOS', () => {
       expect.objectContaining({ id: 'done', label: COPY.done, testID: 'starter-done' }),
     ]);
   });
+
+  it('the Ideas header adds the Us item before the other actions, named for its state', () => {
+    const calm = nativeHeader('ideas', 'ios', {
+      canAdd: true,
+      starter: true,
+      us: { attention: false },
+    });
+    expect(ids(calm?.right ?? [])).toEqual(['us', 'starter', 'add']);
+    const us = calm?.right[0];
+    expect(us).toEqual(expect.objectContaining({ label: 'Us', symbol: 'person.2' }));
+    const alert = nativeHeader('ideas', 'ios', { us: { attention: true } })?.right[0];
+    expect(alert).toEqual(
+      expect.objectContaining({ label: 'Us, needs attention', symbol: 'person.2.fill' }),
+    );
+  });
 });

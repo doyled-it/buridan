@@ -21,6 +21,7 @@ import {
   createSoloWriter,
   createState,
   createSyncClient,
+  decodeDR,
   decodeReceiverState,
   deviceIdOf,
   equalBytes,
@@ -35,6 +36,7 @@ import type {
   ModelState,
   OpDraft,
   PersistedPairing,
+  PersistedSolo,
   RelayConfig,
   RosterEntry,
   SoloWriteResult,
@@ -45,9 +47,11 @@ import type {
   SyncFrame,
   SyncStatus,
   SyncTransport,
+  SyncUiNotice,
   WriteResult,
 } from '@buridan/core';
 import { classifyNow, hexOf, openStore } from './boot';
+import { archiveRecord } from './archive-ended';
 import type { BootState, Classified, Mode } from './boot';
 import type { RuntimeConfig } from './config';
 import type { Platform } from './platform/compose';
@@ -74,11 +78,34 @@ export interface AppSession {
   stop(): Promise<void>;
   /** Lost keys, mismatch, or unreadable keys after three failed tries: wipe both, first launch. */
   startNewList(): Promise<void>;
+  /**
+   * "Start a new list" on an ended copy: its live ideas become this phone's solo record (the "your ideas
+   * from before" the next pairing offers), the old space's pairing record and sync set are removed in the
+   * same commit, and the session goes solo. Rejects `not_available` unless the copy is read-only with an
+   * ended record, and `failed` when nothing could be written (the ended copy is then untouched).
+   */
+  archiveEndedAndStartSolo(keep?: 'all' | 'own' | 'before'): Promise<void>;
+  /**
+   * "Not this phone? Start over" on the paired screen: the signed leave (it deletes the relay space), then
+   * a solo list with nothing from the other phone. A joiner gets its ideas from before pairing back; an
+   * inviter keeps only the ideas this device wrote. `network` and `refused` are the leave's own failures
+   * (nothing changed); `failed` means the space ended but the new list could not be written (the ended copy
+   * is left, and "Start a new list" still works); `not_available` when this is not a paired phone.
+   */
+  startOverAfterPairing(): Promise<
+    { ok: true } | { ok: false; reason: 'network' | 'refused' | 'failed' | 'not_available' }
+  >;
   /** Keys present, database empty, `last-couple` set: sign `leave` with the old key, then wipe. */
   leaveOldThenStartNew(): Promise<{ ok: boolean }>;
   /** `keys_unreadable`: read the vault again. */
   retryKeys(): Promise<void>;
   keysRetryFailures(): number;
+  /**
+   * True when the vault still holds the couple id of a space this phone was in (`last-couple`). With
+   * keys present and an empty database it is what tells a reinstall (leave the old list first) from an
+   * interrupted first setup. Read-only; changes arrive through `subscribe`.
+   */
+  oldListRecorded(): boolean;
   /** The drafts builder over the session's clock. Call it per use; it follows a writer switch. */
   drafts(): DraftWriter;
 
@@ -96,6 +123,12 @@ export interface AppSession {
   leave(): Promise<{ ok: true } | { ok: false; reason: 'network' | 'refused' }>;
   /** The platform clock, for screens that show "since" and "ended on" dates. */
   nowMs(): bigint;
+  /**
+   * The sync client's current notices (closed codes, a public device id for the codes that name
+   * one, the relay's time for `clock_skew`). A copy, so a screen cannot change the client's state.
+   * Empty when solo, read-only or without a client. Changes arrive through `subscribe`.
+   */
+  notices(): readonly SyncUiNotice[];
   /** The one banner the screens show. The unproven ones come from a tombstone that did not verify. */
   banner(): Banner;
   /** When the relay first refused the handshake in the current streak, or null. */
@@ -107,6 +140,12 @@ export interface AppSession {
    * banner is not `cannot_reach`, and `network` or `refused` when the leave failed.
    */
   startNewSpace(): Promise<void>;
+  /**
+   * "Try again" on the unreachable banner: asks the sync client to connect now (the same call the app
+   * makes when it returns to the foreground). A no-op when solo, read-only or without a client. Never
+   * rejects.
+   */
+  retrySync(): Promise<void>;
 }
 
 export type Banner =
@@ -124,6 +163,11 @@ export type SessionControl = {
 
 /** React Native hides the HTTP status of a refused upgrade, so a deleted space can read as `network`. */
 const NETWORK_CLOSES_BEFORE_CHECK = 3;
+/**
+ * A backoff grows to 5 minutes, so "every third close" can take 15 minutes to notice a space that
+ * ended during an outage. A network close this long after the last check asks at once.
+ */
+const NETWORK_CHECK_GAP_MS = 60_000n;
 const FAILURES_BEFORE_NEW_LIST = 3;
 const MAX_NAME_CHARS = 40;
 const MAX_NAME_BYTES = 64;
@@ -182,6 +226,14 @@ type Tomb = SyncTransport & { checkNow(coupleId: Uint8Array): Promise<void> };
 type Ended = { atMs: bigint; by: 'self' | 'partner' };
 
 /**
+ * What `meta['ended']` holds after "Start a new list": no end recorded. `SqlStore` cannot delete the row,
+ * and no real end has time 0, so this value means "none". Everything that reads the row goes through
+ * `enterEndedIfRecorded`, which treats it as no end.
+ */
+const ENDED_CLEARED: Ended = { atMs: 0n, by: 'self' };
+const isEndedCleared = (e: Ended): boolean => e.atMs === 0n && e.by === 'self';
+
+/**
  * A copy of `model` without the other partner's reactions (product design 7.9: each phone keeps its
  * own answers and drops the partner's). `selfSlot` is this phone's slot. The input is not changed.
  * Private decision answers are not in the model yet; when they are, they are removed here too.
@@ -209,6 +261,11 @@ export type SessionInternals = {
   setPartnerName(name: string): Promise<void>;
   /** Every app state change, in order. Returns the unsubscribe. */
   onAppState(l: (s: 'active' | 'inactive' | 'background') => void): () => void;
+  /**
+   * Every time the pairing state on disk was thrown away (Delete this copy, Start a new list, the
+   * archive, a fresh start after lost keys): in-memory pairing screens must not outlive it.
+   */
+  onWiped(l: () => void): () => void;
 };
 
 const internalsByApp = new WeakMap<AppSession, SessionInternals>();
@@ -258,6 +315,8 @@ export async function createControlledAppSession(p: {
   let soloCopyModel: ModelState | null = null;
   let ended: Ended | null = null;
   let endedModel: ModelState | null = null;
+  /** True while a stale `ended` row of an archived space could not be cleared in this process. */
+  let endedStale = false;
   /** The banner a tombstone that did not verify raised; cleared when the connection is live. */
   let unproven: 'relay_unproven_end' | 'relay_unproven_end_clock' | null = null;
   let suspected = false;
@@ -331,14 +390,22 @@ export async function createControlledAppSession(p: {
   /**
    * Counts consecutive `network` results of the relay socket (an open that failed, or a connection
    * that closed `network`). React Native does not tell a deleted space from a dead network at the
-   * upgrade, so every third one in a row while the app is in the foreground asks for the tombstone.
+   * upgrade, so every third one in a row, or any one a minute after the last check, while the app is in the foreground asks
+   * for the tombstone (backoff reaches 5 minutes, so waiting for three would take up to 15).
    * Anything else (a `ready`, any other close) starts the count again.
    */
   function countNetwork(inner: SyncTransport, onThird: () => void): SyncTransport {
     let run = 0;
+    let lastCheckMs = platform.clock.now();
     const network = (): void => {
       run += 1;
-      if (run % NETWORK_CLOSES_BEFORE_CHECK === 0 && foreground) onThird();
+      const now = platform.clock.now();
+      const due =
+        run % NETWORK_CLOSES_BEFORE_CHECK === 0 || now - lastCheckMs >= NETWORK_CHECK_GAP_MS;
+      if (due && foreground) {
+        lastCheckMs = now;
+        onThird();
+      }
     };
     const observe = (f: SyncFrame): void => {
       if (f.t === 'ready') run = 0;
@@ -388,37 +455,54 @@ export async function createControlledAppSession(p: {
   ): Promise<{ deviceId: string; name: string } | null> {
     if (pairing === null || pairing.phase !== 'final' || selfId === null) return null;
     let id: Uint8Array | undefined;
-    if (receiver !== null) {
+    let partnerName = '';
+    if (pairing.role === 'inviter') {
+      // The roster holds this phone alone until the relay returns the device_add, so the joiner is
+      // read from the stored join record (its device record and the name opened at the Allow step).
       try {
-        id = decodeReceiverState(receiver).roster.find(
-          (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
-        )?.dr.deviceId;
+        id = decodeDR(pairing.join.drJoiner).deviceId;
       } catch {
         id = undefined;
       }
-    }
-    if (id === undefined) return null;
-    let partnerName = '';
-    if (pairing.role === 'inviter') {
       partnerName = pairing.join.joinerName;
-    } else if (sql !== null) {
-      try {
-        partnerName = (await sql.partnerName()) ?? '';
-      } catch {
-        partnerName = '';
+    } else {
+      if (receiver !== null) {
+        try {
+          id = decodeReceiverState(receiver).roster.find(
+            (e) => selfId !== null && !equalBytes(e.dr.deviceId, selfId),
+          )?.dr.deviceId;
+        } catch {
+          id = undefined;
+        }
+      }
+      if (sql !== null) {
+        try {
+          partnerName = (await sql.partnerName()) ?? '';
+        } catch {
+          partnerName = '';
+        }
       }
     }
+    if (id === undefined) return null;
     return { deviceId: hexOf(id), name: partnerName };
   }
 
-  /** A joiner's earlier ideas: the solo record of the device id this phone had before it joined. */
+  /**
+   * A joiner's earlier ideas: the newest solo record of a device id this phone had before it joined.
+   * A phone can hold several (its own from before the first space, and the one "Start a new list"
+   * archived from an ended space), so the newest by HLC wins and an empty one never does.
+   */
   async function loadSoloCopy(): Promise<ModelState | null> {
     if (sql === null || selfId === null) return null;
     try {
+      let best: { rec: PersistedSolo; id: Uint8Array } | null = null;
       for (const id of await sql.soloDeviceIds()) {
         if (equalBytes(id, selfId)) continue;
-        return modelFromSolo(await sql.store.loadSolo(id), id).model;
+        const rec = await sql.store.loadSolo(id);
+        if (rec === null || rec.ops.length === 0) continue;
+        if (best === null || rec.hlc > best.rec.hlc) best = { rec, id };
       }
+      return best === null ? null : modelFromSolo(best.rec, best.id).model;
     } catch {
       // The copy is a convenience; the shared list does not depend on it.
     }
@@ -432,6 +516,8 @@ export async function createControlledAppSession(p: {
   async function finishEnd(atMs: bigint, by: 'self' | 'partner'): Promise<void> {
     if (stopped || mode !== 'paired' || ended !== null) return;
     const live = client?.model() ?? model;
+    // A genuine new end overwrites whatever row an archived space left.
+    endedStale = false;
     try {
       // Recorded first: a kill after this boots read-only without asking the relay again.
       await sql?.setEnded({ atMs, by });
@@ -482,6 +568,12 @@ export async function createControlledAppSession(p: {
     } finally {
       checking = false;
     }
+  }
+
+  function noticesNow(): readonly SyncUiNotice[] {
+    const c = client;
+    if (mode !== 'paired' || c === null) return [];
+    return c.notices().map((n) => ({ ...n }));
   }
 
   function bannerNow(): Banner {
@@ -688,6 +780,18 @@ export async function createControlledAppSession(p: {
     }
   }
 
+  /** Writes the "no end" value over a stale `ended` row; a failure is remembered for this run. */
+  async function clearEndedRow(): Promise<void> {
+    if (sql === null) return;
+    try {
+      await sql.setEnded(ENDED_CLEARED);
+      endedStale = false;
+    } catch {
+      // Retried at the next boot and at the next time the row is read.
+      endedStale = true;
+    }
+  }
+
   /**
    * Shows a solo write that was just saved. The op goes into the model in place, as the sync driver
    * does for a paired phone, so a write costs one op and not a replay of the whole record. Only a
@@ -710,19 +814,44 @@ export async function createControlledAppSession(p: {
     });
   }
 
+  /** The partner of an ended copy booted without a client: the banner and the Us sheet name them. */
+  async function endedPartner(
+    pairing: PersistedPairing,
+  ): Promise<{ deviceId: string; name: string } | null> {
+    let couple: CoupleOfRecord | null = null;
+    try {
+      couple = coupleOf(pairing);
+      const persisted =
+        couple === null || sql === null ? null : await sql.store.loadSync(couple.coupleId);
+      return await partnerOf(pairing, persisted?.receiver ?? null);
+    } catch {
+      return null;
+    } finally {
+      couple?.coupleKey.fill(0);
+    }
+  }
+
   /** A space that ended on an earlier run boots read-only, without a client or a relay call. */
   async function enterEndedIfRecorded(c: Classified | null): Promise<boolean> {
-    if (sql === null || c === null || c.pairing === null || c.pairing.phase !== 'final') {
-      return false;
-    }
+    if (sql === null || c === null) return false;
     let recorded: Ended | null;
     try {
       recorded = await sql.ended();
     } catch {
       return false;
     }
-    if (recorded === null) return false;
+    if (recorded === null || isEndedCleared(recorded)) {
+      if (recorded !== null) endedStale = false;
+      return false;
+    }
+    if (c.pairing === null || c.pairing.phase !== 'final' || endedStale) {
+      // An end is recorded only from a paired copy, so an end with no final pairing record is what
+      // "Start a new list" left behind, and next to a later final pairing it belongs to the old space.
+      await clearEndedRow();
+      return false;
+    }
     slot = c.pairing.role === 'joiner' ? 1 : 0;
+    partnerInfo = await endedPartner(c.pairing);
     ended = recorded;
     mode = 'readonly';
     endedModel = stripOtherReactions(await readOnlyCopy(c), slot);
@@ -847,7 +976,54 @@ export async function createControlledAppSession(p: {
     await platform.vault.delete('device');
     await platform.vault.delete('staged');
     await platform.vault.delete('last-couple');
-    await reclassify();
+    try {
+      await reclassify();
+    } finally {
+      // The disk is already wiped, so the screens must forget even if the classify failed.
+      notifyWiped();
+    }
+  }
+
+  const wipedListeners = new Set<() => void>();
+  function notifyWiped(): void {
+    for (const l of [...wipedListeners]) {
+      try {
+        l();
+      } catch {
+        // A listener bug must not undo a wipe.
+      }
+    }
+  }
+
+  /** Best effort after an archive whose reclassify failed: the committed solo record, in memory. */
+  async function adoptArchivedSolo(solo: PersistedSolo, self: Uint8Array): Promise<void> {
+    try {
+      await dropClient();
+    } catch {
+      // Nothing to stop that a relaunch would not drop.
+    }
+    boot = 'normal';
+    mode = 'solo';
+    selfId = self;
+    ended = null;
+    endedModel = null;
+    endedStale = false;
+    partnerInfo = null;
+    coupleIdNow = null;
+    soloCopyModel = null;
+    try {
+      const next = modelFromSolo(solo, self);
+      model = next.model;
+      hlc = next.hlc;
+    } catch {
+      // Keep the ideas shown.
+    }
+    try {
+      if (sql !== null) writer = createSoloWriter({ store: sql.store }, { deviceId: self });
+    } catch {
+      writer = null;
+    }
+    notify();
   }
 
   function newListAllowed(): boolean {
@@ -991,6 +1167,79 @@ export async function createControlledAppSession(p: {
       });
     },
 
+    archiveEndedAndStartSolo(keep = 'all') {
+      return serial(async () => {
+        if (
+          stopped ||
+          boot !== 'normal' ||
+          mode !== 'readonly' ||
+          ended === null ||
+          endedModel === null ||
+          sql === null ||
+          selfId === null
+        ) {
+          throw new Error('not_available');
+        }
+        const store = sql;
+        const self = selfId.slice();
+        let pairing: PersistedPairing | null = null;
+        let coupleId: Uint8Array;
+        try {
+          pairing = await store.store.load();
+          const couple = coupleOf(pairing);
+          if (couple === null) throw new Error('not_available');
+          coupleId = couple.coupleId;
+          couple.coupleKey.fill(0);
+        } finally {
+          zeroPairing(pairing);
+        }
+        let solo: PersistedSolo;
+        try {
+          // `before`: the joiner's ideas from before it paired (its old record), not the shared copy.
+          const source = keep === 'before' ? (soloCopyModel ?? createState()) : endedModel;
+          solo = await archiveRecord(
+            source,
+            self,
+            Number(platform.clock.now()),
+            keep === 'own' ? { onlyAddedBy: slot } : {},
+          );
+        } catch {
+          throw new Error('failed');
+        }
+        // One transaction: the new solo record in, the old space's pairing record and sync set out.
+        try {
+          await store.store.commit({ pairing: null, dropSync: coupleId, solo });
+        } catch {
+          // A rejection can hide a commit that landed. The pairing record is gone only if it did.
+          const landed = await store.store.load().then(
+            (p) => p === null,
+            () => false,
+          );
+          if (!landed) throw new Error('failed');
+        }
+        // The rest is outside the commit (SqlStore keeps these in `meta`) and each step may fail
+        // without undoing the archive: boot clears a stale end row itself (`enterEndedIfRecorded`).
+        try {
+          await clearEndedRow();
+          try {
+            await store.setPartnerName('');
+          } catch {
+            // The next pairing overwrites it.
+          }
+          try {
+            await reclassify();
+          } catch {
+            // The archive landed, so the call succeeded. The disk is solo; make the session say so
+            // as far as it can. A relaunch classifies the same record and fixes whatever is left.
+            await adoptArchivedSolo(solo, self);
+          }
+        } finally {
+          // The pairing record is gone, so the pairing screens must forget whatever happened above.
+          notifyWiped();
+        }
+      });
+    },
+
     leaveOldThenStartNew() {
       return serial(async () => {
         if (stopped || boot !== 'keys_present_db_empty' || lastCouple === null || keys === null) {
@@ -1031,6 +1280,8 @@ export async function createControlledAppSession(p: {
 
     keysRetryFailures: () => failures,
 
+    oldListRecorded: () => lastCouple !== null,
+
     status: () => client?.status() ?? 'offline',
     partner: () => partnerInfo,
     soloCopy: () => soloCopyModel,
@@ -1039,6 +1290,7 @@ export async function createControlledAppSession(p: {
         ? null
         : { model: endedModel, endedAtMs: ended.atMs, by: ended.by },
     nowMs: () => platform.clock.now(),
+    notices: noticesNow,
     banner: bannerNow,
     unreachableSince: () => (mode === 'paired' ? unreachableSinceMs : null),
 
@@ -1065,12 +1317,45 @@ export async function createControlledAppSession(p: {
       });
     },
 
+    async startOverAfterPairing() {
+      if (stopped || mode !== 'paired') return { ok: false, reason: 'not_available' } as const;
+      // Which phone this is decides what stays; read it before the leave drops the pairing screens.
+      let keep: 'own' | 'before';
+      let pairing: PersistedPairing | null = null;
+      try {
+        pairing = (await sql?.store.load()) ?? null;
+        keep = pairing?.role === 'joiner' ? 'before' : 'own';
+      } catch {
+        return { ok: false, reason: 'failed' } as const;
+      } finally {
+        zeroPairing(pairing);
+      }
+      const left = await session.leave();
+      if (!left.ok) return left;
+      try {
+        await session.archiveEndedAndStartSolo(keep);
+      } catch {
+        return { ok: false, reason: 'failed' } as const;
+      }
+      return { ok: true } as const;
+    },
+
     async startNewSpace() {
       if (stopped || mode !== 'paired' || bannerNow() !== 'cannot_reach') {
         throw new Error('not_available');
       }
       const r = await session.leave();
       if (!r.ok) throw new Error(r.reason);
+    },
+
+    async retrySync() {
+      const c = client;
+      if (stopped || mode !== 'paired' || c === null) return;
+      try {
+        await c.retry();
+      } catch {
+        // The client reports its own failures as notices; a button press has nothing more to say.
+      }
     },
 
     onAppState(s) {
@@ -1084,6 +1369,8 @@ export async function createControlledAppSession(p: {
         }
       }
       if (s !== 'active') return;
+      // The banner reads the wall clock, which can have moved while the app was away: read again.
+      notify();
       // The timer adapter sweeps its own deadlines on this same transition; the session asks the
       // client to connect now and the relay's open sockets to ping.
       relay?.notifyActive();
@@ -1097,11 +1384,20 @@ export async function createControlledAppSession(p: {
     stop() {
       return serial(async () => {
         stopped = true;
+        appStateSub.remove();
         await dropClient();
         listeners.clear();
       });
     },
   };
+
+  // The platform's app state drives `onAppState` for the whole life of the session. Nothing else
+  // calls it: without this a backgrounded invite never hides its code and never shows it again.
+  const appStateSub = platform.appState.addEventListener('change', (state) => {
+    if (state === 'active' || state === 'inactive' || state === 'background') {
+      session.onAppState(state);
+    }
+  });
 
   const control: SessionControl = {
     markReadonly() {
@@ -1136,6 +1432,12 @@ export async function createControlledAppSession(p: {
       appStateListeners.add(l);
       return () => {
         appStateListeners.delete(l);
+      };
+    },
+    onWiped: (l) => {
+      wipedListeners.add(l);
+      return () => {
+        wipedListeners.delete(l);
       };
     },
   });

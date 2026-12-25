@@ -61,7 +61,17 @@ export type InviterDriverNoticeCode =
   /** The relay refused a call that does not end the pairing by itself. */
   | 'relay_refused'
   /** An effect or a store write failed. The persisted state is as it was. */
-  | 'internal_error';
+  | 'internal_error'
+  /**
+   * The relay limits how many spaces one address creates an hour and refused the new one. Comes
+   * with the wait the relay sent, when it sent one.
+   */
+  | 'rate_limited'
+  /**
+   * The human tapped Yes and the relay has not answered the finalize for a while. The driver keeps
+   * trying; only a relay verdict, Cancel or `stop` ends it. Raised once per finalize.
+   */
+  | 'still_trying';
 
 export type InviterUiNotice = InviterNoticeCode | InviterDriverNoticeCode;
 
@@ -80,7 +90,10 @@ export type InviterUi = {
   promptAllow(joinerName: string, joinerModel: string): void;
   /** Ask whether the other phone shows "Paired with <me>". Answer with `yes()` or `no()`. */
   promptYesNo(joinerName: string, joinerModel: string): void;
-  notice(code: InviterUiNotice): void;
+  /**
+   * `detail.retryAfterMs` comes with `rate_limited`: how long the relay says to wait, when it said.
+   */
+  notice(code: InviterUiNotice, detail?: { retryAfterMs?: number }): void;
   /** Pairing is final and A's pre-pairing ops are queued. */
   paired(joinerName: string, joinerModel: string): void;
 };
@@ -100,6 +113,13 @@ export type InviterDriverConfig = { self: InviterSelf };
 /** The timer ids the driver arms. */
 export const QR_TIMER = 'qr';
 export const YESNO_TIMER = 'yesno';
+/** The pause between two tries of an unanswered `finalize`. */
+export const FINALIZE_TIMER = 'finalize_retry';
+/** The first pause and the longest pause between two tries of an unanswered `finalize`. */
+export const FINALIZE_RETRY_MIN_MS = 2000;
+export const FINALIZE_RETRY_MAX_MS = 15000;
+/** How long a `finalize` stays unanswered before the human is told the driver is still trying. */
+export const FINALIZE_SLOW_MS = 30000;
 
 /** Events that only an effect's answer may carry. `dispatch` ignores them. */
 type AnswerEventType =
@@ -121,12 +141,22 @@ const ANSWER_EVENTS: ReadonlySet<string> = new Set<AnswerEventType>([
 ]);
 
 export interface InviterDriver {
-  /** Starts a pairing: creates the space and shows the QR. Only in idle. */
+  /**
+   * Starts a pairing: creates the space and shows the QR. A stored pairing that is not final (an
+   * invite left by a driver that was stopped) is cancelled first, so the person always gets a
+   * fresh code in a new space instead of nothing.
+   */
   start(): Promise<void>;
   /** The human tapped Allow at the prompt. */
   allow(): Promise<void>;
   /** The human tapped Deny at the prompt: abort and show a new QR in a new space. */
   deny(): Promise<void>;
+  /**
+   * The human closed the invite. A pairing that is not final ends: the record goes back to idle,
+   * the space is deleted at the relay (best effort) and no timer stays armed. Nothing is left
+   * for a later restart to resume. Idle and final records are untouched.
+   */
+  cancel(): Promise<void>;
   /** The human tapped Yes: the other phone shows "Paired with me". */
   yes(): Promise<void>;
   /** The human tapped No: abort and show a new QR in a new space. */
@@ -157,6 +187,7 @@ class EffectFailure extends Error {
   constructor(
     readonly notice: InviterDriverNoticeCode,
     readonly space = false,
+    readonly retryAfterMs?: number,
   ) {
     super(notice);
     this.name = 'EffectFailure';
@@ -207,6 +238,18 @@ function joinOf(m: RelayMessage & { t: 'join_request' | 'join_extra' }): JoinReq
 
 type Source = 'human' | 'frame' | 'timer' | 'answer';
 
+/** One `finalize` that has not been answered. */
+type FinalizeRun = {
+  readonly coupleId: Uint8Array;
+  readonly joinId: Uint8Array;
+  /** Ends the current pause early, or null when none is running. */
+  wake: (() => void) | null;
+  /** Set by Cancel: the relay said the join is final (`landed`) or it did not (`cancelled`). */
+  cancel: 'landed' | 'cancelled' | null;
+};
+
+const FINALIZED: InviterEvent = { type: 'finalize_result', ok: true };
+
 // ---- the driver ----
 
 export function createInviterDriver(
@@ -227,6 +270,8 @@ export function createInviterDriver(
   let tail: Promise<void> = Promise.resolve();
   let subscription: { gen: number; iterator: AsyncIterator<RelayMessage> } | null = null;
   let subGen = 0;
+  /** The `finalize` that has not been answered yet, or null. Only one runs at a time. */
+  let finalizing: FinalizeRun | null = null;
 
   function idleRecord(coupleNonce: Uint8Array): InviterSessionState {
     return { role: 'inviter', phase: 'idle', coupleNonce };
@@ -240,7 +285,8 @@ export function createInviterDriver(
     }
   };
 
-  const notice = (code: InviterUiNotice): void => callUi(() => ui.notice(code));
+  const notice = (code: InviterUiNotice, detail?: { retryAfterMs?: number }): void =>
+    callUi(() => (detail === undefined ? ui.notice(code) : ui.notice(code, detail)));
 
   /** Runs `fn` after everything queued before it. Never rejects. */
   function enqueue(fn: () => Promise<void>): Promise<void> {
@@ -266,6 +312,8 @@ export function createInviterDriver(
       void enqueue(() =>
         process({ type: 'qr_expired', entropy: { s: random.bytes(32) }, self }, 'timer'),
       );
+    } else if (id === FINALIZE_TIMER) {
+      finalizing?.wake?.();
     } else if (id === YESNO_TIMER) {
       void enqueue(() =>
         process(
@@ -401,7 +449,10 @@ export function createInviterDriver(
       const failure = e instanceof EffectFailure ? e : new EffectFailure('internal_error');
       revert();
       if (failure.space) await abandonInvite();
-      notice(failure.notice);
+      notice(
+        failure.notice,
+        failure.retryAfterMs === undefined ? undefined : { retryAfterMs: failure.retryAfterMs },
+      );
       return;
     }
 
@@ -436,6 +487,9 @@ export function createInviterDriver(
           throw new EffectFailure('connection_problem', true);
         }
         // `exists` for this couple_id means a repeat of a call that already went through.
+        if (!r.ok && r.error === 'rate_limited') {
+          throw new EffectFailure('rate_limited', true, r.retryAfterMs);
+        }
         if (!r.ok && r.error !== 'exists') throw new EffectFailure('relay_refused', true);
         subscribe(effect.request.coupleId);
         return;
@@ -511,22 +565,12 @@ export function createInviterDriver(
         return;
 
       case 'finalize': {
-        // A transport fault is not an answer: finalize is idempotent at the relay, the state is
-        // untouched and the human can tap Yes again. Only a relay verdict ends the pairing.
-        const r = await net(() =>
-          transport.finalize({ coupleId: effect.coupleId, joinId: effect.joinId }),
-        );
-        answers.push(
-          r.ok
-            ? { type: 'finalize_result', ok: true }
-            : {
-                type: 'finalize_result',
-                ok: false,
-                error: r.error,
-                entropy: { s: random.bytes(32), coupleNonce: random.bytes(32) },
-                self,
-              },
-        );
+        // A transport fault is not an answer. The relay may still run the request later, and it
+        // treats a repeat of an accepted finalize as ok, so the driver asks again until the relay
+        // gives a verdict. Giving up at the Yes deadline would discard a space whose finalize the
+        // relay then accepts: the joiner would be paired with a space the inviter deleted.
+        const answer = await finalizeUntilVerdict(effect);
+        if (answer !== null) answers.push(answer);
         return;
       }
 
@@ -579,6 +623,96 @@ export function createInviterDriver(
         return;
       }
     }
+  }
+
+  // ---- an unanswered finalize ----
+
+  /** Waits `ms`, or until Cancel or `stop` wakes the run. */
+  function pause(run: FinalizeRun, ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      run.wake = () => {
+        run.wake = null;
+        timer.cancel(FINALIZE_TIMER);
+        resolve();
+      };
+      timer.set(FINALIZE_TIMER, clock.now() + BigInt(ms));
+    });
+  }
+
+  /**
+   * `POST finalize` until the relay answers. A relay verdict ends it (ok, or a refusal that takes
+   * the No path). `rate_limited` and a transport fault do not: they wait and ask again. Cancel
+   * while this runs sends the abort itself (`cancelWhileFinalizing`): the relay's answer to it
+   * says whether the finalize had landed. Returns null when the driver stopped.
+   */
+  async function finalizeUntilVerdict(
+    effect: Extract<InviterEffect, { type: 'finalize' }>,
+  ): Promise<InviterEvent | null> {
+    const run: FinalizeRun = {
+      coupleId: effect.coupleId,
+      joinId: effect.joinId,
+      wake: null,
+      cancel: null,
+    };
+    finalizing = run;
+    const startedMs = clock.now();
+    let slowShown = false;
+    let delayMs = FINALIZE_RETRY_MIN_MS;
+    try {
+      for (;;) {
+        if (stopped) return null;
+        if (run.cancel !== null) return run.cancel === 'landed' ? FINALIZED : { type: 'cancel' };
+        let r: Awaited<ReturnType<typeof transport.finalize>> | null = null;
+        try {
+          r = await transport.finalize({ coupleId: effect.coupleId, joinId: effect.joinId });
+        } catch {
+          r = null;
+        }
+        if (stopped) return null;
+        // An ok answer is the relay's own word that the join is final, so it outranks a Cancel whose
+        // abort got no answer; otherwise that Cancel would delete a space the joiner already paired in.
+        if (r !== null && r.ok) return FINALIZED;
+        if (run.cancel !== null) return run.cancel === 'landed' ? FINALIZED : { type: 'cancel' };
+        if (r !== null && r.error !== 'rate_limited') {
+          return {
+            type: 'finalize_result',
+            ok: false,
+            error: r.error,
+            entropy: { s: random.bytes(32), coupleNonce: random.bytes(32) },
+            self,
+          };
+        }
+        if (!slowShown && clock.now() - startedMs >= BigInt(FINALIZE_SLOW_MS)) {
+          slowShown = true;
+          notice('still_trying');
+        }
+        await pause(run, delayMs);
+        delayMs = Math.min(delayMs * 2, FINALIZE_RETRY_MAX_MS);
+      }
+    } finally {
+      finalizing = null;
+      timer.cancel(FINALIZE_TIMER);
+    }
+  }
+
+  /**
+   * Cancel while a finalize is unanswered. It cannot wait behind that finalize in the queue, and
+   * it must not guess: the abort is the question to the relay. `used` means the join is already
+   * final, so the pairing happened and ends as paired on both phones. An abort that was accepted,
+   * or one the relay never answered, ends as cancelled.
+   */
+  async function cancelWhileFinalizing(run: FinalizeRun): Promise<void> {
+    let landed = false;
+    try {
+      const r = await transport.abort({ coupleId: run.coupleId, joinId: run.joinId });
+      landed = !r.ok && r.error === 'used';
+    } catch {
+      // The relay did not answer: end as cancelled, the same best effort as an abort at any time.
+    }
+    run.cancel = landed ? 'landed' : 'cancelled';
+    run.wake?.();
+    // The queue holds the finalize turn: it is done when the pairing or the cancel has finished.
+    await enqueue(async () => undefined);
   }
 
   // ---- effects that compute an answer ----
@@ -686,7 +820,26 @@ export function createInviterDriver(
   const entropy = () => ({ s: random.bytes(32), coupleNonce: random.bytes(32) });
 
   return {
-    start: () => turn(() => ({ type: 'start', entropy: entropy(), self }), 'human'),
+    start: () =>
+      enqueue(async () => {
+        if (stopped) return;
+        try {
+          await load();
+        } catch {
+          notice('internal_error');
+          return;
+        }
+        const phase = current.phase;
+        if (phase === 'invite' || phase === 'locked' || phase === 'allowed') {
+          await process({ type: 'cancel' }, 'human');
+        }
+        await process({ type: 'start', entropy: entropy(), self }, 'human');
+      }),
+    cancel: () => {
+      const run = finalizing;
+      if (run !== null && run.cancel === null) return cancelWhileFinalizing(run);
+      return turn(() => ({ type: 'cancel' }), 'human');
+    },
     allow: () =>
       turn(
         () => ({
@@ -737,6 +890,7 @@ export function createInviterDriver(
       stopped = true;
       timer.cancel(QR_TIMER);
       timer.cancel(YESNO_TIMER);
+      finalizing?.wake?.();
       closeSubscription();
       await tail;
       zero(secretsOf(current));

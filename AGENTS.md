@@ -81,6 +81,10 @@ between two equally good haystacks.
   writes 4 rows and reads a flat 13; a hint checks the push budget before any
   write; a replay of more than one batch is limited to one per device per
   minute. Re-measure rows written and read when a handler changes.
+- ML Kit telemetry (`docs/research/2026-12-24-ml-kit-telemetry.md`): `app/plugins/with-no-telemetry.js`
+  removes the datatransport backend service from the merged Android manifest so the bundled barcode
+  scanner has nowhere to upload usage events, and `check_built_manifest` fails a build that still has it.
+  Keep the plugin registered in `app.json`.
 - Backups and platform config (`app/`): Android excludes the database and the secure-store
   preferences through `app/plugins/with-no-backup.js` (`allowBackup="false"` plus generated
   `res/xml` rules, every variant). iOS excludes the SQLite directory through the local Expo module
@@ -127,6 +131,13 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `app/src/app/runtime-check.tsx` and `app/src/runtime/self-test.ts` (only that route imports it) exist only in a build made
   with `EXPO_PUBLIC_RUNTIME_CHECK=1`: `app/metro.config.js` adds the route to Metro's `blockList`
   otherwise (pinned by `app/test/metro-config.test.ts`). Nothing else may import either file.
+- "Start a new list" on an ended copy is `AppSession.archiveEndedAndStartSolo()` (`app/src/runtime/`,
+  record built by `archive-ended.ts`): one `Store.commit` writes the ended copy's live ideas as this
+  device's solo record and removes the pairing record and the couple's sync set. `SqlStore` cannot
+  delete `meta['ended']`, so afterwards it is overwritten with `0:self` (`ENDED_CLEARED`, no end), and
+  `enterEndedIfRecorded` ignores a real `ended` row that has no final pairing record next to it. Never
+  honour `ended` without checking it against the pairing record. A core `clearEnded()` would replace the
+  sentinel.
 - `SqlStore.wipe()` also runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)` so no stored value
   stays in free pages or the log; `core/test/sync/sql-store.test.ts` searches the raw files.
 - Sync test vectors: regenerate `core/test/vectors/sync-1a.json` with
@@ -173,6 +184,111 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
 - The runtime check route carries "Add 500 test ideas" and "Add 5000 test ideas" buttons for the list
   performance checks. They exist only in a build made with `EXPO_PUBLIC_RUNTIME_CHECK=1`, like the rest
   of that route.
+- The Us sheet (`app/src/app/us.tsx`, logic in `app/src/pairing/us-model.ts` and `use-us-sheet.ts`, drawing in
+  `components/UsSheet.tsx`) and the avatars button (`components/UsHeaderButton.tsx`, in the Ideas header and
+  the Tonight toolbar) read the `UsSession` adapter. `AppUsProvider` is mounted in `RootShell`. The button's
+  name is `COPY.extra.usNeedsAttention` while a notice or banner is active. The partner's name is drawn only
+  by `PeerCard`; there is no rename control. Rows open reserved paths (`US_ROUTES`).
+- The space banner (`app/src/pairing/components/SpaceBanner.tsx`, kinds in `space-banner-model.ts`, actions in
+  `use-space-banner.ts`) replaced the read-only placeholder. It fills the banner slot of the ideas list and
+  the notice slot of the form and starter routes (`plainLine` there always gives the plain read-only line, never the ended buttons; on the list `readOnly` adds the plain line when the session reports no banner). Only the
+  ended kinds are read-only; `cannot_reach` and the unproven-end kinds never are. `AppSession.retrySync()` is
+  the one "Try again" seam. The Us adapter keeps each notice's first-seen time (`notice-seen.ts`) so a `gap`
+  shows only after an hour.
+- Pairing screens (`app/src/pairing/`): pure models (`peer-text.ts`, `qr-render.ts`,
+  `scan-model.ts`, `countdown.ts`, `flow-model.ts`, `notice-map.ts`, `space-model.ts`,
+  `add-all.ts`, `add-all-store.ts`, `join-intent.ts`, `us-model.ts`, `space-banner-model.ts`,
+  and the rest beside them), `use-*.ts` hooks that join them to React, and `components/`.
+  Routes in `app/src/app/` (`pair/invite.tsx`, `pair/join.tsx`, `us.tsx`, `ended.tsx`,
+  `earlier.tsx`, `recovery.tsx`) stay thin.
+- Pairing reads a `PairingPort` (`app/src/pairing/pairing-port.ts`), the one `PairingSession` of
+  `Launch.pairing` (created in `app/src/runtime/launch.ts`, implemented in
+  `app/src/runtime/pairing-session.ts`). The Us sheet and the ended and earlier screens read a
+  `UsSession` (`app/src/pairing/us-session.ts`), an adapter over `AppSession`. Screens and hooks
+  never import `AppSession`; only the runtime and the two adapters do.
+- `app/src/pairing/copy.ts` is the only source of pairing text. Strings the design does not
+  specify live under `COPY.extra`, and the owner reads every one of them before the PR leaves
+  draft. No literal user-facing string goes in a component.
+- The QR is drawn as one vector path (`qrPath`, `components/QrTile.tsx`), never as a bitmap. The
+  matrix lives only in a `QrHolder` (`qr-render.ts`), which `use-invite.ts` owns and `clear()`
+  zero-fills. The payload bytes reach a screen only as the `qr` field of a `PairingView`, and
+  the session zero-fills them when it drops them. Nothing may log the code or its text, put it in
+  an error message, or pass it in navigation params. `qrMatrix()` is not for screens.
+- The scanner uses `expo-camera`. The plugin entry in `app/app.json` sets
+  `microphonePermission: false`, which keeps the microphone off, and
+  `app/test/pairing/camera-config.test.ts` pins it. Do not remove that option or add a
+  microphone string.
+- `sanitisePeerText` (`peer-text.ts`) runs on every partner-supplied string (name, model, notice
+  or banner text) before a screen shows it.
+- App state and cancel: `Platform.appState` (`app/src/runtime/platform/compose.ts`, React Native's `AppState`)
+  is subscribed by `createControlledAppSession` and drives `AppSession.onAppState`; nothing else calls it. A
+  backgrounded or inactive invite hides its code and shows it again on return (the same still-valid code with
+  its remaining countdown; a new one only when it expired). `InviterDriver.cancel()` (reducer event `cancel`,
+  abort reason `cancelled`) ends an invite for good: it discards the space, stops the relay refresh and leaves
+  an idle record, which the joiner driver treats as no pairing. `PairingSession` abandons (cancel, then stop)
+  on Cancel, failure and a new attempt, queues the next attempt behind that, and abandons a stored `invite`
+  record at boot instead of resuming it. A stopped or failed inviter never blocks a join.
+- Sync clock and outage: `sync-driver.ts` compares the relay's `challenge.timeMs` with the phone clock at every
+  hello (`CLOCK_SKEW_LIMIT_MS`, 5 minutes). A larger gap closes the connection with `clock_skew` (the notice
+  carries the relay's time) and `partnerStalled` answers false until a connection has shown the clocks agree,
+  so a clock jump cannot raise "not reaching your partner" alone. A plain outage (`network`, `bad_request`,
+  `ended` closes) counts from the first failure since the last ready (`outageSinceMs` in `sync-client.ts`) and
+  raises `cannot_reach` after `OUTAGE_NOTICE_MS` (1 hour); it never counts toward the end-of-space suspicion.
+  A return to the foreground calls `notify()` so the banner re-reads the wall clock.
+- Ended space seen from a refused upgrade: React Native hides the 410 of a refused ws upgrade, so it reads as `network`.
+  `countNetwork` (`app-session.ts`) fetches the tombstone on every third network close in a row, and also on any close
+  `NETWORK_CHECK_GAP_MS` (1 minute) after the last check, while in the foreground. Without the time rule a space that ended
+  during a long outage (backoff up to 5 minutes) took up to three attempts to notice.
+- An unanswered finalize is retried, never given up (`inviter-driver.ts`, `finalizeUntilVerdict`): a transport fault or
+  `rate_limited` waits (`FINALIZE_RETRY_MIN_MS` doubling to `FINALIZE_RETRY_MAX_MS`, timer `FINALIZE_TIMER`) and asks again; only
+  a relay verdict ends it (ok, or a refusal that takes the No path). The Yes deadline reaches the reducer only after the loop,
+  where the phase is no longer `allowed`, so it cannot abort or delete a space the relay already finalized. After
+  `FINALIZE_SLOW_MS` the driver raises `still_trying` once (`COPY.extra.stillTrying`, drawn under the waiting spinner).
+  `cancel()` while a finalize is unanswered sends the abort itself: the relay's `used` answer means the join is final, so
+  the inviter ends as paired (and `PairingSession.abandonThenStop` tells the app), anything else ends as cancelled. The
+  joiner has no timeout of its own on its check screen and follows the relay's verdict only.
+- An invite that cannot be made ends as a failure the screen names, never a spinner. A failed `create_space` makes the driver
+  abandon the invite and raise `connection_problem` (the call threw), `rate_limited` (the relay's 429, with `retryAfterMs`
+  as the second argument of `ui.notice`) or `relay_refused`. `PairingSession` turns a driver notice that arrives while no
+  code shows (view `idle` or `expired`) into `failed` with `cannot_reach`, `rate_limited` (plus `retryAfterMs`),
+  `relay_refused` or `internal_error`; the invite screen draws it with Start over (`COPY.extra.cannotReachServer`,
+  `createRateLimited`). With a code showing the notice still rides on the code. `withNotice` drops notices for any other
+  view, so a new failure path before the first code needs this mapping.
+- The joiner reads `gone` or `not_found` on a join poll as `aborted` ("<inviter> stopped the pairing"), not `expired`: the
+  join was posted, so a vanished space is the inviter ending the pairing (No, Cancel, its window). A real timeout says
+  `expired` in the join status. The relay's body cannot tell the two space deletions apart; do not change the wire for it.
+- A wipe resets the in-memory pairing screens. `PairingSession` replays its last view to every new subscriber, so a
+  finished "Paired with ..." view outlived Delete this copy and was shown instead of the join flow. `AppSession` calls
+  the `onWiped` listeners of `SessionInternals` after `wipeAll` (Delete this copy, Start a new list, a fresh start) and
+  after `archiveEndedAndStartSolo`; the pairing session ends its attempt and returns to `idle`. New module-level
+  pairing state needs the same hook.
+- The ended banner's two buttons open `/ended` with `ask=start` or `ask=delete`, and `useEnded(onClose, first)`
+  opens straight at that question. The Us row "See the ended list" dismisses to the list (`dismissTo('/')`).
+  The Us sheet says `COPY.extra.noNotices` only while the connection is `live`.
+- The tombstone rule lives in the runtime. `AppSession.banner()` and `AppSession.notices()` decide
+  what a screen shows and whether a copy is read-only; screens only render them. An unverifiable
+  tombstone (`relay_unproven_end`, `relay_unproven_end_clock`) keeps the copy read-write. Repeated
+  `not_found` only raises a banner and asks for the tombstone. Only a verified `leave_sig` or the
+  person's own Leave ends a copy.
+- A change to a pairing screen or hook that touches `startInviting`, `startJoining`,
+  `archiveEndedAndStartSolo` or the notices accessor re-runs `pnpm --filter @buridan/relay test`
+  before it is committed.
+- The phone and simulator checks, with results and which rows are merge criteria, are in
+  `docs/superpowers/plans/pairing-screens-checks.md`. Rerun the rows for any change to the pairing
+  flow, the scanner, fonts or the release build. Real pairing needs a `--dev-relay` build with
+  `EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL` set. A product build shows "Pairing is not available in
+  this build" and holds no cleartext exception.
+- v0.1 gaps, accepted by the owner: no typed fallback for the QR (the camera is the only path); no
+  rename of the partner; no "Not this phone? Start over" row on the Us sheet (spec 6.4, a later
+  issue); `expo-screen-capture` is not installed. Do not build these without a new owner decision.
+- "Not this phone? Start over" on the paired screen (inviter and joiner, `use-paired-start-over.ts`,
+  `AppSession.startOverAfterPairing()`): a confirm alert, then the signed `leave()` (it deletes the relay
+  space and the other phone shows the ended banner), then `archiveEndedAndStartSolo(keep)`. A joiner
+  keeps `'before'`, the ideas it had before pairing (`soloCopy()`), so nothing the shared list held stays; an
+  inviter keeps `'own'`, only ideas whose `addedBy` is this slot (`archiveRecord(..., { onlyAddedBy })`).
+  An own idea the partner later edited keeps the partner's edited text. A leave failure leaves the phone
+  paired with a toast; `failed` (the space ended but the new list could not be written) leaves the ended
+  copy, where Start a new list still works. The link shows on the paired screen only.
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
 - The native tab bar draws Android icons (`md=`) through `expo-symbols`, which expo-router loads with a bare

@@ -8,16 +8,17 @@
 
 import { Platform } from 'react-native';
 import { COPY } from '../ideas/copy';
+import { COPY as PAIRING_COPY } from '../pairing/copy';
 
 export type HeaderScreen = 'ideas' | 'new' | 'edit' | 'labels' | 'starter';
-export type HeaderItemId = 'close' | 'save' | 'done' | 'add' | 'starter';
+export type HeaderItemId = 'close' | 'save' | 'done' | 'add' | 'starter' | 'us';
 
 export type HeaderItem = {
   id: HeaderItemId;
   /** The words: the button text, or the spoken name when there is a symbol. */
   label: string;
   /** An SF Symbol; without one the button shows `label`. */
-  symbol?: 'xmark' | 'plus' | 'sparkles';
+  symbol?: 'xmark' | 'plus' | 'sparkles' | 'person.2' | 'person.2.fill';
   /** The tinted (navy, or yellow in dark) pill: the one main action of a screen. */
   prominent: boolean;
   disabled: boolean;
@@ -37,6 +38,8 @@ export type HeaderOptions = {
   canAdd?: boolean;
   /** Ideas: show the Starter ideas action (cards remain, and the list is not empty). */
   starter?: boolean;
+  /** Ideas: the Us button; `attention` fills its symbol and changes its spoken name (never the dot alone). */
+  us?: { attention: boolean };
   /** The forms: false when the idea opens as a view with no Save. */
   canSave?: boolean;
   /** The forms: Save is busy or the copy is read-only. */
@@ -81,6 +84,20 @@ export function nativeHeader(
         largeTitle: true,
         left: [],
         right: [
+          ...(o.us !== undefined
+            ? [
+                {
+                  id: 'us' as const,
+                  label: o.us.attention
+                    ? PAIRING_COPY.extra.usNeedsAttention
+                    : PAIRING_COPY.extra.usTitle,
+                  symbol: o.us.attention ? ('person.2.fill' as const) : ('person.2' as const),
+                  prominent: false,
+                  disabled: false,
+                  testID: 'us-button',
+                },
+              ]
+            : []),
           ...(o.starter === true
             ? [
                 {

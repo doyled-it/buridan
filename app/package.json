@@ -15,6 +15,7 @@
   "dependencies": {
     "@buridan/core": "workspace:*",
     "expo": "~58.1.2",
+    "expo-camera": "58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-device": "~58.0.5",
@@ -24,6 +25,7 @@
     "expo-secure-store": "~58.0.4",
     "expo-sqlite": "~58.0.19",
     "expo-symbols": "58.0.5",
+    "qr": "0.7.2",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",

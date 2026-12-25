@@ -3,11 +3,17 @@
 // op the other sealed. The phones' ports are built in sim/phone.ts; time is the relay's test clock.
 // Every step also asserts what the relay itself holds, so a bug both phones share cannot hide.
 
-import { KNOWN_OP_TYPES, OP } from '@buridan/core';
+import { KNOWN_OP_TYPES, OP, QR_TTL_MS } from '@buridan/core';
 import { describe, expect, it } from 'vitest';
 import { NOW, toHex } from './fixtures';
 import { SIM_KNOWN_OPS, textOf } from './sim/phone';
-import { JOIN_POLL_MS, expectConfirmingBeforeYes, newCouple, useSim } from './sim/scenario';
+import {
+  JOIN_POLL_MS,
+  expectConfirmingBeforeYes,
+  newCouple,
+  newPhone,
+  useSim,
+} from './sim/scenario';
 import type { Couple } from './sim/scenario';
 import { advance, eventually, quiesce, simNowMs } from './sim/world';
 
@@ -227,6 +233,65 @@ describe('two phones against the real relay', () => {
     await advance(JOIN_POLL_MS);
     await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
     expect((await (await a.relay()).devices()).map((d) => d.slot)).toEqual([0, 1]);
+  });
+
+  it('a cancelled invite leaves nothing to resume, no fresh invite, and the phone then joins another code', async () => {
+    const c = await newCouple('cancel');
+    const { a, inviter } = c;
+    await inviter.start();
+    await eventually(() => a.inviterLog.qrs.length === 1, 'the QR');
+    const oldCouple = await a.coupleId();
+    expect(await a.relayFor(oldCouple).hasInvite()).toBe(true);
+    const invites = a.transport.calls.filter((n) => n === 'putInvite').length;
+
+    await inviter.cancel();
+    await quiesce();
+    expect((await a.store.load())?.phase).toBe('idle');
+    expect(await a.relayFor(oldCouple).ended()).toBe(true);
+    expect(a.timer.pending()).toEqual([]);
+    // Time passes: the QR deadline brings no fresh invite, and a restart finds nothing to resume.
+    await advance(QR_TTL_MS + 1000);
+    expect(a.transport.calls.filter((n) => n === 'putInvite')).toHaveLength(invites);
+    await inviter.stop();
+    const again = await a.startInviter({ name: 'Alex' });
+    await again.restart();
+    await quiesce();
+    expect(a.inviterLog.qrs).toHaveLength(1);
+    expect(a.transport.calls.filter((n) => n === 'putInvite')).toHaveLength(invites);
+
+    // The same phone now scans another phone's code: the stored idle inviter record is no obstacle.
+    const other = newPhone('cancel-other');
+    const otherInviter = await other.startInviter({ name: 'Sam' });
+    await otherInviter.start();
+    await eventually(() => other.inviterLog.qrs.length === 1, "the other phone's QR");
+    const joiner = a.startJoiner({ name: 'Alex' });
+    await joiner.scan(other.inviterLog.qrs[0]!.slice());
+    await eventually(() => other.inviterLog.allow.length === 1, 'the Allow prompt');
+    expect(a.joinerLog.notices).toEqual([]);
+    expect(other.inviterLog.allow).toEqual([['Alex', 'Pixel 9']]);
+    await otherInviter.allow();
+    await advance(JOIN_POLL_MS);
+    await eventually(() => other.inviterLog.yesno.length === 1, 'the Yes or No question');
+    await otherInviter.yes();
+    await eventually(() => other.inviterLog.paired.length === 1, 'the other phone paired');
+    await advance(JOIN_POLL_MS);
+    await eventually(() => a.joinerLog.paired.length === 1, 'Alex paired');
+  });
+
+  it('the inviter stores the joiner name through the pairing and a restart (finding 1)', async () => {
+    const c = await newCouple('name');
+    await pairThrough(c);
+    const stored = await c.a.store.load();
+    if (stored?.role !== 'inviter' || stored.phase !== 'final') throw new Error('not final');
+    expect(stored.join.joinerName).toBe('Sam');
+    expect(stored.join.joinerModel).toBe('Pixel 9');
+    // After a reboot the driver reads the same record and still reports the name.
+    const again = await c.a.startInviter({ name: 'Alex' });
+    await again.restart();
+    await quiesce();
+    const after = await c.a.store.load();
+    if (after?.role !== 'inviter' || after.phase !== 'final') throw new Error('not final');
+    expect(after.join.joinerName).toBe('Sam');
   });
 
   it('a poll after the welcome was deleted reads approved_gone and the joiner keeps waiting', async () => {

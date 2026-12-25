@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { FormScreen } from '../ideas/components/FormScreen';
-import { ReadOnlyNotice } from '../ideas/components/ReadOnlyNotice';
+import { SpaceBanner } from '../pairing/components/SpaceBanner';
 import { StarterFooter, StarterStack } from '../ideas/components/StarterStack';
 import { COPY } from '../ideas/copy';
 import { useStarterStack } from '../ideas/use-starter-stack';
@@ -48,7 +48,7 @@ export default function StarterRoute(): ReactElement {
       title={COPY.starter.title}
       screen="starter"
       onClose={done}
-      notice={stack.canAdd ? undefined : <ReadOnlyNotice />}
+      notice={stack.canAdd ? undefined : <SpaceBanner plainLine />}
       footer={footer}
     >
       <StarterStack stack={stack} />

@@ -1,5 +1,5 @@
 // First launch (ideas-screens design 6.2): the Buri mark, one promise, one name field and two
-// actions. Starting saves the name through the session; this screen never navigates. The layout
+// actions. Starting or joining saves the name through the session; this screen never navigates. The layout
 // guard flips on the boot state the session publishes, which is what leaves this route.
 
 import { useRef, useState, type ReactElement } from 'react';
@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { COPY } from '../ideas/copy';
 import { validateDisplayName } from '../ideas/name';
 import { useIdeasSession } from '../ideas/session';
+import { joinIntent } from '../pairing/join-intent';
 import { AppText } from '../theme/AppText';
 import { useLargeText, useTheme } from '../theme/theme';
 import { Button } from '../ui/Button';
@@ -45,21 +46,33 @@ export default function Onboarding(): ReactElement {
     setFailure(null);
   };
 
-  const onStart = (): void => {
+  // Start and Join save the name the same way. Joining also records the wish to open the join route
+  // before the save, so the main shell finds it whenever the guard flips; a failed save drops it.
+  const save = (joining: boolean): void => {
     if (inFlight.current || !result.ok) return;
     inFlight.current = true;
     setBusy(true);
     setFailure(null);
+    if (joining) joinIntent.set();
     session.createIdentity(result.name).then(
       () => {
         // Stay busy: the layout guard replaces this screen once the boot state changes.
       },
       (e: unknown) => {
+        if (joining) joinIntent.take();
         inFlight.current = false;
         setBusy(false);
         setFailure(e instanceof Error && e.message === 'invalid_name' ? 'invalid_name' : 'failed');
       },
     );
+  };
+  const onStart = (): void => save(false);
+  const onJoin = (): void => save(true);
+  // A tap on a disabled button: the field announces an error when it first appears; a repeat tap
+  // says it again.
+  const onDisabledPress = (): void => {
+    if (tappedEarly && !result.ok) announce(reasonText(result.reason));
+    setTappedEarly(true);
   };
 
   return (
@@ -111,23 +124,17 @@ export default function Onboarding(): ReactElement {
             onPress={onStart}
             disabled={!result.ok}
             loading={busy}
-            onDisabledPress={() => {
-              // The field announces an error when it first appears; a repeat tap says it again.
-              if (tappedEarly && !result.ok) announce(reasonText(result.reason));
-              setTappedEarly(true);
-            }}
+            onDisabledPress={onDisabledPress}
           />
           <Button
             testID="onboarding-join"
             label={COPY.firstLaunch.alreadyStarted}
             variant="quiet"
-            onPress={() => undefined}
-            disabled
-            onDisabledPress={() => announce(COPY.extra.joiningLater)}
+            onPress={onJoin}
+            disabled={!result.ok}
+            loading={busy}
+            onDisabledPress={onDisabledPress}
           />
-          <AppText variant="caption" tone="ink2" style={{ textAlign: 'center' }}>
-            {COPY.extra.joiningLater}
-          </AppText>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

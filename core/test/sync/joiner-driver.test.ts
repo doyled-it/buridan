@@ -1008,10 +1008,16 @@ describe('the joiner driver', () => {
     expect(second.driver.phase()).toBe('final');
   });
 
-  it('restart with an inviter record is an error and changes nothing', async () => {
+  it('restart with a live inviter record is an error and changes nothing', async () => {
     const store = new FakeStore();
     await store.commit({
-      pairing: { role: 'inviter', phase: 'idle', coupleNonce: new Uint8Array(32) },
+      pairing: {
+        role: 'inviter',
+        phase: 'invite',
+        coupleNonce: new Uint8Array(32).fill(1),
+        secretS: new Uint8Array(32).fill(2),
+        qrExpiresAtMs: 1n,
+      },
     });
     const r = makeRig({ store });
     await r.driver.restart();
@@ -1027,6 +1033,19 @@ describe('the joiner driver', () => {
     expect(r.log.notices).toEqual(['internal_error', 'internal_error']);
     expect(r.transport.calls).toEqual([]);
     expect(r.keys.seeds).toEqual([]);
+  });
+
+  it('an idle inviter record is no pairing: a scan goes through (finding 8)', async () => {
+    const store = new FakeStore();
+    await store.commit({
+      pairing: { role: 'inviter', phase: 'idle', coupleNonce: new Uint8Array(32) },
+    });
+    const r = makeRig({ store });
+    await r.driver.scan(qr());
+    await flush();
+    expect(r.log.notices).toEqual([]);
+    expect(r.transport.calls.length).toBeGreaterThan(0);
+    expect((await store.load())?.role).toBe('joiner');
   });
 
   it('restart drops a live pairing the driver held and zero-fills it', async () => {

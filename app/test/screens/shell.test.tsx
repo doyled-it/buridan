@@ -12,13 +12,16 @@ import type { Launch } from '../../src/runtime/launch';
 import { RootShell, routeGuards } from '../../src/shell/RootShell';
 import Tonight from '../../src/app/(tabs)/tonight';
 import History from '../../src/app/(tabs)/history';
+import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { colors } from '../../src/theme/colors.generated';
 import { ThemeProvider } from '../../src/theme/theme';
 import { TabsLayout } from '../../src/shell/TabsLayout';
 import { COPY } from '../../src/ideas/copy';
+import { createFakePairing } from '../support/fake-pairing';
 import { createFakeSession } from '../support/fake-session';
 
 let mockFontsReady = true;
+const mockPush = jest.fn();
 jest.mock('../../src/theme/fonts', () => ({
   fontFamilies: {
     display: 'D',
@@ -74,7 +77,14 @@ jest.mock('expo-router', () => {
       children,
     );
   const DefaultTheme = { fonts: {} };
-  return { Stack, Link, ThemeProvider, DefaultTheme };
+  return {
+    Stack,
+    Link,
+    ThemeProvider,
+    DefaultTheme,
+    useRouter: () => ({ push: mockPush }),
+    useFocusEffect: () => undefined,
+  };
 });
 
 jest.mock('expo-router/native-tabs', () => {
@@ -111,18 +121,25 @@ jest.mock('react-native-svg', () => {
     Ellipse: make('ellipse'),
     G: make('g'),
     Path: make('path'),
+    Circle: make('circle'),
+    Polyline: make('polyline'),
     Rect: make('rect'),
   };
 });
 
-function launchFor(boot: BootState): Launch {
-  const session = createFakeSession({ boot });
-  return { session, platform: {}, openNamedDb: async () => ({}) } as unknown as Launch;
+function launchFor(boot: BootState, oldListRecorded = false): Launch {
+  const session = createFakeSession({ boot, oldListRecorded });
+  return {
+    session,
+    pairing: createFakePairing(),
+    platform: {},
+    openNamedDb: async () => ({}),
+  } as unknown as Launch;
 }
 
-function shell(boot: BootState): ReactElement {
+function shell(boot: BootState, oldListRecorded = false): ReactElement {
   return (
-    <LaunchProvider value={launchFor(boot)}>
+    <LaunchProvider value={launchFor(boot, oldListRecorded)}>
       <RootShell />
     </LaunchProvider>
   );
@@ -160,20 +177,26 @@ describe('the root layout', () => {
   });
 
   it('routeGuards opens onboarding only while the phone has no name yet', () => {
-    expect(routeGuards('first_launch')).toEqual({ onboarding: true, main: false });
-    expect(routeGuards('keys_present_db_empty')).toEqual({ onboarding: true, main: false });
-    expect(routeGuards('normal')).toEqual({ onboarding: false, main: true });
+    expect(routeGuards('first_launch')).toEqual({ onboarding: true, main: false, recovery: false });
+    expect(routeGuards('keys_present_db_empty')).toEqual({
+      onboarding: true,
+      main: false,
+      recovery: false,
+    });
+    expect(routeGuards('normal')).toEqual({ onboarding: false, main: true, recovery: false });
   });
 
+  // Every group with this guard value, in order (the recovery route has a group of its own).
   const screens = (testID: string): string[] =>
-    within(screen.getByTestId(testID))
-      .getAllByText(/^screen:/)
+    screen
+      .getAllByTestId(testID)
+      .flatMap((group) => within(group).queryAllByText(/^screen:/))
       .map((n) => n.props.children as string);
 
   it('with boot first_launch the onboarding route is the only reachable group', async () => {
     mockFontsReady = true;
     await render(shell('first_launch'));
-    expect(screen.getAllByTestId(/^protected-/)).toHaveLength(2);
+    expect(screen.getAllByTestId(/^protected-/)).toHaveLength(3);
     expect(screens('protected-true')).toEqual(['screen:onboarding']);
     expect(screens('protected-false')).toEqual([
       'screen:(tabs)',
@@ -181,6 +204,12 @@ describe('the root layout', () => {
       'screen:idea/[id]',
       'screen:labels',
       'screen:starter',
+      'screen:pair/invite',
+      'screen:pair/join',
+      'screen:us',
+      'screen:ended',
+      'screen:earlier',
+      'screen:recovery',
     ]);
   });
 
@@ -193,8 +222,51 @@ describe('the root layout', () => {
       'screen:idea/[id]',
       'screen:labels',
       'screen:starter',
+      'screen:pair/invite',
+      'screen:pair/join',
+      'screen:us',
+      'screen:ended',
+      'screen:earlier',
     ]);
+    expect(screens('protected-false')).toEqual(['screen:onboarding', 'screen:recovery']);
+  });
+
+  it('with a lost boot the read-only list and the recovery route are both reachable', async () => {
+    mockFontsReady = true;
+    await render(shell('lost_keys'));
+    expect(screens('protected-true')).toContain('screen:(tabs)');
+    expect(screens('protected-true')).toContain('screen:recovery');
     expect(screens('protected-false')).toEqual(['screen:onboarding']);
+  });
+
+  it('a lost boot opens the recovery screen once; the normal and reinstall boots push nothing', async () => {
+    mockFontsReady = true;
+    mockPush.mockClear();
+    const view = await render(shell('lost_keys'));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/recovery');
+    await view.rerender(shell('lost_keys'));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      view.unmount();
+    });
+    mockPush.mockClear();
+    await render(shell('normal'));
+    expect(mockPush).not.toHaveBeenCalled();
+    await act(async () => {
+      screen.unmount();
+    });
+    // No list behind the reinstall boot: recovery is already the only route.
+    await render(shell('keys_present_db_empty', true));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('with keys present, an empty database and a recorded old list recovery is the only route', async () => {
+    mockFontsReady = true;
+    await render(shell('keys_present_db_empty', true));
+    expect(screens('protected-true')).toEqual(['screen:recovery']);
+    expect(screens('protected-false')).toContain('screen:onboarding');
+    expect(screens('protected-false')).toContain('screen:(tabs)');
   });
 
   it('fonts not loaded renders the background only and no text', async () => {
@@ -266,21 +338,35 @@ describe('the Tonight and History placeholders', () => {
     else process.env.EXPO_PUBLIC_RUNTIME_CHECK = saved;
   });
 
+  // Tonight carries the avatars button, which reads the Us adapter.
   const themed = (route: ReactElement): ReactElement => (
-    <ThemeProvider scheme="light">{route}</ThemeProvider>
+    <UsProvider session={adaptUs(createFakeSession())}>
+      <ThemeProvider scheme="light">{route}</ThemeProvider>
+    </UsProvider>
   );
 
+  // Tonight also draws the avatars button's icon (one more svg).
   it.each([
-    ['Tonight', Tonight],
-    ['History', History],
+    ['Tonight', Tonight, 2],
+    ['History', History, 1],
   ])(
     'Tonight and History render the placeholder line and the Buri image (%s)',
-    async (_n, Route) => {
+    async (_n, Route, svgs) => {
       await render(themed(<Route />));
       expect(screen.getByText(COPY.extra.pickingLater)).toBeTruthy();
-      expect(screen.getAllByTestId('svg-root')).toHaveLength(1);
+      expect(screen.getAllByTestId('svg-root')).toHaveLength(svgs);
     },
   );
+
+  it('Tonight carries the avatars button and History does not', async () => {
+    await render(themed(<Tonight />));
+    expect(screen.getByRole('button', { name: 'Us' })).toBeTruthy();
+    await act(async () => {
+      screen.unmount();
+    });
+    await render(themed(<History />));
+    expect(screen.queryByRole('button', { name: 'Us' })).toBeNull();
+  });
 
   it('the runtime-check link renders only with the flag', async () => {
     // The flag is read while Tonight renders (Metro folds it away in a build), so setting it here
