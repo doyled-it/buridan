@@ -307,12 +307,12 @@ describe('the avatars button', () => {
     const fake = createFakeSession({ mode: 'paired', selfName: 'Sam', partnerName: 'Alex' });
     await renderWithSession(themed(<Tonight />), fake);
     expect(
-      within(screen.getByTestId('us-avatar-self', { hidden: true })).getByText('S', {
+      within(screen.getByTestId('avatar-you', { hidden: true })).getByText('S', {
         hidden: true,
       }),
     ).toBeTruthy();
     expect(
-      within(screen.getByTestId('us-avatar-partner', { hidden: true })).getByText('A', {
+      within(screen.getByTestId('avatar-partner', { hidden: true })).getByText('A', {
         hidden: true,
       }),
     ).toBeTruthy();
@@ -320,12 +320,12 @@ describe('the avatars button', () => {
     await act(async () => fake.setNotices([{ code: 'update_required' }]));
     expect(screen.getByRole('button', { name: 'Us, needs attention' })).toBeTruthy();
     expect(screen.getByTestId('us-badge')).toBeTruthy();
-    expect(screen.getByTestId('us-avatar-partner', { hidden: true })).toBeTruthy();
+    expect(screen.getByTestId('avatar-partner', { hidden: true })).toBeTruthy();
   });
 
   it('solo on Android and paired on iOS show the people icon, not the avatars', async () => {
     await renderWithSession(themed(<Tonight />), createFakeSession({ mode: 'solo' }));
-    expect(screen.queryByTestId('us-avatar-self', { hidden: true })).toBeNull();
+    expect(screen.queryByTestId('avatar-you', { hidden: true })).toBeNull();
     expect(screen.getAllByTestId('svg-path', { hidden: true }).length).toBeGreaterThan(0);
     await act(async () => screen.unmount());
     Platform.OS = 'ios';
@@ -333,7 +333,7 @@ describe('the avatars button', () => {
       themed(<Tonight />),
       createFakeSession({ mode: 'paired', partnerName: 'Alex' }),
     );
-    expect(screen.queryByTestId('us-avatar-self', { hidden: true })).toBeNull();
+    expect(screen.queryByTestId('avatar-you', { hidden: true })).toBeNull();
   });
 
   it('a quick second tap opens the sheet once', async () => {

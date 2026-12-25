@@ -69,6 +69,8 @@ export function PairAvatars(p: {
   selfName: string | null;
   partnerName: string;
   size?: number;
+  /** Overrides the default overlap (the 28 point header pair slides less than the 96 point one). */
+  overlap?: number;
 }): ReactElement {
   return (
     <View
@@ -78,7 +80,12 @@ export function PairAvatars(p: {
       style={{ flexDirection: 'row', alignSelf: 'flex-start' }}
     >
       <PairAvatar who="you" name={p.selfName} size={p.size} />
-      <PairAvatar who="partner" name={p.partnerName} size={p.size} overlap={AVATAR_OVERLAP} />
+      <PairAvatar
+        who="partner"
+        name={p.partnerName}
+        size={p.size}
+        overlap={p.overlap ?? AVATAR_OVERLAP}
+      />
     </View>
   );
 }

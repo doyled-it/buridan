@@ -11,11 +11,13 @@ import { useTheme } from '../../theme/theme';
 import { COPY } from '../copy';
 import { usNeedsAttention, US_ROUTES } from '../us-model';
 import { useUsSnapshot } from '../us-session';
-import { HeaderAvatars, initialOf } from './HeaderAvatars';
+import { PairAvatars } from './PairAvatars';
 
 /** A second tap inside this time does not open a second sheet. */
 const REOPEN_GUARD_MS = 800;
 const DOT = 10;
+const HEADER_AVATAR = 28;
+const HEADER_OVERLAP = 8;
 
 /**
  * Opens the Us sheet, ignoring a second press inside `REOPEN_GUARD_MS`. The Android button and the iOS
@@ -53,8 +55,7 @@ export function UsHeaderButton(p: {
   const attention = usNeedsAttention(snapshot);
   // Android shows the pair (you, then your partner) once paired; iOS keeps its system header item, and a
   // solo phone has no partner to show.
-  const mine = initialOf(snapshot.selfName);
-  const theirs = snapshot.partner === null ? null : initialOf(snapshot.partner.name);
+  const partner = snapshot.partner;
   const [focused, setFocused] = useState(false);
   const press = useOpenUs(p.onOpen);
 
@@ -85,8 +86,13 @@ export function UsHeaderButton(p: {
           : { outlineWidth: 0 }),
       })}
     >
-      {Platform.OS === 'android' && mine !== null && theirs !== null ? (
-        <HeaderAvatars self={mine} partner={theirs} />
+      {Platform.OS === 'android' && partner !== null ? (
+        <PairAvatars
+          selfName={snapshot.selfName}
+          partnerName={partner.name}
+          size={HEADER_AVATAR}
+          overlap={HEADER_OVERLAP}
+        />
       ) : (
         <Icon name="users" size={24} color={theme.colors.ink} />
       )}
