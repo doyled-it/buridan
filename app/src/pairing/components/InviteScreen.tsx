@@ -92,6 +92,7 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
                   announceStart={COPY.invite.expiresAnnounceStart}
                   announceThirty={COPY.extra.expiresAnnounce30}
                   tone="ink"
+                  semibold
                 />
                 <AppText variant="small" tone="ink2">
                   {COPY.extra.newCodeAppears}

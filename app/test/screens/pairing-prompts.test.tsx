@@ -3,15 +3,16 @@
 // 2:00 timer, and a stale prompt never answering a new request. Most tests drive the real invite route
 // over a fake pairing session; the last group renders the prompts alone for the timer and the seam.
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Platform, StyleSheet } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import Invite from '../../src/app/pair/invite';
 import { AllowPrompt } from '../../src/pairing/components/AllowPrompt';
 import { ConfirmPrompt } from '../../src/pairing/components/ConfirmPrompt';
 import { InvitePrompts } from '../../src/pairing/components/InvitePrompts';
 import { COPY } from '../../src/pairing/copy';
+import { fontFamilies } from '../../src/theme/fonts';
 import { PairingProvider } from '../../src/pairing/pairing-port';
 import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { ToastHost } from '../../src/ui/ToastHost';
@@ -631,7 +632,66 @@ describe('the prompt components', () => {
   });
 });
 
+describe('Confirm screen look (mockup p-confirm)', () => {
+  it('draws the phrase in the display face inside a card, with the timer semibold', async () => {
+    await openRoute();
+    await emit(confirmView());
+    const phrase = within(screen.getByTestId('confirm-phrase')).getByText(
+      COPY.confirm.phrase('Alex'),
+    );
+    expect(StyleSheet.flatten(phrase.props.style).fontFamily).toBe(fontFamilies.display);
+    const timer = screen.getByText(COPY.confirm.answerWithin('2:00'));
+    expect(StyleSheet.flatten(timer.props.style).fontFamily).toBe(fontFamilies.bodySemi);
+  });
+
+  it('keeps the phrase readable at 200 percent (not clipped by a line limit)', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(confirmView());
+    const phrase = screen.getByText(COPY.confirm.phrase('Alex'));
+    expect(phrase.props.numberOfLines).toBeUndefined();
+  });
+});
+
+describe('Allow screen look (mockup p-allow)', () => {
+  it('draws the partner tile, the headline and one card with the phone on one line', async () => {
+    await openRoute();
+    await emit(allowView());
+    expect(screen.getByTestId('avatar-partner', { includeHiddenElements: true })).toHaveTextContent(
+      'S',
+    );
+    expect(screen.queryByTestId('avatar-you', { includeHiddenElements: true })).toBeNull();
+    const card = within(screen.getByTestId('allow-card'));
+    expect(card.getByText(COPY.allow.theirPhone)).toBeTruthy();
+    expect(card.getByTestId('peer-line')).toHaveTextContent('Sam, Pixel 9');
+    expect(screen.getByText(COPY.allow.heading('Sam'))).toBeTruthy();
+  });
+
+  it('at 200 percent on iOS the system header is the only title row, the tile and label are gone, and the safety line and timer come before the sharing line', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(allowView());
+    expect(screen.getByTestId('native-header')).toBeTruthy();
+    expect(screen.queryByTestId('avatar-partner', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(COPY.allow.theirPhone)).toBeNull();
+    const text = allText();
+    const safety = text.indexOf(COPY.allow.safety('Sam'));
+    const timer = text.indexOf('This request expires');
+    expect(safety).toBeGreaterThan(-1);
+    expect(safety).toBeLessThan(timer);
+    expect(timer).toBeLessThan(text.indexOf(COPY.allow.sharing));
+  });
+});
+
 describe('header titles and large text (rerun problem G)', () => {
+  // Android draws the title in the page (iOS uses the system header, so it has no size to read).
+  const realOS = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+  });
+  afterEach(() => {
+    Platform.OS = realOS;
+  });
   const titleSize = (): number =>
     StyleSheet.flatten(screen.getByTestId('pairing-title').props.style).fontSize as number;
   // Drawn in full the title is the theme's `lg` step; at large text it is the `sm` step.

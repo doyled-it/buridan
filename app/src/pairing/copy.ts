@@ -222,6 +222,8 @@ export const COPY = {
   paired: {
     heading: (name: string) => `Paired with ${name}.`,
     theirPhone: 'Their phone',
+    /** Between the name and the model on the one-line card ("Sam, Pixel 9"). */
+    phoneJoin: ', ',
     phoneLine: (name: string, model: string) => `${name}, ${model}`,
     onItsWay: (name: string) =>
       `Your list is on its way to ${name}. You can keep using Buridan while it sends.`,
@@ -292,6 +294,11 @@ export const COPY = {
   },
   ended: {
     // The read-only copy after a verified tombstone (design 6.5, p-readonly).
+    // The banner draws the first sentence as its headline and the rest as its detail.
+    partnerEndedHeadline: (name: string, date: string) =>
+      `${name} ended the shared list on ${date}.`,
+    partnerEndedDetail: (count: number) =>
+      `This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
     partnerEnded: (name: string, date: string, count: number) =>
       `${name} ended the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
     // The copy the person left (design 6.5): their own words, so no "You can still look through it".
@@ -465,6 +472,9 @@ export const COPY = {
         ? 'Start a new, empty list'
         : `Start a new list with ${count} ${plural(count, 'idea', 'ideas')}`,
     // ---- the ended copies ----
+    leftBannerHeadline: (date: string) => `You left the shared list on ${date}.`,
+    leftBannerDetail: (count: number) =>
+      `This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
     leftBanner: (date: string, count: number) =>
       `You left the shared list on ${date}. This is a read-only copy of your ${count} ${plural(count, 'idea', 'ideas')}. You can still look through it.`,
     // ---- Add all and the earlier ideas screen (Task 30; owner to approve) ----

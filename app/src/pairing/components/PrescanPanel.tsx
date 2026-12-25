@@ -4,22 +4,36 @@
 // The body scrolls at large text and the two actions are pinned by the route's frame.
 
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
+import { PixelRatio, View } from 'react-native';
 import { Icon, type IconName } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
 import { COPY } from '../copy';
 
-function Point(p: { icon: IconName; text: string; detail: string; testID: string }): ReactElement {
+/** The row icons follow the text size (the mockup's large text draws them bigger), up to twice. */
+const ICON_BASE = 24;
+const ICON_SCALE_CAP = 2;
+
+function Point(p: {
+  icon: IconName;
+  text: string;
+  detail: string;
+  testID: string;
+  iconTestID: string;
+}): ReactElement {
   const theme = useTheme();
+  const size = Math.round(
+    ICON_BASE * Math.min(Math.max(PixelRatio.getFontScale(), 1), ICON_SCALE_CAP),
+  );
   return (
     <View
       testID={p.testID}
       style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'flex-start' }}
     >
       <View style={{ paddingTop: 2 }}>
-        <Icon name={p.icon} size={24} color={theme.colors.ink2} />
+        <Icon name={p.icon} size={size} color={theme.colors.ink2} testID={p.iconTestID} />
       </View>
       <View style={{ flex: 1, gap: theme.space[1] }}>
         <AppText variant="title">{p.text}</AppText>
@@ -38,24 +52,29 @@ export function PrescanPanel(p: { n: number }): ReactElement {
         {COPY.prescan.heading}
       </AppText>
       <AppText tone="ink2">{COPY.prescan.lead(p.n)}</AppText>
-      <Point
-        testID="prescan-partner"
-        icon="users"
-        text={COPY.prescan.startFromPartner}
-        detail={COPY.prescan.startFromPartnerDetail}
-      />
-      <Point
-        testID="prescan-copy"
-        icon="lock"
-        text={COPY.prescan.readOnlyCopy(p.n)}
-        detail={COPY.prescan.readOnlyCopyDetail}
-      />
-      <Point
-        testID="prescan-nothing-shared"
-        icon="shield-check"
-        text={COPY.prescan.nothingShared}
-        detail={COPY.prescan.nothingSharedDetail}
-      />
+      <Card testID="prescan-card" style={{ gap: theme.space[4] }}>
+        <Point
+          iconTestID="prescan-icon-partner"
+          testID="prescan-partner"
+          icon="users"
+          text={COPY.prescan.startFromPartner}
+          detail={COPY.prescan.startFromPartnerDetail}
+        />
+        <Point
+          iconTestID="prescan-icon-copy"
+          testID="prescan-copy"
+          icon="lock"
+          text={COPY.prescan.readOnlyCopy(p.n)}
+          detail={COPY.prescan.readOnlyCopyDetail}
+        />
+        <Point
+          iconTestID="prescan-icon-nothing-shared"
+          testID="prescan-nothing-shared"
+          icon="shield-check"
+          text={COPY.prescan.nothingShared}
+          detail={COPY.prescan.nothingSharedDetail}
+        />
+      </Card>
     </View>
   );
 }

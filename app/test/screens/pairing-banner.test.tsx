@@ -12,6 +12,7 @@ import { SpaceBanner } from '../../src/pairing/components/SpaceBanner';
 import { ideasLabelFilter, ideasQuery } from '../../src/ideas/use-ideas-list';
 import { COPY as IDEAS_COPY } from '../../src/ideas/copy';
 import { COPY } from '../../src/pairing/copy';
+import { fontFamilies } from '../../src/theme/fonts';
 import { formatDate } from '../../src/pairing/space-model';
 import { ThemeProvider } from '../../src/theme/theme';
 import { ToastHost } from '../../src/ui/ToastHost';
@@ -219,7 +220,15 @@ describe('the ended banners', () => {
     fake.setMode('readonly');
     fake.setEnded({ model: ideasModel(2), endedAtMs: BigInt(DEC_3), by: 'partner' });
     await renderWithSession(themed(<Ideas />), fake);
-    expect(screen.getByText(COPY.ended.partnerEnded('Alex', DEC_3_TEXT, 2))).toBeTruthy();
+    const headline = screen.getByText(COPY.ended.partnerEndedHeadline('Alex', DEC_3_TEXT));
+    expect(headline).toBeTruthy();
+    expect(headline.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ fontFamily: fontFamilies.bodySemi })]),
+    );
+    expect(screen.getByText(COPY.ended.partnerEndedDetail(2))).toBeTruthy();
+    expect(COPY.ended.partnerEnded('Alex', DEC_3_TEXT, 2)).toBe(
+      `${COPY.ended.partnerEndedHeadline('Alex', DEC_3_TEXT)} ${COPY.ended.partnerEndedDetail(2)}`,
+    );
     expect(screen.queryByText(IDEAS_COPY.extra.readOnly)).toBeNull();
     expect(screen.getByRole('button', { name: COPY.ended.startNewList })).toBeTruthy();
     expect(screen.getByRole('button', { name: COPY.ended.deleteCopy })).toBeTruthy();
@@ -233,7 +242,37 @@ describe('the ended banners', () => {
     fake.setMode('readonly');
     fake.setEnded({ model: ideasModel(1), endedAtMs: BigInt(DEC_3), by: 'self' });
     await renderWithSession(themed(<SpaceBanner />), fake);
-    expect(screen.getByText(COPY.extra.leftBanner(DEC_3_TEXT, 1))).toBeTruthy();
+    expect(screen.getByText(COPY.extra.leftBannerHeadline(DEC_3_TEXT))).toBeTruthy();
+    expect(screen.getByText(COPY.extra.leftBannerDetail(1))).toBeTruthy();
+    expect(COPY.extra.leftBanner(DEC_3_TEXT, 1)).toBe(
+      `${COPY.extra.leftBannerHeadline(DEC_3_TEXT)} ${COPY.extra.leftBannerDetail(1)}`,
+    );
+  });
+
+  it('on the list the banner sits above the search and filter chips and the buttons share one wrapping row', async () => {
+    const fake = createFakeSession({ mode: 'paired', partnerName: 'Alex' });
+    fake.setMode('readonly');
+    fake.setEnded({ model: ideasModel(2), endedAtMs: BigInt(DEC_3), by: 'partner' });
+    await renderWithSession(themed(<Ideas />), fake);
+    const ids: string[] = [];
+    const walk = (n: unknown): void => {
+      if (n === null || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(walk);
+      const node = n as { props?: { testID?: string }; children?: unknown };
+      if (node.props?.testID !== undefined) ids.push(node.props.testID);
+      walk(node.children);
+    };
+    walk(screen.toJSON());
+    expect(ids).toContain('space-banner');
+    expect(ids.indexOf('space-banner')).toBeLessThan(ids.indexOf('search-input'));
+    const row = [screen.getByTestId('space-banner-actions').props.style]
+      .flat(3)
+      .reduce((a, s) => ({ ...a, ...(s ?? {}) }), {});
+    expect(row.flexDirection).toBe('row');
+    expect(row.flexWrap).toBe('wrap');
+    const start = screen.getByRole('button', { name: COPY.ended.startNewList });
+    const style = [start.props.style].flat(3).reduce((a, s) => ({ ...a, ...(s ?? {}) }), {});
+    expect(style.minHeight).toBeGreaterThanOrEqual(44);
   });
 
   it('Start a new list and Delete this copy go to the reserved ended route (Tasks 28 and 29)', async () => {

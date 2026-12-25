@@ -1,9 +1,9 @@
 // The joiner's states after a scan (Task 22): waiting, check, paired and start over, through the real
 // join route and a hand-driven pairing port. The inviter's failed wording is checked on the invite route.
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, Alert, AppState } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, StyleSheet } from 'react-native';
 import type { AlertButton } from 'react-native';
 import Invite from '../../src/app/pair/invite';
 import Join from '../../src/app/pair/join';
@@ -163,6 +163,32 @@ describe('check', () => {
     expect(announceSpy).toHaveBeenCalledWith('Alex still has to confirm.');
   });
 
+  it('draws the pair above the headline, the card and the nothing-shared line (mockup p-check)', async () => {
+    await open();
+    await emit({ kind: 'check', inviterName: 'Alex' });
+    const any = { includeHiddenElements: true } as const;
+    expect(screen.getByTestId('avatar-you', any)).toHaveTextContent('S');
+    expect(screen.getByTestId('avatar-partner', any)).toHaveTextContent('A');
+    expect(screen.getByTestId('pair-avatars', any).props.accessibilityElementsHidden).toBe(true);
+    expect(screen.getByText('Paired with Alex.')).toBeTruthy();
+    const card = within(screen.getByTestId('check-card'));
+    expect(card.getByText('Alex still has to confirm.')).toBeTruthy();
+    expect(card.getByText(COPY.extra.checkWillLook('Alex'))).toBeTruthy();
+    expect(screen.getByText(COPY.extra.checkNothingShared('Alex'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: COPY.check.cancel })).toBeTruthy();
+    const body = StyleSheet.flatten(screen.getByTestId('check-body').props.style);
+    expect(body.justifyContent).toBe('center');
+  });
+
+  it('drops the pair at 200 percent text and keeps the headline and the card', async () => {
+    mockFontScale(2);
+    await open();
+    await emit({ kind: 'check', inviterName: 'Alex' });
+    expect(screen.queryByTestId('pair-avatars', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByText('Paired with Alex.')).toBeTruthy();
+    expect(screen.getByText('Alex still has to confirm.')).toBeTruthy();
+  });
+
   it('shows the inviter name sanitised', async () => {
     await open();
     await emit({ kind: 'check', inviterName: 'Al‮ex\u0007' });
@@ -200,8 +226,22 @@ describe('start over', () => {
     expect(screen.getByText(primary)).toBeTruthy();
     const buttons = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
     expect(buttons.filter((n) => n === COPY.startOver.startOver)).toHaveLength(1);
-    expect(buttons.filter((n) => n !== COPY.startOver.startOver)).toEqual([COPY.extra.close]);
+    expect(buttons.filter((n) => n !== COPY.startOver.startOver)).toEqual([
+      COPY.extra.close,
+      COPY.startOver.cancel,
+    ]);
+    expect(screen.getByText(COPY.startOver.heading)).toBeTruthy();
+    expect(screen.getByTestId('startover-icon-tile')).toBeTruthy();
     expect(focusSpy).toHaveBeenCalledWith(handleOf('startover-message'));
+  });
+
+  it('Cancel does what Close does and the generic reason does not double the headline', async () => {
+    await open();
+    await emit({ kind: 'failed', reason: 'second_party_alarm' });
+    expect(screen.getByText(COPY.startOver.body)).toBeTruthy();
+    expect(screen.queryByText(/Pairing did not finish\. Nothing/)).toBeNull();
+    await press(COPY.startOver.cancel);
+    expect(mockBack).toHaveBeenCalled();
   });
 
   it('the joiner reasons read as the design table says', async () => {
