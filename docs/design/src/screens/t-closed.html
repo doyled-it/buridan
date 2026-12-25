@@ -1,0 +1,30 @@
+{{status}}
+{{nav title="Eat" lead="close"}}
+<main class="page notabs nobar">
+<div class="scroll">
+{{#v:partner}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam called it off.</h1></div><p class="muted" style="margin-top:8px">No pick tonight. Nothing was lost, and the ideas are all still there.</p></header>
+{{/v}}
+{{#v:mine}}
+  <header><div class="headrow"><span class="kindico">{{icon:moon}}</span><h1 class="display h1" style="margin:0">Not tonight.</h1></div><p class="muted" style="margin-top:8px">You closed this one. Start another whenever you like.</p></header>
+{{/v}}
+{{#v:quiet}}
+  <header><div class="headrow"><span class="kindico">{{icon:hourglass}}</span><h1 class="display h1" style="margin:0">This one timed out.</h1></div><p class="muted" style="margin-top:8px">Nobody moved for a day, so it closed on its own.</p></header>
+{{/v}}
+{{#v:superseded}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam started this first.</h1></div><p class="muted" style="margin-top:8px">You both started an Eat decision at the same time. Sam's is the one that counts. Open it to join in.</p></header>
+{{/v}}
+{{#v:exhausted}}
+  <header><div class="headrow"><span class="kindico">{{icon:ban}}</span><h1 class="display h1" style="margin:0">Nothing landed.</h1></div><p class="muted" style="margin-top:8px">You turned down every idea. Loosen the conditions or add a few more, then try again.</p></header>
+{{/v}}
+{{#v:update}}
+  <header><div class="headrow"><span class="kindico">{{icon:refresh-cw}}</span><h1 class="display h1" style="margin:0">Needs an update.</h1></div><p class="muted" style="margin-top:8px">Sam started this with a way of deciding this version of Buridan does not have yet. Update the app to join in.</p></header>
+{{/v}}
+  <div style="display:flex;flex-direction:column;gap:4px;margin-top:auto">
+  {{#v:superseded}}<button class="btn btn-primary">Open Sam's decision</button>{{/v}}
+  {{#nv:superseded}}{{#nv:update}}<button class="btn btn-primary">{{icon:scissors}}Start another</button>{{/nv}}{{/nv}}
+  {{#v:update}}<button class="btn btn-primary">Update Buridan</button>{{/v}}
+  <button class="btn btn-quiet">Back to Tonight</button></div>
+</div>
+</main>
+{{homebar}}
