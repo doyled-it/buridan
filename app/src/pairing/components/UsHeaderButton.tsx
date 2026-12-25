@@ -4,13 +4,14 @@
 // back to it when the sheet closes (`buttonRef`, `onOpen`).
 
 import { useEffect, useRef, useState, type ReactElement, type Ref } from 'react';
-import { Pressable, View, type HostInstance } from 'react-native';
+import { Platform, Pressable, View, type HostInstance } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Icon } from '../../icons/Icon';
 import { useTheme } from '../../theme/theme';
 import { COPY } from '../copy';
 import { usNeedsAttention, US_ROUTES } from '../us-model';
 import { useUsSnapshot } from '../us-session';
+import { HeaderAvatars, initialOf } from './HeaderAvatars';
 
 /** A second tap inside this time does not open a second sheet. */
 const REOPEN_GUARD_MS = 800;
@@ -48,7 +49,12 @@ export function UsHeaderButton(p: {
   onOpen?: () => void;
 }): ReactElement {
   const theme = useTheme();
-  const attention = usNeedsAttention(useUsSnapshot());
+  const snapshot = useUsSnapshot();
+  const attention = usNeedsAttention(snapshot);
+  // Android shows the pair (you, then your partner) once paired; iOS keeps its system header item, and a
+  // solo phone has no partner to show.
+  const mine = initialOf(snapshot.selfName);
+  const theirs = snapshot.partner === null ? null : initialOf(snapshot.partner.name);
   const [focused, setFocused] = useState(false);
   const press = useOpenUs(p.onOpen);
 
@@ -79,7 +85,11 @@ export function UsHeaderButton(p: {
           : { outlineWidth: 0 }),
       })}
     >
-      <Icon name="users" size={24} color={theme.colors.ink} />
+      {Platform.OS === 'android' && mine !== null && theirs !== null ? (
+        <HeaderAvatars self={mine} partner={theirs} />
+      ) : (
+        <Icon name="users" size={24} color={theme.colors.ink} />
+      )}
       {attention ? (
         <View
           testID="us-badge"

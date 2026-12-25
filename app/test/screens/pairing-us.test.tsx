@@ -303,6 +303,39 @@ describe('the avatars button', () => {
     expect(mockPush.mock.calls.filter((c) => c[0] === '/us')).toHaveLength(1);
   });
 
+  it('on Android a paired phone shows the A and S avatars, keeps its name and the badge, and solo keeps the icon', async () => {
+    const fake = createFakeSession({ mode: 'paired', selfName: 'Sam', partnerName: 'Alex' });
+    await renderWithSession(themed(<Tonight />), fake);
+    expect(
+      within(screen.getByTestId('us-avatar-self', { hidden: true })).getByText('S', {
+        hidden: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('us-avatar-partner', { hidden: true })).getByText('A', {
+        hidden: true,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Us' })).toBeTruthy();
+    await act(async () => fake.setNotices([{ code: 'update_required' }]));
+    expect(screen.getByRole('button', { name: 'Us, needs attention' })).toBeTruthy();
+    expect(screen.getByTestId('us-badge')).toBeTruthy();
+    expect(screen.getByTestId('us-avatar-partner', { hidden: true })).toBeTruthy();
+  });
+
+  it('solo on Android and paired on iOS show the people icon, not the avatars', async () => {
+    await renderWithSession(themed(<Tonight />), createFakeSession({ mode: 'solo' }));
+    expect(screen.queryByTestId('us-avatar-self', { hidden: true })).toBeNull();
+    expect(screen.getAllByTestId('svg-path', { hidden: true }).length).toBeGreaterThan(0);
+    await act(async () => screen.unmount());
+    Platform.OS = 'ios';
+    await renderWithSession(
+      themed(<Tonight />),
+      createFakeSession({ mode: 'paired', partnerName: 'Alex' }),
+    );
+    expect(screen.queryByTestId('us-avatar-self', { hidden: true })).toBeNull();
+  });
+
   it('a quick second tap opens the sheet once', async () => {
     await renderWithSession(themed(<Tonight />), createFakeSession());
     const button = screen.getByRole('button', { name: 'Us' });
