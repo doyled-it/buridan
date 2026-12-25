@@ -33,14 +33,15 @@ If the Mac's address changes before the phone check, the dev builds must be rebu
 | Android dev-relay APK | `app/.scratch/pairing-dev/buridan.apk` | 41,029,074 bytes | `324c366f992797c6f432048cabc98fd0da72397b62b34a6df365ab0e1f57cdfa` |
 | iOS simulator app (dev relay) | `app/.scratch/pairing-ios/dd/Build/Products/Release-iphonesimulator/Buridan.app` | 48 MB | not recorded |
 
-Builds for the rerun (2026-12-24, from `c7c9267` on `feat/pairing-screens`, which includes the app
-icon from main; both are `--dev-relay` builds with the relay on `http://<the Mac's LAN address>:8790`
-from the environment). They replace the older dev builds above.
+Builds for the second rerun (2026-12-24, from `9fe8ad9` on `feat/pairing-screens`, carrying round 2
+fixes A to G; both are `--dev-relay` builds with the relay on `http://<the Mac's LAN address>:8790`
+from the environment). They replace the older dev builds above. The iOS build was made build-only
+(nothing was installed on the booted simulator); `feat/db-scrub` carries the same code by merge.
 
 | Build | Path | Size | SHA-256 |
 |---|---|---|---|
-| Android dev-relay APK | `app/.scratch/android-dev/buridan.apk` | 41,673,085 bytes | `e76346e2b57ffdb31f2cf5e1ae01e4020be8290f27fbc0528d75c189760ec29d` |
-| iOS simulator app (dev relay) | `app/.scratch/ios-dev/dd/Build/Products/Release-iphonesimulator/Buridan.app` | 48 MB | `c2057f7c057f3b8e063803adbd96b3c5715148fc51cb65d1afed081158f5b7a1` (SHA-256 of the sorted per-file SHA-256 list of the app folder) |
+| Android dev-relay APK | `app/.scratch/android-r2/buridan.apk` | 41,685,325 bytes | `a7628769f5d3dbbc05151fc48cba11cce87d49837e90775c6f91e3fe9c25ed61` |
+| iOS simulator app (dev relay) | `app/.scratch/ios-r2/app/Buridan.app` | 48 MB | `48df677a6f58d112c53e760e53120b583f17e84a23213e1340d7efc303680dd1` (SHA-256 of the sorted per-file SHA-256 list of the app folder) |
 
 The Android build script's manifest check passed with the new telemetry rule, and `aapt dump xmltree`
 on the APK shows no `TransportBackendDiscovery` (the job scheduler service and the alarm receiver stay).
