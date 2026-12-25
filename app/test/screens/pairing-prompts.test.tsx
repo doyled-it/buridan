@@ -5,7 +5,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Platform, StyleSheet } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import Invite from '../../src/app/pair/invite';
 import { AllowPrompt } from '../../src/pairing/components/AllowPrompt';
@@ -632,6 +632,14 @@ describe('the prompt components', () => {
 });
 
 describe('header titles and large text (rerun problem G)', () => {
+  // Android draws the title in the page (iOS uses the system header, so it has no size to read).
+  const realOS = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+  });
+  afterEach(() => {
+    Platform.OS = realOS;
+  });
   const titleSize = (): number =>
     StyleSheet.flatten(screen.getByTestId('pairing-title').props.style).fontSize as number;
   // Drawn in full the title is the theme's `lg` step; at large text it is the `sm` step.
