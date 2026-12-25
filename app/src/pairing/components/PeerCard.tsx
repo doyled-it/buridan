@@ -34,6 +34,12 @@ export function PeerCard(p: {
   model: string | null;
   /** Told when the long press opens the full text. */
   onLongPress?: () => void;
+  /**
+   * `stack` (the Us sheet): the name, then the model under it. `line` (Allow and the paired screen): one
+   * line, "name, model"; `strong` draws it in the display face (Allow), otherwise it is quiet.
+   */
+  layout?: 'stack' | 'line';
+  strong?: boolean;
 }): ReactElement {
   const theme = useTheme();
   const win = useWindowDimensions();
@@ -81,13 +87,43 @@ export function PeerCard(p: {
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <AppText testID="peer-name" style={{ fontFamily: fontFamilies.bodyBold }}>
-          {shown(name)}
-        </AppText>
-        {modelText === null ? null : (
-          <AppText testID="peer-model" tone="ink2">
-            {shown(modelText)}
+        {p.layout === 'line' ? (
+          <AppText
+            testID="peer-line"
+            variant={p.strong === true ? 'title' : 'body'}
+            tone={p.strong === true ? 'ink' : 'ink2'}
+          >
+            <AppText
+              testID="peer-name"
+              variant={p.strong === true ? 'title' : 'body'}
+              tone={p.strong === true ? 'ink' : 'ink2'}
+            >
+              {shown(name)}
+            </AppText>
+            {modelText === null ? null : (
+              <>
+                {COPY.paired.phoneJoin}
+                <AppText
+                  testID="peer-model"
+                  variant={p.strong === true ? 'title' : 'body'}
+                  tone={p.strong === true ? 'ink' : 'ink2'}
+                >
+                  {shown(modelText)}
+                </AppText>
+              </>
+            )}
           </AppText>
+        ) : (
+          <>
+            <AppText testID="peer-name" style={{ fontFamily: fontFamilies.bodyBold }}>
+              {shown(name)}
+            </AppText>
+            {modelText === null ? null : (
+              <AppText testID="peer-model" tone="ink2">
+                {shown(modelText)}
+              </AppText>
+            )}
+          </>
         )}
       </Pressable>
       <Modal
