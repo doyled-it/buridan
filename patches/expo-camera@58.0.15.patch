@@ -1,0 +1,55 @@
+diff --git a/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+index a676d64e853b96fc838ea27165cf265929df91a1..afd37131b8c392e98f6abc3071903eb3d4ef7cae 100644
+--- a/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
++++ b/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+@@ -13,7 +13,6 @@ import android.os.Bundle
+ import android.os.SystemClock
+ import android.util.Log
+ import android.util.Size
+-import android.view.OrientationEventListener
+ import android.view.Surface
+ import android.view.View
+ import android.view.ViewGroup
+@@ -102,26 +101,6 @@ class ExpoCameraView(
+   private val currentActivity
+     get() = appContext.throwingActivity as AppCompatActivity
+ 
+-  private val orientationEventListener by lazy {
+-    object : OrientationEventListener(appContext.throwingActivity) {
+-      override fun onOrientationChanged(orientation: Int) {
+-        if (orientation == ORIENTATION_UNKNOWN) {
+-          return
+-        }
+-
+-        val rotation = when (orientation) {
+-          in 45 until 135 -> Surface.ROTATION_270
+-          in 135 until 225 -> Surface.ROTATION_180
+-          in 225 until 315 -> Surface.ROTATION_90
+-          else -> Surface.ROTATION_0
+-        }
+-
+-        imageAnalysisUseCase?.targetRotation = rotation
+-        imageCaptureUseCase?.targetRotation = rotation
+-      }
+-    }
+-  }
+-
+   var camera: Camera? = null
+   private var activeRecording: Recording? = null
+ 
+@@ -864,7 +843,6 @@ class ExpoCameraView(
+   override fun getPreviewSizeAsArray() = intArrayOf(previewView.width, previewView.height)
+ 
+   init {
+-    orientationEventListener.enable()
+     previewView.setOnHierarchyChangeListener(object : OnHierarchyChangeListener {
+       override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+       override fun onChildViewAdded(parent: View?, child: View?) {
+@@ -895,7 +873,6 @@ class ExpoCameraView(
+   }
+ 
+   fun cleanupCamera() {
+-    orientationEventListener.disable()
+     cancelCoroutineScope()
+     cameraProvider?.unbindAll()
+     releaseBarcodeAnalyzer()
