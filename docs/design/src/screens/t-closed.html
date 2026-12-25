@@ -22,8 +22,11 @@
 {{/v}}
   <div style="display:flex;flex-direction:column;gap:4px;margin-top:auto">
   {{#v:superseded}}<button class="btn btn-primary">Open Sam's decision</button>{{/v}}
-  {{#nv:superseded}}{{#nv:update}}<button class="btn btn-primary">{{icon:scissors}}Start another</button>{{/nv}}{{/nv}}
   {{#v:update}}<button class="btn btn-primary">Update Buridan</button>{{/v}}
+  {{#v:partner}}<button class="btn btn-primary">{{icon:scissors}}Start another</button>{{/v}}
+  {{#v:mine}}<button class="btn btn-primary">{{icon:scissors}}Start another</button>{{/v}}
+  {{#v:quiet}}<button class="btn btn-primary">{{icon:scissors}}Start another</button>{{/v}}
+  {{#v:exhausted}}<button class="btn btn-primary">{{icon:scissors}}Start another</button>{{/v}}
   <button class="btn btn-quiet">Back to Tonight</button></div>
 </div>
 </main>

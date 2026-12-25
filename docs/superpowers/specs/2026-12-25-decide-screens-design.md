@@ -71,7 +71,8 @@ Anti-goals (a build that does these has failed even if it works)
 
 Every decision event is authored by the device slot (`rec.at.by`: slot 0 for solo
 and the inviter, slot 1 for the joiner). A cut is accepted once per device per
-round, and `pick`, `accept` and `reject` are checked against the author's slot.
+round, and `pick` is checked against the author (the picker, or not the starter
+for you choose). `suggest`, `accept` and `reject` check no author.
 So "pass the phone to your partner" cannot run on core as built, and the
 `b-handoff` mockup is dropped for v0.1 (the file stays as a record). A one-phone
 mode is proposed as a v0.2 issue (section 12). It needs a seat field on moves
@@ -94,8 +95,8 @@ adapter next to the ideas one:
   Same pattern as `IdeasSession`: wraps once (WeakMap), bumps its own `version`
   on every notification, caches one `Snapshot` per version, folds write results
   into `WriteOutcome`, turns `bigint` and `nowMs` into numbers.
-- Snapshot adds: `decisions: DecisionCard[]` (open ones, one per kind at most,
-  newest first), `byId(id): DecisionScreenState | null`, `nextPicker`, `history`
+- Snapshot adds: `decisions: DecisionCard[]` (open ones, one per kind plus any paused
+  ones, newest first), `byId(id): DecisionScreenState | null`, `nextPicker`, `history`
   (from `historyView`), `defaults` (`defaultMethod`, `defaultOptionCount`),
   `pairing: 'solo' | 'paired'`, `editable`, `notice`.
 - Actions: `start`, `cut`, `uncut`, `pick`, `pass`, `swapRequest`, `swapAccept`,
@@ -185,16 +186,32 @@ full screen). Tapping or dismissing marks it seen.
 ### 4.3 Open decisions (mockup `t-resume`)
 
 One card per open decision, newest first, at most four. Each card: kind icon,
-"Eat, blind cut", one status line from `waitingOn`, and one button:
+a title ("Eat, blind cut"), one status line and one button, both from the
+method and who is in `waitingOn`:
 
-| Who is `waitingOn` | Status line | Button |
-| --- | --- | --- |
-| me | "Sam is in. Your cut is next." (varies by phase, table in 5.1) | the move ("Make your cut", "Pick one", "Answer Sam") |
-| partner | "Your cut is in. Waiting for Sam." | "Open" |
-| both | "You are both cutting." | "Make your cut" |
+| Method and phase | Waiting on | Status line | Button |
+| --- | --- | --- | --- |
+| Blind cut, cutting | me | "{name} is in. Your cut is next." | Make your cut |
+| Blind cut, cutting | partner | "Your cut is in. Waiting for {name}." | Open |
+| Blind cut, cutting | both | "You are both cutting." | Make your cut |
+| Blind cut or cut and pick, picking | me | "You pick." | Pick one |
+| Blind cut or cut and pick, picking | partner | "{name} is picking." | Open |
+| Cut and pick, cutting | me | "{name} cut. Your turn." | Make your cut |
+| Cut and pick, cutting | partner | "{name} is cutting." | Open |
+| Surprise me, suggested | me (answering) | "{name} suggests something." | Answer {name} |
+| Surprise me, suggested or suggesting | partner | "Waiting for {name}." | Open |
+| You choose, handed | me | "{name} handed these over." | Choose |
+| You choose, handed | partner | "{name} is choosing." | Open |
+| Any, swap requested of me | me | "{name} would like to pick." | Open |
 
 A decision whose `aheadMs > 0` shows "Paused. The dates on your phones disagree."
-and a button "See why" (section 7.5). It never blocks Start.
+and a button "See why" (section 7.5). It never blocks Start. After "Start a new one" the paused decision and the new
+one are more than 24 hours apart in event time, so neither supersedes the other
+and two decisions of that kind are open. The card list is therefore "one open per
+kind, plus any paused ones"; a paused card always shows, under the new one. It
+leaves by itself when real time passes its date and 24 hours go by (quiet close).
+"Not tonight" on it stays disabled until the clocks agree, because core refuses a
+close while the decision is ahead.
 
 ### 4.4 Conditions and method sheets (mockups `t-conditions`, `t-method`)
 
@@ -251,7 +268,11 @@ Only `partnerHasCut` does.
 Alternating cuts with the picker cutting last. With three options the non-picker
 cuts first. The mover sees the same cut cards as blind cut (cuts are public here),
 the waiter sees the struck option with "Cut by Sam". The pick holder, before any
-cut, sees "Pass it to Sam" if `canPass`. Undo applies to the latest cut while the
+cut, sees "Pass it to Sam" if `canPass`. With an odd option count the non-picker
+cuts first, so the holder's pre-cut screen is a wait screen (the wait layout of `t-cutpick`, seen from the holder's phone, plus the quiet pass button; the mockup shows the other phone's view):
+the pass button sits on it while Sam is cutting, and goes away when the first
+cut lands (core's `pickerMayChange` is true only before any cut). With an even
+count the holder cuts first and sees it on the cut screen. Undo applies to the latest cut while the
 partner has not moved (the same `uncut` rule, section 6). The last cut ends the
 decision and shows the result with "You cut last" as the sub line.
 
@@ -291,8 +312,8 @@ choosing for pointer purposes (core rule), so the next pick moves.
 
 Pass (`pass`): the pick holder, once per decision, never twice in a row across
 decisions (owner rule 2026-12-09, enforced by core; `canPass` carries it). Shown
-as a quiet button, "Pass it to Sam", at the first moment the holder acts (before
-any cut in cut and pick, before the pick in blind cut). A disabled pass is
+as a quiet button, "Pass it to Sam", on the holder's screen until the first cut
+in cut and pick (a wait screen can carry it), and until the pick in blind cut. A disabled pass is
 hidden, not greyed with no reason; the one case that needs a reason is "You
 passed last time, so this one is yours." shown as a sub line when the holder
 just used a pass on the previous decision.
@@ -364,6 +385,12 @@ What changes, exactly:
   `decisionView` flag `canUncut`. `core/src/payloads.ts` needs no change:
   `isDecisionEventType` already covers 0x0301 to 0x03FF and `KNOWN_OP_TYPES`
   already holds the whole range.
+- Read-side additions with no wire effect, needed by the screens: `canUncut` on
+  `decisionView`, and `supersededBy` (the id of the decision that closed this one
+  as superseded) on `DecisionState` and the view, recorded where `openAt` sets
+  the supersede. Without it the superseded screen cannot name which decision to
+  open. If that decision is no longer open when the button is tapped it opens
+  as the read-only result or closed screen.
 - Specs: `2026-12-09-core-deciding.md` gains one row in the events table and a
   paragraph on ordering. `2026-12-09-core-data-model.md` (rows for 0x0300 and
   0x0301 to 0x03FF) and `2026-12-09-sync-protocol.md` section 4 (the registry
@@ -507,7 +534,9 @@ Behaviour (design 7.6: only your move, never reminders):
   partner in `waitingOn` and not me. That covers: my cut (partner still to cut),
   the pick handed to the partner, a suggestion for them to answer, a hand-over, a
   swap request to the picker, and my close of a decision the partner started
-  (design 7.6). Proposed fourth, for the owner (D5): the decision reaching a
+  (design 7.6; a close leaves `waitingOn` empty, so this is its own rule, "the
+  decision just closed and the partner started it or had a move pending", not
+  the `waitingOn` test). Proposed fourth, for the owner (D5): the decision reaching a
   result while the partner waited on me.
 - Never: undo, reveal for the person who just made the last move, anything while
   the partner is connected (the relay sends the frame instead), history.
@@ -627,7 +656,7 @@ changes are the owner's through root.
 | F-014 | Invite screen does not say to keep it open | `pairing-polish` | Wording. |
 | F-015 | Invite flow assumes both people are together | `pairing-polish` | Wording and the remote path. |
 | F-016 | Nothing tells the setup person how the partner gets in | Folded and `pairing-polish` | The Tonight invite card names the action; the invite screen's own wording is `pairing-polish`. |
-| F-017 | "Read-only copy" unexplained, only 23 ideas mocked | `pairing-polish` | Wording. Decide screens add a read-only Tonight (7.4) using the same sentence. |
+| F-017 | "Read-only copy" unexplained, only 23 ideas mocked | `pairing-polish` | Wording of the join screen's "read-only copy" (the joiner's existing ideas). Section 7.4 is a different case (a lost or read-only device copy) and must not reuse that sentence. |
 | F-018 | Tonight and History are placeholders sharing one sentence | Folded | Both become real screens; `PlaceholderScreen` and `COPY.extra.pickingLater` are deleted. |
 
 Proposed new issue `ideas-polish` (v0.1): F-002, F-004 (the Ideas empty state), F-006,
@@ -716,6 +745,16 @@ All strings, for `COPY.decide` in `app/src/ideas/copy.ts`. No em dashes, no emoj
 | card.myWait | Your cut is in. Waiting for {name}. |
 | card.bothCutting | You are both cutting. |
 | card.open | Open |
+| card.youPick | You pick. |
+| card.partnerPicking | {name} is picking. |
+| card.pickOne | Pick one |
+| card.theirCut | {name} cut. Your turn. |
+| card.partnerCutting | {name} is cutting. |
+| card.suggests | {name} suggests something. |
+| card.answer | Answer {name} |
+| card.waitingFor | Waiting for {name}. |
+| card.handed | {name} handed these over. |
+| card.choose | Choose |
 | card.makeCut | Make your cut |
 | conditions.title | Conditions |
 | conditions.presets | Presets |
@@ -893,4 +932,19 @@ ships a decision, and not after.
 
 ## 20. Independent review
 
-Recorded after the Opus 4.8 review rounds.
+One round by an Opus 4.8 reviewer at medium effort (a nested Orca worker, findings
+only). It found 8 issues, no blockers, and confirmed the core claims for `uncut`
+(no payload, vector or relay change), the older-client behaviour, the solo Surprise me
+run, clock-behind, the push limits and the hidden partner cut. All 8 were right and
+are fixed in this version. A second round was not needed.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| 1 | Section 2 said accept and reject are author checked (false, contradicted 5.3) | Section 2 now says only `cut` and `pick` are author bound |
+| 2 | Resume card status lines existed only for blind cut | 4.3 has a full method by phase table; copy keys added in section 16 |
+| 3 | In cut and pick with an odd count the holder cannot pass at their own turn | 5.2 and 5.5 say the pass button sits on the holder's wait screen until the first cut |
+| 4 | Superseded screen had no id of the rival decision | Section 6 adds a read-side `supersededBy` and `canUncut`, with the fallback when the rival is closed |
+| 5 | Push hint on close never satisfied the `waitingOn` test | Section 9 makes close its own hint rule |
+| 6 | One open per kind hid the paused card that 7.5 shows | Section 3 and 7.5 now say "one per kind plus any paused ones" and how a paused card leaves |
+| 7 | `t-closed` partner mockup leaked template markers | Template fixed and re-rendered |
+| 8 | F-017 row mixed two meanings of "read-only copy" | Triage row now keeps them apart |
