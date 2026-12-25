@@ -12,6 +12,7 @@ import { AllowPrompt } from '../../src/pairing/components/AllowPrompt';
 import { ConfirmPrompt } from '../../src/pairing/components/ConfirmPrompt';
 import { InvitePrompts } from '../../src/pairing/components/InvitePrompts';
 import { COPY } from '../../src/pairing/copy';
+import { fontFamilies } from '../../src/theme/fonts';
 import { PairingProvider } from '../../src/pairing/pairing-port';
 import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { ToastHost } from '../../src/ui/ToastHost';
@@ -628,6 +629,27 @@ describe('the prompt components', () => {
     await openRoute();
     await emit(allowView('N'.repeat(200)));
     expect(screen.getAllByRole('button').length).toBe(3);
+  });
+});
+
+describe('Confirm screen look (mockup p-confirm)', () => {
+  it('draws the phrase in the display face inside a card, with the timer semibold', async () => {
+    await openRoute();
+    await emit(confirmView());
+    const phrase = within(screen.getByTestId('confirm-phrase')).getByText(
+      COPY.confirm.phrase('Alex'),
+    );
+    expect(StyleSheet.flatten(phrase.props.style).fontFamily).toBe(fontFamilies.display);
+    const timer = screen.getByText(COPY.confirm.answerWithin('2:00'));
+    expect(StyleSheet.flatten(timer.props.style).fontFamily).toBe(fontFamilies.bodySemi);
+  });
+
+  it('keeps the phrase readable at 200 percent (not clipped by a line limit)', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(confirmView());
+    const phrase = screen.getByText(COPY.confirm.phrase('Alex'));
+    expect(phrase.props.numberOfLines).toBeUndefined();
   });
 });
 
