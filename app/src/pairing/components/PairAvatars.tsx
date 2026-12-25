@@ -82,3 +82,17 @@ export function PairAvatars(p: {
     </View>
   );
 }
+
+/** The partner's tile alone (the Allow screen, before there is a pair). */
+export function PartnerAvatar(p: { name: string; size?: number }): ReactElement {
+  return (
+    <View
+      testID="partner-avatar"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ alignSelf: 'flex-start' }}
+    >
+      <PairAvatar who="partner" name={p.name} size={p.size} />
+    </View>
+  );
+}

@@ -3,7 +3,7 @@
 // 2:00 timer, and a stale prompt never answering a new request. Most tests drive the real invite route
 // over a fake pairing session; the last group renders the prompts alone for the timer and the seam.
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Platform, StyleSheet } from 'react-native';
 import type { AppStateStatus } from 'react-native';
@@ -628,6 +628,36 @@ describe('the prompt components', () => {
     await openRoute();
     await emit(allowView('N'.repeat(200)));
     expect(screen.getAllByRole('button').length).toBe(3);
+  });
+});
+
+describe('Allow screen look (mockup p-allow)', () => {
+  it('draws the partner tile, the headline and one card with the phone on one line', async () => {
+    await openRoute();
+    await emit(allowView());
+    expect(screen.getByTestId('avatar-partner', { includeHiddenElements: true })).toHaveTextContent(
+      'S',
+    );
+    expect(screen.queryByTestId('avatar-you', { includeHiddenElements: true })).toBeNull();
+    const card = within(screen.getByTestId('allow-card'));
+    expect(card.getByText(COPY.allow.theirPhone)).toBeTruthy();
+    expect(card.getByTestId('peer-line')).toHaveTextContent('Sam, Pixel 9');
+    expect(screen.getByText(COPY.allow.heading('Sam'))).toBeTruthy();
+  });
+
+  it('at 200 percent on iOS the system header is the only title row, the tile and label are gone, and the safety line and timer come before the sharing line', async () => {
+    mockFontScale(2);
+    await openRoute();
+    await emit(allowView());
+    expect(screen.getByTestId('native-header')).toBeTruthy();
+    expect(screen.queryByTestId('avatar-partner', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(COPY.allow.theirPhone)).toBeNull();
+    const text = allText();
+    const safety = text.indexOf(COPY.allow.safety('Sam'));
+    const timer = text.indexOf('This request expires');
+    expect(safety).toBeGreaterThan(-1);
+    expect(safety).toBeLessThan(timer);
+    expect(timer).toBeLessThan(text.indexOf(COPY.allow.sharing));
   });
 });
 
