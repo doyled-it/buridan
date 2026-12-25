@@ -222,6 +222,8 @@ export const COPY = {
   paired: {
     heading: (name: string) => `Paired with ${name}.`,
     theirPhone: 'Their phone',
+    /** Between the name and the model on the one-line card ("Sam, Pixel 9"). */
+    phoneJoin: ', ',
     phoneLine: (name: string, model: string) => `${name}, ${model}`,
     onItsWay: (name: string) =>
       `Your list is on its way to ${name}. You can keep using Buridan while it sends.`,
