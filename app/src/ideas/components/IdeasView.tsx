@@ -299,6 +299,9 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
       })
     : null;
 
+  // Above the search and the filter chips, below the title (mockup p-readonly).
+  const banner = <SpaceBanner readOnly={caps.notice === 'read_only'} />;
+
   const header = (
     <View style={{ gap: theme.space[3], paddingBottom: theme.space[3] }}>
       {tab && !iosHeader ? (
@@ -342,6 +345,7 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
           </View>
         </View>
       ) : null}
+      {banner}
       {searchBar}
       {tab && !listEmpty ? (
         <FilterBar
@@ -436,7 +440,6 @@ export function IdeasView({ variant }: { variant: 'tab' | 'search' }): ReactElem
         captions={captions}
         bottomInset={fab === null ? 0 : FAB_HEIGHT + FAB_MARGIN}
         header={header}
-        banner={<SpaceBanner readOnly={caps.notice === 'read_only'} />}
         empty={empty}
         onEdit={edit}
         onDelete={remove}

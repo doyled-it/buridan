@@ -200,8 +200,22 @@ describe('start over', () => {
     expect(screen.getByText(primary)).toBeTruthy();
     const buttons = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
     expect(buttons.filter((n) => n === COPY.startOver.startOver)).toHaveLength(1);
-    expect(buttons.filter((n) => n !== COPY.startOver.startOver)).toEqual([COPY.extra.close]);
+    expect(buttons.filter((n) => n !== COPY.startOver.startOver)).toEqual([
+      COPY.extra.close,
+      COPY.startOver.cancel,
+    ]);
+    expect(screen.getByText(COPY.startOver.heading)).toBeTruthy();
+    expect(screen.getByTestId('startover-icon-tile')).toBeTruthy();
     expect(focusSpy).toHaveBeenCalledWith(handleOf('startover-message'));
+  });
+
+  it('Cancel does what Close does and the generic reason does not double the headline', async () => {
+    await open();
+    await emit({ kind: 'failed', reason: 'second_party_alarm' });
+    expect(screen.getByText(COPY.startOver.body)).toBeTruthy();
+    expect(screen.queryByText(/Pairing did not finish\. Nothing/)).toBeNull();
+    await press(COPY.startOver.cancel);
+    expect(mockBack).toHaveBeenCalled();
   });
 
   it('the joiner reasons read as the design table says', async () => {

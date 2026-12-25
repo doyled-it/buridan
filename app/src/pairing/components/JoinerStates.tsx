@@ -202,12 +202,20 @@ function Failed(p: Part & { startOver: boolean }): ReactElement {
       onClose={onClose}
       footer={
         p.startOver ? (
-          <Button
-            label={COPY.startOver.startOver}
-            icon="refresh-cw"
-            onPress={m.startOver}
-            testID="join-start-over"
-          />
+          <>
+            <Button
+              label={COPY.startOver.startOver}
+              icon="refresh-cw"
+              onPress={m.startOver}
+              testID="join-start-over"
+            />
+            <Button
+              label={COPY.startOver.cancel}
+              variant="quiet"
+              onPress={onClose}
+              testID="join-start-over-cancel"
+            />
+          </>
         ) : undefined
       }
     >
