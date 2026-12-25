@@ -256,9 +256,8 @@ describe('the Leave dialog', () => {
     // the partner's side of every answer is not on the phone.
     expect(screen.queryByTestId('leave-dialog')).toBeNull();
     expect(fake.mode).toBe('readonly');
-    expect(
-      screen.getByText(/^You left the shared list on .* a read-only copy of your 1 idea\./),
-    ).toBeTruthy();
+    expect(screen.getByText(/^You left the shared list on /)).toBeTruthy();
+    expect(screen.getByText(/^This is a read-only copy of your 1 idea\./)).toBeTruthy();
     expect(screen.getByText(/Thai takeout/)).toBeTruthy();
     expect(screen.queryByTestId('add-idea-fab')).toBeNull();
     expect(screen.queryByText(IDEAS_COPY.bothLove)).toBeNull();

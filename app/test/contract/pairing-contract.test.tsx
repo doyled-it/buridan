@@ -1191,7 +1191,10 @@ describe('tombstone cases end to end on the real session', () => {
 
     // The same words on the screens.
     await showBanner(t.session);
-    expect(screen.getByText(words)).toBeTruthy();
+    expect(
+      screen.getByText(COPY.ended.partnerEndedHeadline('Sam', formatDate(Number(at)))),
+    ).toBeTruthy();
+    expect(screen.getByText(COPY.ended.partnerEndedDetail(count))).toBeTruthy();
     await act(async () => screen.unmount());
     await renderWith(
       <ThemeProvider scheme="light">
@@ -1322,9 +1325,9 @@ describe('tombstone cases end to end on the real session', () => {
     expect(endedModel(snap)?.text).toBe(words);
     expect(words).toMatch(/^You left this list on /);
     await showBanner(t.session);
-    expect(
-      screen.getByText(COPY.extra.leftBanner(formatDate(snap.ended?.endedAtMs ?? 0), count)),
-    ).toBeTruthy();
+    const date = formatDate(snap.ended?.endedAtMs ?? 0);
+    expect(screen.getByText(COPY.extra.leftBannerHeadline(date))).toBeTruthy();
+    expect(screen.getByText(COPY.extra.leftBannerDetail(count))).toBeTruthy();
     expect(syncSpy).toHaveBeenCalled();
   });
 });
