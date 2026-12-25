@@ -446,7 +446,10 @@ describe('invite route', () => {
   it('a failed attempt shows the start over state, and Start over asks for a new invite', async () => {
     await render(wrap());
     await emit({ kind: 'failed', reason: 'pairing_did_not_finish' });
-    expect(screen.getByText(COPY.startOver.byInviter.pairing_did_not_finish)).toBeTruthy();
+    expect(screen.getByText(COPY.startOver.heading)).toBeTruthy();
+    expect(screen.getByText(COPY.startOver.body)).toBeTruthy();
+    expect(screen.queryByText(COPY.startOver.byInviter.pairing_did_not_finish)).toBeNull();
+    expect(screen.getByTestId('startover-icon-tile')).toBeTruthy();
     expect(screen.queryByTestId('qr-tile', ANY)).toBeNull();
     const before = count('startInviting');
     await fireEvent.press(screen.getByRole('button', { name: COPY.startOver.startOver }));
