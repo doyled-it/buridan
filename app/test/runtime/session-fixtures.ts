@@ -266,9 +266,9 @@ export class FakeAppState {
   }
 }
 
-export function makeFixture(): Fixture {
+export function makeFixture(dbPath?: string): Fixture {
   const vault = new FakeVault();
-  const db = new NodeSqlDb();
+  const db = new NodeSqlDb(dbPath);
   const order: string[] = [];
   const clockMs = { value: 1_800_000_000_000n };
   const clock: Clock = { now: () => clockMs.value };

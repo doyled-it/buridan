@@ -226,12 +226,13 @@ type Tomb = SyncTransport & { checkNow(coupleId: Uint8Array): Promise<void> };
 type Ended = { atMs: bigint; by: 'self' | 'partner' };
 
 /**
- * What `meta['ended']` holds after "Start a new list": no end recorded. `SqlStore` cannot delete the row,
- * and no real end has time 0, so this value means "none". Everything that reads the row goes through
- * `enterEndedIfRecorded`, which treats it as no end.
+ * What `meta['ended']` held after "Start a new list" in builds before the scrub: no end recorded. No real
+ * end has time 0, so this value means "none". It is only read now (an old database may still hold it);
+ * `clearEnded()` deletes the row. Everything that reads the row goes through `enterEndedIfRecorded`.
  */
 const ENDED_CLEARED: Ended = { atMs: 0n, by: 'self' };
-const isEndedCleared = (e: Ended): boolean => e.atMs === 0n && e.by === 'self';
+const isEndedCleared = (e: Ended): boolean =>
+  e.atMs === ENDED_CLEARED.atMs && e.by === ENDED_CLEARED.by;
 
 /**
  * A copy of `model` without the other partner's reactions (product design 7.9: each phone keeps its
@@ -780,11 +781,11 @@ export async function createControlledAppSession(p: {
     }
   }
 
-  /** Writes the "no end" value over a stale `ended` row; a failure is remembered for this run. */
+  /** Deletes a stale `ended` row (also an old `0:self` one); a failure is remembered for this run. */
   async function clearEndedRow(): Promise<void> {
     if (sql === null) return;
     try {
-      await sql.setEnded(ENDED_CLEARED);
+      await sql.clearEnded();
       endedStale = false;
     } catch {
       // Retried at the next boot and at the next time the row is read.
@@ -840,8 +841,10 @@ export async function createControlledAppSession(p: {
     } catch {
       return false;
     }
-    if (recorded === null || isEndedCleared(recorded)) {
-      if (recorded !== null) endedStale = false;
+    if (recorded === null) return false;
+    if (isEndedCleared(recorded)) {
+      // An old build's "no end" row: delete it so its bytes can be scrubbed.
+      await clearEndedRow();
       return false;
     }
     if (c.pairing === null || c.pairing.phase !== 'final' || endedStale) {
@@ -1222,9 +1225,14 @@ export async function createControlledAppSession(p: {
         try {
           await clearEndedRow();
           try {
-            await store.setPartnerName('');
+            await store.clearPartnerName();
           } catch {
-            // The next pairing overwrites it.
+            // The next pairing overwrites it, and the next scrub removes its bytes.
+          }
+          try {
+            await store.scrub();
+          } catch {
+            // The archive landed. The pending flag the deleting calls set makes the next open scrub again.
           }
           try {
             await reclassify();

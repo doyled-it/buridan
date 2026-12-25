@@ -1,6 +1,6 @@
 import { createSqlStore } from '@buridan/core';
 import * as SQLite from 'expo-sqlite';
-import { expoSqlDb } from '../../src/runtime/platform/sql-db';
+import { expoDatabaseImage, expoSqlDb } from '../../src/runtime/platform/sql-db';
 
 // A fake expo-sqlite. The shared connection and each transaction connection log what ran on them,
 // so the tests can see that a commit's statements all ran on the transaction object.
@@ -11,6 +11,8 @@ let mockInTransaction = false;
 let mockTransactionCount = 0;
 let mockOverlap = false;
 let mockGate: Promise<void> | null = null;
+const mockSerialize = jest.fn(async () => new Uint8Array([1, 2, 3]));
+const mockClose = jest.fn(async () => undefined);
 
 function mockMakeConn(name: string) {
   const record = (op: string, sql: string, params?: unknown): void => {
@@ -39,6 +41,8 @@ jest.mock('expo-sqlite', () => ({
     const shared = mockMakeConn('shared');
     return {
       ...shared,
+      serializeAsync: mockSerialize,
+      closeAsync: mockClose,
       withExclusiveTransactionAsync: jest.fn(async (task: (txn: unknown) => Promise<void>) => {
         mockTransactionCount += 1;
         const txn = mockMakeConn(`txn${mockTransactionCount}`);
@@ -211,5 +215,29 @@ describe('wipe through the expo adapter', () => {
       mockLog.findIndex((e) => e.sql === 'COMMIT'),
     );
     expect(mockOverlap).toBe(false);
+  });
+});
+
+describe('expoDatabaseImage', () => {
+  beforeEach(() => {
+    mockSerialize.mockClear();
+    mockClose.mockClear();
+  });
+
+  it('opens a fresh connection, serializes it and closes it', async () => {
+    await expect(expoDatabaseImage('t.db')).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    expect(SQLite.openDatabaseAsync).toHaveBeenCalledWith('t.db');
+    expect(mockClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the connection even when serializing throws', async () => {
+    mockSerialize.mockRejectedValueOnce(new Error('boom'));
+    await expect(expoDatabaseImage('t.db')).rejects.toThrow('boom');
+    expect(mockClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a bad name before opening anything', async () => {
+    await expect(expoDatabaseImage('../x.db')).rejects.toBeInstanceOf(Error);
+    expect(SQLite.openDatabaseAsync).not.toHaveBeenCalled();
   });
 });
