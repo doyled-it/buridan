@@ -20,7 +20,7 @@ const SQUARE_RATIO = 0.3;
 /** The first letter of a name, uppercased, from the sanitised text; a word from the copy if none is left. */
 export function initialOf(raw: string | null, fallback: string): string {
   const text = raw === null ? fallback : peerName(raw).text;
-  const first = Array.from(text.trim())[0] ?? fallback;
+  const first = Array.from(text.trim())[0] ?? Array.from(fallback)[0] ?? '?';
   return first.toUpperCase();
 }
 
