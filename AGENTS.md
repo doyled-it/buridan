@@ -218,6 +218,16 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   `microphonePermission: false`, which keeps the microphone off, and
   `app/test/pairing/camera-config.test.ts` pins it. Do not remove that option or add a
   microphone string.
+- expo-camera is patched (`patches/expo-camera@58.0.15.patch`, registered under `patchedDependencies` in
+  `pnpm-workspace.yaml`) to delete its Android `OrientationEventListener`. The library enabled that
+  accelerometer listener on every view mount with no prop to stop it, and GrapheneOS shows a Sensors notice
+  when the scan screen opens. The app never takes a photo or a video, so the value is not needed.
+  `app/test/expo-camera-sensors.test.ts` reads the installed Kotlin and fails on any
+  `OrientationEventListener`, `SensorManager` or `SensorEventListener`, and pins the exact version, the
+  registration and the patch file. An expo-camera upgrade must redo the patch (`pnpm patch expo-camera@<new>`,
+  re-check that nothing else registers a sensor, `pnpm patch-commit`) and update the test's version and the
+  patch name. After `pnpm patch-commit`, restore the comments pnpm strips from `pnpm-workspace.yaml`. The
+  device check is in `docs/superpowers/plans/pairing-screens-checks.md`.
 - `sanitisePeerText` (`peer-text.ts`) runs on every partner-supplied string (name, model, notice
   or banner text) before a screen shows it.
 - App state and cancel: `Platform.appState` (`app/src/runtime/platform/compose.ts`, React Native's `AppState`)
