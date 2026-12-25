@@ -1,6 +1,6 @@
 {
   "title": "Buridan roadmap",
-  "version": "Version 2",
+  "version": "Version 3",
   "date": "2026-12-09",
   "agreed": true,
   "goal": "A couple goes from \"what should we do?\" to one choice in under a minute, fairly, on an iPhone and an Android phone, with data nobody but the couple can read, at no running cost.",
@@ -545,18 +545,57 @@
     {
       "id": "starter-more",
       "title": "More starter ideas",
-      "detail": "The owner liked the starter stack but wants more cards (2026-12-23): about 100 in total, around 25 per kind, with a prompt after every 20 cards asking whether to keep going and saying starter ideas stay one tap away on the Ideas screen. The owner reviews the new card list before it is built.",
+      "detail": "The owner liked the starter stack but wanted more cards (2026-12-23): 100 in total, 25 per kind with the broadest first, and a one-time Keep going? card after the 20th decision of a visit that says starter ideas stay one tap away on the Ideas screen. The owner reviewed and approved the card list and the prompt before it was built.",
       "epic": "app",
       "release": "v0.1",
-      "status": "to_do",
+      "status": "done",
       "depends_on": [
         "ideas-screens"
       ],
       "gates": [
-        "D",
-        "R",
-        "S",
-        "M"
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/45"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Opus 4.8 review",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/45"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "approved_by": "CI green on 7d5fafb",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/45"
+        },
+        {
+          "gate": "S",
+          "passed": true,
+          "approved_by": "the owner (Android phone)",
+          "approved_on": "2026-12-23",
+          "evidence": "https://github.com/doyled-it/buridan/pull/45"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-24",
+          "evidence": "https://github.com/doyled-it/buridan/pull/45"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#45",
+          "url": "https://github.com/doyled-it/buridan/pull/45",
+          "state": "merged",
+          "draft": false
+        }
       ]
     },
     {
@@ -595,7 +634,7 @@
     {
       "id": "decide-screens",
       "title": "Decide together or apart",
-      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look. Design starts once the ux-stories findings for Buridan arrive from the doyled-it-skills program (owner, 2026-12-23)",
+      "detail": "Start a decision, blind cut and cut and pick live or apart, push for your move, history; the owner's phone checks of the Stackyard look. Design starts once the ux-stories findings for Buridan arrive from the doyled-it-skills program (owner, 2026-12-23). Carry-in agreed by the owner (2026-12-23): on Android, changing the system font size while a sheet is open recreates the activity and drops back to the Ideas tab; handle fontScale (and maybe density) in the activity's configChanges and confirm text rescales live.",
       "epic": "app",
       "status": "to_do",
       "depends_on": [
@@ -649,6 +688,89 @@
           "state": "open",
           "draft": true
         }
+      ]
+    },
+    {
+      "id": "app-icon",
+      "title": "App icon",
+      "detail": "The owner chose the close-up donkey (option B) on the brand yellow (2026-12-24). The PNGs for iOS light, dark and tinted and the Android adaptive and themed icons are generated from docs/design/icon/svg and checked in lint. The on-device look is part of the pairing-screens device rerun.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "done",
+      "depends_on": [
+        "visual-design"
+      ],
+      "gates": [
+        {
+          "gate": "D",
+          "passed": true,
+          "approved_by": "the owner",
+          "approved_on": "2026-12-24",
+          "evidence": "https://github.com/doyled-it/buridan/pull/46"
+        },
+        {
+          "gate": "R",
+          "passed": true,
+          "approved_by": "Sonnet review, approve",
+          "approved_on": "2026-12-24",
+          "evidence": "https://github.com/doyled-it/buridan/pull/46"
+        },
+        {
+          "gate": "G",
+          "passed": true,
+          "approved_by": "CI green on c50a2a9",
+          "approved_on": "2026-12-24",
+          "evidence": "https://github.com/doyled-it/buridan/pull/46"
+        },
+        {
+          "gate": "M",
+          "passed": true,
+          "approved_by": "root under standing merge authority",
+          "approved_on": "2026-12-24",
+          "evidence": "https://github.com/doyled-it/buridan/pull/46"
+        }
+      ],
+      "merge_requests": [
+        {
+          "ref": "doyled-it/buridan#46",
+          "url": "https://github.com/doyled-it/buridan/pull/46",
+          "state": "merged",
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "pairing-polish",
+      "title": "Pairing screens polish",
+      "detail": "Design gaps found when 47 device captures were compared with the mockups (owner approved, 2026-12-24): avatars, cards, the header close chrome, the start-over layout, the read-only banner layout, the prescan card, the spec 6.4 Us sheet row \"Not this phone? Start over\" for 24 hours after pairing, and ended copy with 0 ideas showing the solo empty state.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "to_do",
+      "depends_on": [
+        "pairing-screens"
+      ],
+      "gates": [
+        "D",
+        "R",
+        "S",
+        "M"
+      ]
+    },
+    {
+      "id": "grapheneos-sensors",
+      "title": "No sensors prompt on the scan screen",
+      "detail": "On GrapheneOS the scan screen triggers a sensors permission notice, because expo-camera's CameraX orientation listener reads the accelerometer (owner approved, 2026-12-24). Stop that listener with a config plugin or a patch and confirm on the owner's GrapheneOS phone.",
+      "epic": "app",
+      "release": "v0.1",
+      "status": "to_do",
+      "depends_on": [
+        "pairing-screens"
+      ],
+      "gates": [
+        "R",
+        "G",
+        "S",
+        "M"
       ]
     },
     {
@@ -715,7 +837,9 @@
       "status": "to_do",
       "depends_on": [
         "decide-screens",
-        "db-scrub"
+        "db-scrub",
+        "pairing-polish",
+        "grapheneos-sensors"
       ],
       "gates": [
         "U"
@@ -1183,6 +1307,12 @@
       "title": "Token rules",
       "author": "claude",
       "text": "The owner set two token rules, recorded under orchestration.rules: a fresh Sonnet lead for each issue, closed when the issue is done, and a cap of two Opus 4.8 review rounds per task or final review (a third round is allowed for security, credential and privacy work)."
+    },
+    {
+      "date": "Dec 24",
+      "title": "Starter ideas and app icon merged, two pairing follow-ups added",
+      "author": "claude",
+      "text": "starter-more (#45) and the app icon (#46) are merged. The owner approved two new v0.1 issues from the pairing device rerun, pairing-polish and grapheneos-sensors; first-use now waits for both. pairing-screens (#37) is in its second fix round before gate S, with db-scrub (#41) stacked on it. decide-screens takes the Android font-size carry-in and still waits for the ux-stories findings."
     }
   ],
   "agreed_by": "the owner",
