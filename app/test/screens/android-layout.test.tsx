@@ -279,9 +279,41 @@ describe('the iOS pairing steps under their native header', () => {
     expect(hint).toEqual(['top', 'bottom']);
   });
 
-  // Any file that asks for a native header and draws its own SafeAreaView must inset the top on iOS,
-  // so a new screen cannot sit under the bar.
-  it('every file with a native header and a SafeAreaView names the top edge for iOS', () => {
+  // A screen under a native header (a file that calls `nativeHeader(` or draws `<NativeHeader`) must not
+  // make its SafeAreaView `edges` depend on whether the header exists: the translucent iOS bar is drawn
+  // over the body, so dropping `top` when `header !== null` puts the body under it. The scan reads the
+  // `edges` expression itself, not the whole file, so an Android-only ['top'] elsewhere cannot satisfy it.
+  const edgesExpressions = (source: string): string[] =>
+    [...source.matchAll(/<SafeAreaView\b((?:[^>]|=>)*)>/g)].flatMap((m) => {
+      const props = m[1] ?? '';
+      const at = props.indexOf('edges={');
+      if (at < 0) return [];
+      let depth = 0;
+      const start = at + 'edges='.length;
+      for (let i = start; i < props.length; i++) {
+        if (props[i] === '{') depth++;
+        if (props[i] === '}' && --depth === 0) return [props.slice(start + 1, i)];
+      }
+      return [props.slice(start)];
+    });
+  const conditionalOnHeader = (source: string): string[] =>
+    edgesExpressions(source).filter((e) => /\bheader\b/.test(e));
+
+  it('the scan flags the pre-fix PairingFrame line and passes the fixed one', () => {
+    const before = `<SafeAreaView style={{ flex: 1 }}
+      edges={header === null ? ['top', 'bottom'] : ['bottom']}
+    >`;
+    const after = `<SafeAreaView style={{ flex: 1 }}
+      // comment
+      edges={['top', 'bottom']}
+    >`;
+    expect(conditionalOnHeader(before)).toEqual([
+      "header === null ? ['top', 'bottom'] : ['bottom']",
+    ]);
+    expect(conditionalOnHeader(after)).toEqual([]);
+  });
+
+  it('no SafeAreaView under a native header picks its edges from the header', () => {
     const root = path.join(__dirname, '../../src');
     const walk = (dir: string): string[] =>
       fs.readdirSync(dir).flatMap((name) => {
@@ -295,12 +327,12 @@ describe('the iOS pairing steps under their native header', () => {
       });
     const files = walk(root).filter((f) => {
       const t = fs.readFileSync(f, 'utf8');
-      return /nativeHeader\(/.test(t) && /<SafeAreaView\b/.test(t);
+      return /nativeHeader\(|<NativeHeader\b/.test(t) && /<SafeAreaView\b/.test(t);
     });
+    expect(files.map((f) => path.basename(f))).toContain('PairingFrame.tsx');
     expect(files.length).toBeGreaterThanOrEqual(2);
     for (const f of files) {
-      const t = fs.readFileSync(f, 'utf8');
-      expect(t).toMatch(/\[\s*'top'\s*(,\s*'bottom'\s*)?\]|\(\['top'\] as const\)/);
+      expect({ f, bad: conditionalOnHeader(fs.readFileSync(f, 'utf8')) }).toEqual({ f, bad: [] });
     }
   });
 });
