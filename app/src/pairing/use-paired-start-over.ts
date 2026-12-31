@@ -1,7 +1,7 @@
 // "Not this phone? Start over" on the paired screen (design 6.2 and 6.3; rerun problem G1). One question
 // first, because this ends the pairing on both phones and removes whatever the other phone wrote from this
-// one. One send per confirmation (a ref guards a double tap). A failure leaves the phone paired and says why
-// in a toast; success closes the screen, which reads the solo list from the session.
+// one. One send per confirmation (a ref guards a double tap). A failure leaves the phone paired and always says why
+// in a toast, also after the screen was left; success closes the screen, which reads the solo list from the session.
 //
 // The answer comes after the wipe has returned the pairing view to idle, which unmounts the paired prompt
 // this hook lives in. So the answer never waits for the prompt to be mounted: the close, the announcement
@@ -51,17 +51,19 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
     setRunning(true);
     us.startOverAfterPairing().then((r) => {
       sending.current = false;
-      // The screen was closed by hand, or the route was left (Android back) while the leave was out:
-      // nothing is left to close or say, and `router.back()` would pop whatever is on top now.
-      if (closed.current || !routeAlive.current) return;
-      setRunning(false);
-      if (r.ok) {
-        announce(COPY.extra.startOverDone);
-        close();
+      const gone = closed.current || !routeAlive.current;
+      if (!gone) setRunning(false);
+      if (!r.ok) {
+        // A failure is always said, also after Close or the route was left: the phone is still paired
+        // with the phone the person wanted to drop. The toast host sits above every route.
+        toastRef.current.show({ message: COPY.extra.startOverFailed[r.reason] });
         return;
       }
-      const words = COPY.extra.startOverFailed;
-      toastRef.current.show({ message: words[r.reason] });
+      // A success after the screen was closed by hand, or the route was left (Android back), stays
+      // silent: `router.back()` would pop whatever is on top now.
+      if (gone) return;
+      announce(COPY.extra.startOverDone);
+      close();
     });
   }, [us, close, routeAlive]);
 
