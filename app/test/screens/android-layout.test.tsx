@@ -329,7 +329,7 @@ describe('the iOS pairing steps under their native header', () => {
       const t = fs.readFileSync(f, 'utf8');
       return /nativeHeader\(|<NativeHeader\b/.test(t) && /<SafeAreaView\b/.test(t);
     });
-    expect(files.map((f) => path.basename(f))).toContain('PairingFrame.tsx');
+    expect(files.some((f) => f.endsWith('PairingFrame.tsx'))).toBe(true);
     expect(files.length).toBeGreaterThanOrEqual(2);
     for (const f of files) {
       expect({ f, bad: conditionalOnHeader(fs.readFileSync(f, 'utf8')) }).toEqual({ f, bad: [] });
