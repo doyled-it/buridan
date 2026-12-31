@@ -156,8 +156,8 @@ function Paired(p: { name: string; model: string | null; onDone: () => void }): 
   return (
     <PairingFrame
       title={null}
-      onClose={p.onDone}
-      footer={<Button label={COPY.paired.seeList} onPress={p.onDone} testID="paired-done" />}
+      onClose={startOver.close}
+      footer={<Button label={COPY.paired.seeList} onPress={startOver.close} testID="paired-done" />}
     >
       <PairedBody
         heading={COPY.paired.heading(name)}

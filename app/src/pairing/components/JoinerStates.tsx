@@ -166,13 +166,13 @@ function Paired({ m, onClose }: Part): ReactElement {
   return (
     <PairingFrame
       title={null}
-      onClose={onClose}
+      onClose={startOver.close}
       footer={
         <Button
           label={COPY.paired.seeList}
           loading={m.seeListPending}
           disabled={m.seeListPending}
-          onPress={m.seeList}
+          onPress={startOver.once(m.seeList)}
           testID="paired-done"
         />
       }
