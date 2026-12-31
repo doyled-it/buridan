@@ -11,6 +11,7 @@ import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import Onboarding from '../../src/app/onboarding';
 import Tonight from '../../src/app/(tabs)/tonight';
 import { FormScreen } from '../../src/ideas/components/FormScreen';
+import { PairingFrame } from '../../src/pairing/components/PairingFrame';
 import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { ThemedStatusBar } from '../../src/shell/ThemedStatusBar';
 import { TabsLayout } from '../../src/shell/TabsLayout';
@@ -248,6 +249,91 @@ describe('the iOS sheet under its native header', () => {
     );
     const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
     expect(hint).toContain('top');
+  });
+});
+
+describe('the iOS pairing steps under their native header', () => {
+  it('inset the top, so the body starts below the translucent bar', async () => {
+    Platform.OS = 'ios';
+    await render(
+      <ThemeProvider scheme="light">
+        <PairingFrame title="Invite" onClose={jest.fn()}>
+          {null}
+        </PairingFrame>
+      </ThemeProvider>,
+    );
+    const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
+    expect(hint).toContain('top');
+  });
+
+  it('keeps Android unchanged: the in-page header row, with both insets', async () => {
+    Platform.OS = 'android';
+    await render(
+      <ThemeProvider scheme="light">
+        <PairingFrame title="Invite" onClose={jest.fn()}>
+          {null}
+        </PairingFrame>
+      </ThemeProvider>,
+    );
+    const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
+    expect(hint).toEqual(['top', 'bottom']);
+  });
+
+  // A screen under a native header (a file that calls `nativeHeader(` or draws `<NativeHeader`) must not
+  // make its SafeAreaView `edges` depend on whether the header exists: the translucent iOS bar is drawn
+  // over the body, so dropping `top` when `header !== null` puts the body under it. The scan reads the
+  // `edges` expression itself, not the whole file, so an Android-only ['top'] elsewhere cannot satisfy it.
+  const edgesExpressions = (source: string): string[] =>
+    [...source.matchAll(/<SafeAreaView\b((?:[^>]|=>)*)>/g)].flatMap((m) => {
+      const props = m[1] ?? '';
+      const at = props.indexOf('edges={');
+      if (at < 0) return [];
+      let depth = 0;
+      const start = at + 'edges='.length;
+      for (let i = start; i < props.length; i++) {
+        if (props[i] === '{') depth++;
+        if (props[i] === '}' && --depth === 0) return [props.slice(start + 1, i)];
+      }
+      return [props.slice(start)];
+    });
+  const conditionalOnHeader = (source: string): string[] =>
+    edgesExpressions(source).filter((e) => /\bheader\b/.test(e));
+
+  it('the scan flags the pre-fix PairingFrame line and passes the fixed one', () => {
+    const before = `<SafeAreaView style={{ flex: 1 }}
+      edges={header === null ? ['top', 'bottom'] : ['bottom']}
+    >`;
+    const after = `<SafeAreaView style={{ flex: 1 }}
+      // comment
+      edges={['top', 'bottom']}
+    >`;
+    expect(conditionalOnHeader(before)).toEqual([
+      "header === null ? ['top', 'bottom'] : ['bottom']",
+    ]);
+    expect(conditionalOnHeader(after)).toEqual([]);
+  });
+
+  it('no SafeAreaView under a native header picks its edges from the header', () => {
+    const root = path.join(__dirname, '../../src');
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir).flatMap((name) => {
+        const p = path.join(dir, name);
+        if (name.endsWith('.tsx')) return [p];
+        try {
+          return walk(p);
+        } catch {
+          return [];
+        }
+      });
+    const files = walk(root).filter((f) => {
+      const t = fs.readFileSync(f, 'utf8');
+      return /nativeHeader\(|<NativeHeader\b/.test(t) && /<SafeAreaView\b/.test(t);
+    });
+    expect(files.some((f) => f.endsWith('PairingFrame.tsx'))).toBe(true);
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    for (const f of files) {
+      expect({ f, bad: conditionalOnHeader(fs.readFileSync(f, 'utf8')) }).toEqual({ f, bad: [] });
+    }
   });
 });
 

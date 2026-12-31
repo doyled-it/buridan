@@ -278,6 +278,16 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   flow, the scanner, fonts or the release build. Real pairing needs a `--dev-relay` build with
   `EXPO_PUBLIC_BURIDAN_DEV_RELAY_URL` set. A product build shows "Pairing is not available in
   this build" and holds no cleartext exception.
+- Pairing avatars (`app/src/pairing/components/PairAvatars.tsx`): `PairAvatar`, `PairAvatars` and `PartnerAvatar` draw you as a
+  circle (`p1` tokens) and the partner as a rounded square (`p2`), decorative and hidden from screen readers; the initial
+  comes from the sanitised name. The Android header button reuses `PairAvatars` at 28 points. At large text the pairing
+  screens drop the avatars. iOS keeps the system header item for Us. Pairing step chrome: iOS uses the system header
+  (`nativeHeader` in `header-items.ts`), Android a left X with no word; keep the `pairing-close` and `pairing-title` test ids.
+- Pairing polish design addendum: `docs/superpowers/specs/2026-12-25-pairing-polish-design.md` holds the proposals the
+  owner has not approved yet (24 hour Us start over row, zero idea ended copy, check screen pill or panel, invite and prescan
+  wording). Do not build them without an owner decision. The paired-at stamp for the 24 hour row goes in `buridan-ui.db`
+  keyed by couple id plus device id, written at finalize, and deleted in `wipeAll`, `archiveEndedAndStartSolo`,
+  `startOverAfterPairing` and on any end of the space (root decision 2026-12-25).
 - v0.1 gaps, accepted by the owner: no typed fallback for the QR (the camera is the only path); no
   rename of the partner; no "Not this phone? Start over" row on the Us sheet (spec 6.4, a later
   issue); `expo-screen-capture` is not installed. Do not build these without a new owner decision.

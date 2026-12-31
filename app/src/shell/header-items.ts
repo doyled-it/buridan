@@ -10,7 +10,7 @@ import { Platform } from 'react-native';
 import { COPY } from '../ideas/copy';
 import { COPY as PAIRING_COPY } from '../pairing/copy';
 
-export type HeaderScreen = 'ideas' | 'new' | 'edit' | 'labels' | 'starter';
+export type HeaderScreen = 'ideas' | 'new' | 'edit' | 'labels' | 'starter' | 'pairing';
 export type HeaderItemId = 'close' | 'save' | 'done' | 'add' | 'starter' | 'us';
 
 export type HeaderItem = {
@@ -27,6 +27,8 @@ export type HeaderItem = {
 
 export type HeaderSpec = {
   title: string;
+  /** Lets a test find the title of a screen that names it; the real header ignores it. */
+  titleTestID?: string;
   /** The big title that collapses on scroll (the Ideas list). */
   largeTitle: boolean;
   left: HeaderItem[];
@@ -44,6 +46,8 @@ export type HeaderOptions = {
   canSave?: boolean;
   /** The forms: Save is busy or the copy is read-only. */
   saveDisabled?: boolean;
+  /** The pairing steps: the step's title, empty for none. */
+  title?: string;
 };
 
 const close: HeaderItem = {
@@ -53,6 +57,15 @@ const close: HeaderItem = {
   prominent: false,
   disabled: false,
   testID: 'form-close',
+};
+
+const pairingClose: HeaderItem = {
+  id: 'close',
+  label: PAIRING_COPY.extra.close,
+  symbol: 'xmark',
+  prominent: false,
+  disabled: false,
+  testID: 'pairing-close',
 };
 
 function done(testID: string): HeaderItem {
@@ -130,6 +143,14 @@ export function nativeHeader(
       return form(COPY.extra.editTitle, o);
     case 'labels':
       return { title: COPY.labels.title, largeTitle: false, left: [], right: [done('form-close')] };
+    case 'pairing':
+      return {
+        title: o.title ?? '',
+        titleTestID: 'pairing-title',
+        largeTitle: false,
+        left: [pairingClose],
+        right: [],
+      };
     case 'starter':
       return {
         title: COPY.starter.title,

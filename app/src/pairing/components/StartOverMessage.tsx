@@ -1,5 +1,5 @@
 // The body of the start-over screens, shared by the inviter's and the joiner's (design 7.3): a warning
-// icon and one sentence, and, for a joiner whose welcome was rejected, a small "Details" line that
+// tile, a headline and one sentence, and, for a joiner whose welcome was rejected, a small "Details" line that
 // opens the specific check that failed (for a support conversation). Screen reader focus moves to
 // the sentence once, when the screen first appears. The sentence is made by `failureText`; this file
 // adds no words of its own except `COPY.startOver.details`.
@@ -31,20 +31,44 @@ export function StartOverMessage(p: {
     if (typeof node === 'number') AccessibilityInfo.setAccessibilityFocus(node);
   }, []);
 
+  // The generic "Pairing did not finish. Nothing was shared." would repeat the headline, so the
+  // headline's own body takes its place. Every other sentence is drawn as `failureText` made it.
+  const body =
+    p.text === COPY.startOver.byInviter.pairing_did_not_finish ? COPY.startOver.body : p.text;
+
   return (
-    <View style={{ alignSelf: 'stretch', gap: theme.space[3], paddingTop: theme.space[4] }}>
+    <View
+      style={{
+        alignSelf: 'stretch',
+        flexGrow: 1,
+        justifyContent: 'center',
+        gap: theme.space[3],
+        paddingVertical: theme.space[4],
+      }}
+    >
       <View
         ref={ref}
         testID="startover-message"
         accessible
-        style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-start' }}
+        style={{ alignItems: 'flex-start', gap: theme.space[3] }}
       >
-        <View style={{ paddingTop: 2 }}>
-          <Icon name="triangle-alert" size={20} color={theme.colors.cut} />
+        <View
+          testID="startover-icon-tile"
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: 32,
+            backgroundColor: theme.colors.surface2,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Icon name="triangle-alert" size={28} color={theme.colors.ink} />
         </View>
-        <View style={{ flex: 1 }}>
-          <AppText>{p.text}</AppText>
-        </View>
+        <AppText variant="heading" accessibilityRole="header" style={{ textAlign: 'left' }}>
+          {COPY.startOver.heading}
+        </AppText>
+        <AppText tone="ink2">{body}</AppText>
       </View>
       {p.details === undefined ? null : (
         <View style={{ gap: theme.space[1] }}>

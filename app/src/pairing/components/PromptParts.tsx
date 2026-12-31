@@ -51,6 +51,7 @@ export function TimerRow(p: {
           announceStart={p.announceStart}
           announceThirty={p.announceThirty}
           tone="ink"
+          semibold
         />
       </View>
     </View>

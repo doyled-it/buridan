@@ -9,10 +9,13 @@ import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import { AppText } from '../../theme/AppText';
 import { useLargeText, useTheme } from '../../theme/theme';
+import { fontFamilies } from '../../theme/fonts';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
 import { COPY } from '../copy';
 import { peerName, peerNameInline } from '../peer-display';
 import { usePrompt } from '../use-prompt';
+import { PartnerAvatar } from './PairAvatars';
 import { PairingFrame } from './PairingFrame';
 import { PeerCard } from './PeerCard';
 import { PromptHeading, TimerRow } from './PromptParts';
@@ -72,16 +75,17 @@ export function AllowPrompt(p: AllowPromptProps): ReactElement {
         </>
       }
     >
-      <View style={{ alignSelf: 'stretch', gap: theme.space[3] }}>
+      <View style={{ alignSelf: 'stretch', gap: theme.space[4], paddingTop: theme.space[3] }}>
+        {large ? null : <PartnerAvatar name={p.name} />}
         <PromptHeading text={COPY.allow.heading(heading)} testID="allow-heading" />
-        <View style={{ gap: theme.space[1] }}>
+        <Card testID="allow-card" style={{ gap: theme.space[1] }}>
           {large ? null : (
-            <AppText variant="small" tone="ink2">
+            <AppText variant="small" style={{ fontFamily: fontFamilies.bodyBold }}>
               {COPY.allow.theirPhone}
             </AppText>
           )}
-          <PeerCard name={p.name} model={p.model} />
-        </View>
+          <PeerCard name={p.name} model={p.model} layout="line" strong />
+        </Card>
         <AppText tone="ink2">{COPY.allow.safety(inline)}</AppText>
         {large ? null : sharing}
         <TimerRow

@@ -7,9 +7,9 @@ import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
-import { fontFamilies } from '../../theme/fonts';
 import { useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
 import { COPY } from '../copy';
 import { peerModel, peerNameInline } from '../peer-display';
 import { usePrompt } from '../use-prompt';
@@ -78,26 +78,20 @@ export function ConfirmPrompt(p: ConfirmPromptProps): ReactElement {
             : COPY.confirm.question(name, model)}
         </AppText>
         {p.inviterName === null ? null : (
-          <View
+          <Card
             testID="confirm-phrase"
             style={{
               flexDirection: 'row',
               alignItems: 'center',
               gap: theme.space[3],
-              padding: theme.space[4],
-              borderRadius: theme.radius.card,
-              backgroundColor: theme.colors.cardBg,
-              borderWidth: 1,
-              borderColor: theme.colors.line,
+              padding: theme.space[4] + theme.space[1],
             }}
           >
             <Icon name="circle-check" size={24} color={theme.colors.ink2} />
             <View style={{ flex: 1 }}>
-              <AppText style={{ fontFamily: fontFamilies.bodyBold }}>
-                {COPY.confirm.phrase(p.inviterName)}
-              </AppText>
+              <AppText variant="title">{COPY.confirm.phrase(p.inviterName)}</AppText>
             </View>
-          </View>
+          </Card>
         )}
         <AppText variant="small" tone="ink2">
           {COPY.confirm.hint}

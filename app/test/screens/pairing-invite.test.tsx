@@ -4,11 +4,12 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, AppState } from 'react-native';
+import { AccessibilityInfo, AppState, StyleSheet } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import { QR_LEN } from '@buridan/core';
 import Invite from '../../src/app/pair/invite';
 import { COPY } from '../../src/pairing/copy';
+import { fontFamilies } from '../../src/theme/fonts';
 import { PairingProvider } from '../../src/pairing/pairing-port';
 import { QrHolder, qrPath, qrToText } from '../../src/pairing/qr-render';
 import type { PairingView } from '../../src/runtime/pairing-session';
@@ -185,6 +186,13 @@ describe('invite route', () => {
     expect(screen.getByText(COPY.extra.onTheirPhone)).toBeTruthy();
     await advance(12000);
     expect(screen.getByText('Expires in 1:48')).toBeTruthy();
+  });
+
+  it('draws the expiry line semibold, as the mockup does', async () => {
+    await render(wrap());
+    await emit(qrView(1));
+    const style = StyleSheet.flatten(screen.getByText('Expires in 2:00').props.style);
+    expect(style.fontFamily).toBe(fontFamilies.bodySemi);
   });
 
   it('speaks the start and 30 second moments with the invite wording', async () => {
@@ -446,7 +454,10 @@ describe('invite route', () => {
   it('a failed attempt shows the start over state, and Start over asks for a new invite', async () => {
     await render(wrap());
     await emit({ kind: 'failed', reason: 'pairing_did_not_finish' });
-    expect(screen.getByText(COPY.startOver.byInviter.pairing_did_not_finish)).toBeTruthy();
+    expect(screen.getByText(COPY.startOver.heading)).toBeTruthy();
+    expect(screen.getByText(COPY.startOver.body)).toBeTruthy();
+    expect(screen.queryByText(COPY.startOver.byInviter.pairing_did_not_finish)).toBeNull();
+    expect(screen.getByTestId('startover-icon-tile')).toBeTruthy();
     expect(screen.queryByTestId('qr-tile', ANY)).toBeNull();
     const before = count('startInviting');
     await fireEvent.press(screen.getByRole('button', { name: COPY.startOver.startOver }));

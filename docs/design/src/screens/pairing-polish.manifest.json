@@ -1,0 +1,8 @@
+[
+  { "id": "pp-invite", "variants": [["", null, ["light"]]] },
+  { "id": "pp-check", "variants": [["", null, ["light"]], ["panel", null, ["light"]]] },
+  { "id": "pp-waiting", "variants": [["", null, ["light"]]] },
+  { "id": "pp-prescan", "variants": [["", null, ["light"]], ["zero", null, ["light"]]] },
+  { "id": "pp-us", "variants": [["", null, ["light"]]] },
+  { "id": "pp-readonly", "variants": [["zero", null, ["light"]]] }
+]

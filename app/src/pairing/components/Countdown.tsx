@@ -7,6 +7,7 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { AppText, type TextTone } from '../../theme/AppText';
+import { fontFamilies } from '../../theme/fonts';
 import { announcement, formatClock, remainingMs, type AnnouncementState } from '../countdown';
 
 export function Countdown(p: {
@@ -19,6 +20,8 @@ export function Countdown(p: {
   /** Spoken at 30 seconds. Defaults to the visible line. */
   announceThirty?: string;
   tone?: TextTone;
+  /** The timer rows of the mockups are semibold small text. */
+  semibold?: boolean;
   testID?: string;
 }): ReactElement {
   const left = remainingMs(p.deadlineMs, p.nowMs);
@@ -52,6 +55,8 @@ export function Countdown(p: {
     <AppText
       testID={p.testID ?? 'countdown'}
       tone={p.tone ?? 'ink2'}
+      variant={p.semibold === true ? 'small' : 'body'}
+      style={p.semibold === true ? { fontFamily: fontFamilies.bodySemi } : undefined}
       accessibilityRole="timer"
       accessibilityLiveRegion="none"
     >

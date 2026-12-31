@@ -1,0 +1,30 @@
+{{status}}
+{{nav title="Invite your partner" lead="close"}}
+<main class="page notabs nobar" style="gap:14px;padding-top:8px">
+  <div class="hide-xl" style="display:flex;flex-direction:column;gap:6px">
+    <h1 class="display h1" style="margin:0">Ask your partner to scan this code.</h1>
+    <p class="muted" style="margin:0">Keep this screen open while they scan.</p>
+  </div>
+  <div class="qrtile" role="img" aria-label="Pairing code. Illustrative, not a real code.">
+    <svg id="qr" viewBox="0 0 53 53" shape-rendering="crispEdges" style="width:100%;height:auto;display:block"></svg>
+  </div>
+  <div class="who-row" style="min-height:44px;gap:10px">{{icon:hourglass state-ico}}<div class="st small">Expires in 1:48<small>A new code appears if you wait.</small></div></div>
+  <p class="small muted hide-xl" style="margin:0">You need to be together to pair. You will each check the other phone's screen before anything is shared.</p>
+  <p class="small muted hide-xl" style="margin:0">On their phone: open Buridan, choose "My partner already started one", then scan. Nothing is shared until you tap Allow here.</p>
+  <button class="btn btn-quiet" style="margin-top:auto">Cancel</button>
+</main>
+{{homebar}}
+<style>
+.xl .hide-xl{display:none}
+.qrtile{position:relative;background:#fff;border-radius:22px;padding:14px;box-shadow:var(--card-shadow);align-self:center;width:min(100%,260px)}
+</style>
+<script>
+(function(){const N=45,Q=4,g=[],r=[];let s=7;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff};
+for(let y=0;y<N;y++){g.push(new Array(N).fill(0));r.push(new Array(N).fill(0));}
+const fin=(ox,oy)=>{for(let y=-1;y<=7;y++)for(let x=-1;x<=7;x++){const X=ox+x,Y=oy+y;if(X<0||Y<0||X>=N||Y>=N)continue;r[Y][X]=1;const on=x>=0&&x<=6&&y>=0&&y<=6&&(x==0||x==6||y==0||y==6||(x>=2&&x<=4&&y>=2&&y<=4));g[Y][X]=on?1:0;}};
+fin(0,0);fin(N-7,0);fin(0,N-7);
+for(let i=8;i<N-8;i++){r[6][i]=r[i][6]=1;g[6][i]=g[i][6]=i%2==0?1:0;}
+for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!r[y][x])g[y][x]=rnd()<0.5?1:0;
+let d='';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(g[y][x])d+='M'+(x+Q)+' '+(y+Q)+'h1v1h-1z';
+document.getElementById('qr').innerHTML='<rect width="53" height="53" fill="#fff"/><path d="'+d+'" fill="#000"/>';})();
+</script>

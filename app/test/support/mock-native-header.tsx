@@ -14,7 +14,13 @@ jest.mock('../../src/shell/NativeHeader', () => {
     return R.createElement(
       RN.View,
       { testID: 'native-header', accessibilityHint: spec.title },
-      R.createElement(RN.Text, { accessibilityRole: 'header' }, spec.title),
+      spec.title === ''
+        ? null
+        : R.createElement(
+            RN.Text,
+            { accessibilityRole: 'header', testID: spec.titleTestID },
+            spec.title,
+          ),
       items.map((item) =>
         R.createElement(
           RN.Pressable,

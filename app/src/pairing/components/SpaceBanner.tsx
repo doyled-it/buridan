@@ -21,7 +21,7 @@ import {
 import { Icon } from '../../icons/Icon';
 import { AppText } from '../../theme/AppText';
 import { fontFamilies } from '../../theme/fonts';
-import { useTheme } from '../../theme/theme';
+import { useLargeText, useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
 import { announce } from '../../ui/feedback';
 import { COPY } from '../copy';
@@ -130,6 +130,7 @@ function NewSpaceDialog(p: {
  */
 export function SpaceBanner(p: { readOnly?: boolean; plainLine?: boolean }): ReactElement | null {
   const theme = useTheme();
+  const large = useLargeText();
   const banner = useSpaceBanner({ readOnly: p.readOnly === true, plainLine: p.plainLine === true });
   const { view } = banner;
   const startRef = useRef<HostInstance>(null);
@@ -174,7 +175,14 @@ export function SpaceBanner(p: { readOnly?: boolean; plainLine?: boolean }): Rea
           accessibilityLiveRegion="polite"
           style={{ flex: 1 }}
         >
-          <AppText style={{ fontFamily: fontFamilies.bodySemi }}>{view.text}</AppText>
+          {view.headline === null ? (
+            <AppText style={{ fontFamily: fontFamilies.bodySemi }}>{view.text}</AppText>
+          ) : (
+            <>
+              <AppText style={{ fontFamily: fontFamilies.bodySemi }}>{view.headline}</AppText>
+              <AppText tone="ink2">{view.detail}</AppText>
+            </>
+          )}
         </View>
       </View>
       {failureText === null ? null : (
@@ -192,17 +200,22 @@ export function SpaceBanner(p: { readOnly?: boolean; plainLine?: boolean }): Rea
         </View>
       )}
       {view.actions.length === 0 ? null : (
-        <View style={{ gap: theme.space[2] }}>
+        <View
+          testID="space-banner-actions"
+          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+        >
           {view.actions.map((action) => (
-            <Button
-              key={action}
-              testID={`space-banner-${action}`}
-              label={ACTION[action].label()}
-              variant={ACTION[action].variant}
-              loading={action === 'retry' && banner.retrying}
-              buttonRef={action === 'start_new_space' ? startRef : undefined}
-              onPress={() => banner.act(action)}
-            />
+            // Side by side at normal text; each takes a full row at large text (design 10).
+            <View key={action} style={{ flexGrow: 1, flexBasis: large ? '100%' : '45%' }}>
+              <Button
+                testID={`space-banner-${action}`}
+                label={ACTION[action].label()}
+                variant={ACTION[action].variant}
+                loading={action === 'retry' && banner.retrying}
+                buttonRef={action === 'start_new_space' ? startRef : undefined}
+                onPress={() => banner.act(action)}
+              />
+            </View>
           ))}
         </View>
       )}

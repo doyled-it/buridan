@@ -170,6 +170,21 @@ criterion for the rerun. Evidence is a short note, never a screenshot of the pho
 | G2 (round 2) | Header titles: invite and allow say "Invite your partner", the check step "Check the other phone", the paired screen has none, and a failed start "Pairing" | iOS simulator and Android phone | pending | | |
 | G3 (round 2) | iOS at 200 percent text: the allow screen shows the safety sentence and the timer above the pinned bar, and the check screen shows its phrase, without scrolling past a large title | iOS simulator | pending | | |
 
+## Rerun rows for the pairing-polish change
+
+The screens changed by `feat/pairing-polish` (design gaps against the p-* mockups). The owner's phone and the simulator rerun every row; nothing here has been seen on a device yet. Rows for the design addendum items (`2026-12-25-pairing-polish-design.md`) are added when the owner approves them.
+
+| Check | Where it runs | Merge or owed | Result | Date | Evidence |
+|---|---|---|---|---|---|
+| PP1 Avatars: the paired, allow and joiner check screens show you as a navy circle and the partner as a green rounded square with the first letters; at largest text the avatars are gone and nothing clips | iOS simulator and Android phone, light, dark and largest text | Merge | pending | | |
+| PP2 Header chrome: iOS pairing steps use the system header (round X on the left, centred title, no title on the paired and check screens); Android shows a left X with no word, still reachable by TalkBack as Close | iOS simulator and Android phone | Merge | pending | | |
+| PP3 Paired screen: avatars, one card "Their phone" with the partner's name (and model when known), the link "Not this phone? Start over", content centred, both roles. A joiner shows the name only (the runtime sends no joiner model; see the report) | iOS simulator and Android phone, light and dark | Merge | pending | | |
+| PP4 Allow and confirm screens: partner tile and card, the safety sentence and timer fit above the pinned bar at largest text on iOS | iOS simulator and Android phone, largest text | Merge | pending | | |
+| PP5 Start over (failed pairing) screen: icon tile, "Pairing did not finish.", body, pinned Start over with Cancel below, both roles | iOS simulator and Android phone, light, dark and largest text | Merge | pending | | |
+| PP6 Prescan: the points sit in one white card and the icons grow with text; Scan the code and Not now are pinned | iOS simulator and Android phone, light, dark and largest text | Merge | pending | | |
+| PP7 Read-only banner: sits above the filter chips with a bold headline, quieter detail and the two buttons side by side (stacked at largest text); the Add button is absent | iOS simulator and Android phone, light, dark and largest text | Merge | pending | | |
+| PP8 Android header button shows the A and S avatar pair once paired, keeps its name "Us" or "Us, needs attention", and shows the badge dot; solo keeps the people icon; iOS is unchanged | Android phone, light and dark | Merge | pending | | |
+
 ## Device checks carried from earlier tasks
 
 These came up in review of Tasks 6 to 34 and could not be proven in Jest. Each names the

@@ -24,12 +24,15 @@ import { fontFamilies } from '../../theme/fonts';
 import { useLargeText, useTheme } from '../../theme/theme';
 import { Buri } from '../../ui/Buri';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
+import { useSnapshot } from '../../ideas/session';
 import { announce } from '../../ui/feedback';
 import { usePairedStartOver } from '../use-paired-start-over';
 import type { JoinerScreen } from '../flow-model';
 import { COPY } from '../copy';
 import { failureText } from '../notice-map';
 import { peerName, peerNameInline } from '../peer-display';
+import { PairAvatars } from './PairAvatars';
 import { PairedBody } from './PairedBody';
 import { PairingFrame } from './PairingFrame';
 import { PromptHeading } from './PromptParts';
@@ -123,6 +126,8 @@ function Waiting({ m, onClose }: Part): ReactElement {
 
 function Check({ m, onClose }: Part): ReactElement {
   const theme = useTheme();
+  const large = useLargeText();
+  const selfName = useSnapshot().selfName;
   const inline = peerNameInline(m.peerName ?? '').text;
   const lead = peerName(m.peerName ?? '').text;
   const still = COPY.check.stillToConfirm(lead);
@@ -130,27 +135,29 @@ function Check({ m, onClose }: Part): ReactElement {
     announce(still);
   }, [still]);
   return (
-    <PairingFrame title={COPY.startOver.title} onClose={onClose} footer={<CancelButton m={m} />}>
-      <View style={{ alignSelf: 'stretch', gap: theme.space[4], paddingTop: theme.space[4] }}>
+    // The mockup (p-check) shows no title; the X stays so there is a way out besides Cancel.
+    <PairingFrame title={null} onClose={onClose} footer={<CancelButton m={m} />}>
+      <View
+        testID="check-body"
+        style={{
+          alignSelf: 'stretch',
+          flexGrow: 1,
+          justifyContent: 'center',
+          gap: theme.space[4],
+        }}
+      >
+        {large ? null : <PairAvatars selfName={selfName} partnerName={m.peerName ?? ''} />}
         <PromptHeading text={COPY.check.headline(inline)} testID="check-heading" />
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'flex-start',
-            gap: theme.space[3],
-            padding: theme.space[4],
-            borderRadius: theme.radius.card,
-            backgroundColor: theme.colors.cardBg,
-            borderWidth: 1,
-            borderColor: theme.colors.line,
-          }}
+        <Card
+          testID="check-card"
+          style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[3] }}
         >
           <Icon name="hourglass" size={24} color={theme.colors.ink2} />
           <View style={{ flex: 1, gap: theme.space[1] }} accessibilityLiveRegion="polite">
             <AppText style={{ fontFamily: fontFamilies.bodyBold }}>{still}</AppText>
             <AppText tone="ink2">{COPY.extra.checkWillLook(lead)}</AppText>
           </View>
-        </View>
+        </Card>
         <AppText tone="ink2" variant="small">
           {COPY.extra.checkNothingShared(lead)}
         </AppText>
@@ -202,12 +209,20 @@ function Failed(p: Part & { startOver: boolean }): ReactElement {
       onClose={onClose}
       footer={
         p.startOver ? (
-          <Button
-            label={COPY.startOver.startOver}
-            icon="refresh-cw"
-            onPress={m.startOver}
-            testID="join-start-over"
-          />
+          <>
+            <Button
+              label={COPY.startOver.startOver}
+              icon="refresh-cw"
+              onPress={m.startOver}
+              testID="join-start-over"
+            />
+            <Button
+              label={COPY.startOver.cancel}
+              variant="quiet"
+              onPress={onClose}
+              testID="join-start-over-cancel"
+            />
+          </>
         ) : undefined
       }
     >

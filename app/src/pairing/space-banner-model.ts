@@ -28,7 +28,11 @@ export type SpaceBannerAction = 'retry' | 'start_new_space' | 'start_new_list' |
 
 export type SpaceBannerView = {
   readonly kind: SpaceBannerKind;
+  /** The whole sentence group: what a screen reader and the live region speak. */
   readonly text: string;
+  /** The first line, drawn semibold, and the lines after it, drawn quieter. Null for a one line banner. */
+  readonly headline: string | null;
+  readonly detail: string | null;
   readonly icon: IconName;
   /** Display order. */
   readonly actions: readonly SpaceBannerAction[];
@@ -81,6 +85,8 @@ export function spaceBannerView(
       return {
         kind: 'cannot_reach',
         text: cannotReachText(status.sinceMs),
+        headline: null,
+        detail: null,
         icon: 'triangle-alert',
         actions: status.retry ? ['retry', 'start_new_space'] : [],
         readOnly: false,
@@ -89,6 +95,8 @@ export function spaceBannerView(
       return {
         kind: 'not_reaching_partner',
         text: COPY.unreachable.notReaching(partnerName(s, false)),
+        headline: null,
+        detail: null,
         icon: 'triangle-alert',
         actions: [],
         readOnly: false,
@@ -97,6 +105,8 @@ export function spaceBannerView(
       return {
         kind: 'relay_unproven_end',
         text: COPY.tombstone.unprovenEnd,
+        headline: null,
+        detail: null,
         icon: 'triangle-alert',
         actions: [],
         readOnly: false,
@@ -105,6 +115,8 @@ export function spaceBannerView(
       return {
         kind: 'relay_unproven_end_clock',
         text: COPY.extra.unprovenEndClock,
+        headline: null,
+        detail: null,
         icon: 'triangle-alert',
         actions: [],
         readOnly: false,
@@ -121,6 +133,14 @@ export function spaceBannerView(
           status.banner === 'ended_self'
             ? COPY.extra.leftBanner(date, count)
             : COPY.ended.partnerEnded(partnerName(s, true), date, count),
+        headline:
+          status.banner === 'ended_self'
+            ? COPY.extra.leftBannerHeadline(date)
+            : COPY.ended.partnerEndedHeadline(partnerName(s, true), date),
+        detail:
+          status.banner === 'ended_self'
+            ? COPY.extra.leftBannerDetail(count)
+            : COPY.ended.partnerEndedDetail(count),
         icon: 'lock',
         actions: ['start_new_list', 'delete_copy'],
         readOnly: true,
@@ -137,6 +157,8 @@ function plainLine(): SpaceBannerView {
   return {
     kind: 'read_only',
     text: IDEAS_COPY.extra.readOnly,
+    headline: null,
+    detail: null,
     icon: 'lock',
     actions: [],
     readOnly: true,

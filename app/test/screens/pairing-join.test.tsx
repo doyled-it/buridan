@@ -129,6 +129,35 @@ describe('the pre-scan notice', () => {
     expect(screen.getByText('Not now')).toBeTruthy();
   });
 
+  it('draws the three points inside one card, the heading and lead above it', async () => {
+    ideas(23);
+    await open();
+    const card = screen.getByTestId('prescan-card');
+    for (const id of ['prescan-partner', 'prescan-copy', 'prescan-nothing-shared']) {
+      expect(within(card).getByTestId(id)).toBeTruthy();
+    }
+    expect(within(card).queryByText(COPY.prescan.heading)).toBeNull();
+    expect(within(card).queryByText(COPY.prescan.lead(23))).toBeNull();
+  });
+
+  it('the row icons are 24 at normal text and grow with large text, capped at 2x', async () => {
+    ideas(23);
+    await open();
+    expect(screen.getByTestId('prescan-icon-copy', { hidden: true }).props.width).toBe(24);
+    restoreFontScale();
+    mockFontScale(2);
+    await open();
+    expect(screen.getAllByTestId('prescan-icon-copy', { hidden: true }).at(-1)?.props.width).toBe(
+      48,
+    );
+    restoreFontScale();
+    mockFontScale(3);
+    await open();
+    expect(screen.getAllByTestId('prescan-icon-copy', { hidden: true }).at(-1)?.props.width).toBe(
+      48,
+    );
+  });
+
   it('with 0 ideas the prescan is skipped', async () => {
     await open();
     expect(screen.queryByText(/read-only copy/)).toBeNull();
