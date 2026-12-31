@@ -30,6 +30,7 @@ function fakeLaunch(over: Partial<Record<keyof AppSession, unknown>> = {}) {
     platform: {} as Launch['platform'],
     pairing: createFakePairing(),
     openNamedDb: async () => new NodeSqlDb(),
+    databaseImage: async () => new Uint8Array(0),
   } satisfies Launch;
   return { session, launch };
 }
@@ -62,6 +63,7 @@ describe('the runtime check screen', () => {
     for (const name of [
       'Add test idea',
       'Run store atomicity test',
+      'Scrub check',
       'Seed 5000 ideas and time a cold start',
       'Time 100 signatures (seed read cost)',
       'Wipe this copy',
@@ -69,6 +71,14 @@ describe('the runtime check screen', () => {
       expect(button(name)).toBeTruthy();
     }
   });
+
+  it('Scrub check reports FAIL when the image never holds the control marker', async () => {
+    const { launch } = fakeLaunch();
+    await show(launch);
+    await fireEvent.press(button('Scrub check'));
+    await waitFor(() => expect(screen.getByText(/^Scrub: FAIL/)).toBeTruthy(), { timeout: 20000 });
+    expect(screen.getAllByText(/control MISSING/)).toHaveLength(2);
+  }, 30000);
 
   it('Wipe this copy does nothing on the first tap and wipes on the confirm tap', async () => {
     const { session, launch } = fakeLaunch();

@@ -13,7 +13,7 @@ import type { AppSession } from './app-session';
 import { runtimeConfig } from './config';
 import { realPlatform } from './platform/compose';
 import type { Platform } from './platform/compose';
-import { expoSqlDb } from './platform/sql-db';
+import { expoDatabaseImage, expoSqlDb } from './platform/sql-db';
 import { createPairingSession } from './pairing-session';
 import type { PairingSession } from './pairing-session';
 
@@ -32,6 +32,8 @@ export type Launch = {
    * never to hold keys, secrets or idea content, and never the real store file.
    */
   openNamedDb(name: string): Promise<SqlDb>;
+  /** The serialized image of a named database, for the runtime check's Scrub check only. */
+  databaseImage(name: string): Promise<Uint8Array>;
 };
 
 export type Launcher = {
@@ -84,7 +86,13 @@ async function makeRealLaunch(): Promise<Launch> {
   const config = runtimeConfig();
   const session = await createAppSession({ platform, config });
   const pairing = createPairingSession({ app: session, platform, config });
-  return { session, platform, pairing, openNamedDb: (name) => expoSqlDb(name) };
+  return {
+    session,
+    platform,
+    pairing,
+    openNamedDb: (name) => expoSqlDb(name),
+    databaseImage: (name) => expoDatabaseImage(name),
+  };
 }
 
 /** The app's launcher. Only `_layout` starts it. */

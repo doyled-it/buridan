@@ -38,6 +38,25 @@ afterEach(() => {
   writerSpy.mockImplementation(real.createSoloWriter);
 });
 
+// The app package has no Node typings; the real modules come in through requireActual.
+const fs = jest.requireActual<{
+  mkdtempSync(prefix: string): string;
+  existsSync(p: string): boolean;
+  readFileSync(p: string): Uint8Array;
+  rmSync(p: string, o: { recursive: true; force: true }): void;
+}>('fs');
+const os = jest.requireActual<{ tmpdir(): string }>('os');
+const nodePath = jest.requireActual<{ join(...p: string[]): string }>('path');
+
+function bytesHave(hay: Uint8Array, needle: Uint8Array): boolean {
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+const utf8 = (t: string): Uint8Array => new TextEncoder().encode(t);
+
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 12; i++) await new Promise<void>((r) => setImmediate(r));
 };
@@ -217,10 +236,10 @@ describe('archiveEndedAndStartSolo', () => {
     }
     expect(text).not.toContain('sam');
     const sql = await sqlOf(t.fx);
-    expect(await sql.partnerName()).toBe('');
+    expect(await sql.partnerName()).toBeNull();
     expect(await sql.store.load()).toBeNull();
     expect(await sql.store.loadSync(t.coupleId)).toBeNull();
-    expect(await sql.ended()).toEqual({ atMs: 0n, by: 'self' });
+    expect(await sql.ended()).toBeNull();
     // Only ideaCreate rows are in the solo ops.
     expect(rows.filter((r) => r.startsWith('solo_op ')).length).toBe(2);
   });
@@ -322,6 +341,100 @@ describe('archiveEndedAndStartSolo', () => {
   });
 });
 
+describe('scrubbing after the archive', () => {
+  it('the ended row, the partner name and the old key are gone from the file and the log', async () => {
+    const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'buridan-archive-'));
+    const path = nodePath.join(dir, 'db.sqlite');
+    const fx = makeFixture(path);
+    const id = await seedIdentity(fx);
+    await seedSoloOps(fx, id, 2);
+    const partner = await makePartner();
+    const { coupleId } = await seedPairedInviter(fx, id, partner);
+    await fx.vault.put('last-couple', coupleId);
+    await (await createSqlStore(fx.db)).setPartnerName('Linger-Partner-Name-0123');
+    relaySpy.mockImplementation((args: Parameters<typeof real.createRelayTransport>[0]) => ({
+      ...real.createRelayTransport(args),
+      syncTransport: fx.sync,
+      fetchTombstone: async () => null,
+    }));
+    const s = await boot(fx);
+    fx.http.next(reply(200, {}));
+    await s.leave();
+    const image = (): Uint8Array => {
+      const parts = [path, `${path}-wal`]
+        .filter((f) => fs.existsSync(f))
+        .map((f) => fs.readFileSync(f));
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let at = 0;
+      for (const p of parts) {
+        out.set(p, at);
+        at += p.length;
+      }
+      return out;
+    };
+    const name = utf8('Linger-Partner-Name-0123');
+    // Control: the bytes are there before.
+    expect(bytesHave(image(), CK)).toBe(true);
+    expect(bytesHave(image(), name)).toBe(true);
+    await s.archiveEndedAndStartSolo();
+    expect(bytesHave(image(), CK)).toBe(false);
+    expect(bytesHave(image(), name)).toBe(false);
+    expect(bytesHave(image(), utf8('0:self'))).toBe(false);
+    await s.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(s.mode).toBe('solo');
+  });
+
+  it('a scrub that fails does not fail Start a new list', async () => {
+    const t = await bootEnded();
+    const sql = internalsOf(t.session)?.store();
+    if (sql === null || sql === undefined) throw new Error('no store');
+    jest.spyOn(sql, 'scrub').mockRejectedValue(new Error('busy'));
+    await expect(t.session.archiveEndedAndStartSolo()).resolves.toBeUndefined();
+    expect(t.session.mode).toBe('solo');
+  });
+
+  it('calls clearEnded, clearPartnerName, scrub in that order after the commit', async () => {
+    const t = await bootEnded();
+    const sql = internalsOf(t.session)?.store();
+    if (sql === null || sql === undefined) throw new Error('no store');
+    const order: string[] = [];
+    const realCommit = sql.store.commit.bind(sql.store);
+    jest.spyOn(sql.store, 'commit').mockImplementation(async (b) => {
+      order.push('commit');
+      await realCommit(b);
+    });
+    const clearEnded = sql.clearEnded.bind(sql);
+    const clearName = sql.clearPartnerName.bind(sql);
+    const scrub = sql.scrub.bind(sql);
+    jest.spyOn(sql, 'clearEnded').mockImplementation(async () => {
+      order.push('clearEnded');
+      await clearEnded();
+    });
+    jest.spyOn(sql, 'clearPartnerName').mockImplementation(async () => {
+      order.push('clearPartnerName');
+      await clearName();
+    });
+    jest.spyOn(sql, 'scrub').mockImplementation(async () => {
+      order.push('scrub');
+      await scrub();
+    });
+    await t.session.archiveEndedAndStartSolo();
+    expect(order).toEqual(['commit', 'clearEnded', 'clearPartnerName', 'scrub']);
+  });
+
+  it('a database holding a 0:self row boots as not ended and the row is removed', async () => {
+    const fx = makeFixture();
+    const id = await seedIdentity(fx);
+    await seedSoloOps(fx, id, 1);
+    fx.db.raw.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('ended', '0:self')");
+    const s = await boot(fx);
+    expect(s.mode).toBe('solo');
+    expect(s.endedCopy()).toBeNull();
+    expect(await (await sqlOf(fx)).ended()).toBeNull();
+  });
+});
+
 /** Makes every database call reject once `limit` write calls were made since arming ("the process died"). */
 function armKill(fx: Fixture, limit: number): { writes(): number; disarm(): void } {
   const db = fx.db;
@@ -390,7 +503,7 @@ describe('a kill halfway leaves either the old state or the new, never neither',
     expect(s.endedCopy()).toBeNull();
     expect(pairing).toBeNull();
     expect(sync).toBeNull();
-    expect(await sql.ended()).toEqual({ atMs: 0n, by: 'self' });
+    expect(await sql.ended()).toBeNull();
     expect(await s.write(draft(9, 'idea 9'))).toMatchObject({ ok: true });
     return 'new';
   }
@@ -459,7 +572,7 @@ describe('a kill halfway leaves either the old state or the new, never neither',
     const t = await bootEnded();
     const sql = internalsOf(t.session)?.store();
     if (sql === null || sql === undefined) throw new Error('no store');
-    const failing = jest.spyOn(sql, 'setEnded').mockRejectedValue(new Error('disk'));
+    const failing = jest.spyOn(sql, 'clearEnded').mockRejectedValue(new Error('disk'));
     await t.session.archiveEndedAndStartSolo();
     expect(t.session.mode).toBe('solo');
     expect((await sql.ended())?.atMs).not.toBe(0n);
@@ -470,6 +583,6 @@ describe('a kill halfway leaves either the old state or the new, never neither',
     await flush();
     expect(t.session.mode).toBe('paired');
     expect(t.session.endedCopy()).toBeNull();
-    expect(await sql.ended()).toEqual({ atMs: 0n, by: 'self' });
+    expect(await sql.ended()).toBeNull();
   });
 });

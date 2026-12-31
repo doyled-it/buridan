@@ -89,3 +89,18 @@ export async function expoSqlDb(name: string): Promise<SqlDb> {
       }),
   };
 }
+
+/**
+ * The logical image of a database's main file, from a fresh connection that is always closed.
+ * Only the runtime check's Scrub check reads it, on the scratch database. Once the log is empty the
+ * image equals the file on disk.
+ */
+export async function expoDatabaseImage(name: string): Promise<Uint8Array> {
+  if (typeof name !== 'string' || !DB_NAME.test(name)) throw new TypeError('bad database name');
+  const db = await SQLite.openDatabaseAsync(name);
+  try {
+    return await db.serializeAsync();
+  } finally {
+    await db.closeAsync();
+  }
+}
