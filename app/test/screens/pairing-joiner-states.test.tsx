@@ -537,20 +537,36 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
         );
         return () => release();
       };
-      const toastShows = (reason: 'failed' | 'network'): boolean =>
-        screen.queryByText(COPY.extra.startOverFailed[reason]) !== null;
 
-      it.each([
+      // The tree `open` renders, with the route optional so a test can remove only the route and keep
+      // `ToastHost` (which sits in RootShell, above every route) mounted.
+      const tree = (route: ReactElement | null): ReactElement => (
+        <IdeasSessionProvider session={adaptSession(app)}>
+          <UsProvider session={adaptUs(app)}>
+            <ThemeProvider scheme="light">
+              <ToastHost>
+                <PairingProvider port={fake}>{route}</PairingProvider>
+              </ToastHost>
+            </ThemeProvider>
+          </UsProvider>
+        </IdeasSessionProvider>
+      );
+      const leaveRoute = async (): Promise<void> => {
+        await screen.rerender(tree(null));
+      };
+      const ROUTES: [string, ReactElement][] = [
         ['an inviter', <Invite key="i" />],
         ['a joiner', <Join key="j" />],
-      ])(
-        '%s: a success after the route unmounted does not navigate or announce',
+      ];
+
+      it.each(ROUTES)(
+        '%s: a success after the route was left is silent and does not navigate',
         async (_n, route) => {
           const release = hold();
-          await open(route);
+          await render(tree(route));
           await goPaired({ kind: 'paired', name: 'Alex', model: null });
           await confirmed();
-          await screen.unmount();
+          await leaveRoute();
           announceSpy.mockClear();
           await act(async () => {
             release();
@@ -558,24 +574,46 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
           expect(mockBack).not.toHaveBeenCalled();
           expect(mockDismissTo).not.toHaveBeenCalled();
           expect(announceSpy).not.toHaveBeenCalledWith(COPY.extra.startOverDone);
+          expect(screen.queryByText(COPY.extra.startOverFailed.network)).toBeNull();
+          expect(screen.queryByText(COPY.extra.startOverFailed.failed)).toBeNull();
         },
       );
 
-      it.each([
-        ['an inviter', <Invite key="i" />],
-        ['a joiner', <Join key="j" />],
-      ])('%s: a failure after the route unmounted shows no toast', async (_n, route) => {
+      describe.each(ROUTES)('%s: a failure after the route was left', (_n, route) => {
+        it.each(['network', 'failed'] as const)(
+          'still shows the %s toast, with no back and no announcement',
+          async (reason) => {
+            app.startOverResult({ ok: false, reason });
+            const release = hold();
+            await render(tree(route));
+            await goPaired({ kind: 'paired', name: 'Alex', model: null });
+            await confirmed();
+            await leaveRoute();
+            announceSpy.mockClear();
+            await act(async () => {
+              release();
+            });
+            expect(screen.getByText(COPY.extra.startOverFailed[reason])).toBeTruthy();
+            expect(mockBack).not.toHaveBeenCalled();
+            expect(mockDismissTo).not.toHaveBeenCalled();
+            expect(announceSpy).not.toHaveBeenCalledWith(COPY.extra.startOverDone);
+          },
+        );
+      });
+
+      it('Close pressed while the leave is out, then a failure: the toast shows, back stays at one call', async () => {
         app.startOverResult({ ok: false, reason: 'network' });
         const release = hold();
-        await open(route);
+        await open(<Invite />);
         await goPaired({ kind: 'paired', name: 'Alex', model: null });
         await confirmed();
-        await screen.unmount();
+        await press(COPY.extra.close);
+        expect(mockBack).toHaveBeenCalledTimes(1);
         await act(async () => {
           release();
         });
-        expect(mockBack).not.toHaveBeenCalled();
-        expect(toastShows('network')).toBe(false);
+        expect(screen.getByText(COPY.extra.startOverFailed.network)).toBeTruthy();
+        expect(mockBack).toHaveBeenCalledTimes(1);
       });
 
       it('the prompt unmounting alone (the wipe) still closes and announces', async () => {
