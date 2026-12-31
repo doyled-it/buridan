@@ -1313,17 +1313,23 @@
       "title": "Starter ideas and app icon merged, two pairing follow-ups added",
       "author": "claude",
       "text": "starter-more (#45) and the app icon (#46) are merged. The owner approved two new v0.1 issues from the pairing device rerun, pairing-polish and grapheneos-sensors; first-use now waits for both. pairing-screens (#37) is in its second fix round before gate S, with db-scrub (#41) stacked on it. decide-screens takes the Android font-size carry-in and still waits for the ux-stories findings."
+    },
+    {
+      "date": "Dec 31",
+      "title": "Orchestrator and lead models updated",
+      "author": "claude",
+      "text": "The owner moved the level 1 orchestrator to Opus 5.6 and level 2 epic leads to Sonnet 5.6, both still at high effort. Implementers stay on Sonnet 5.5 and reviewers on Opus 4.8. No lead was running, so the change applies from the next lead."
     }
   ],
   "agreed_by": "the owner",
   "orchestration": {
     "levels": {
       "program": {
-        "model": "claude-opus-5-5",
+        "model": "claude-opus-5-6",
         "effort": "high"
       },
       "epic": {
-        "model": "claude-sonnet-5-5",
+        "model": "claude-sonnet-5-6",
         "effort": "high"
       },
       "worker": {
@@ -1339,7 +1345,7 @@
         "reviewer": {
           "model": "claude-opus-4-8",
           "effort": "medium",
-          "note": "task reviews; run as claude -p --model claude-opus-4-8 or an Orca worker, never the Agent tool opus alias (Opus 5.5, blocked by a hook)"
+          "note": "task reviews; run as claude -p --model claude-opus-4-8 or an Orca worker, never the Agent tool opus alias or any Opus 5.x (blocked by a hook)"
         },
         "final_reviewer": {
           "model": "claude-opus-4-8",
