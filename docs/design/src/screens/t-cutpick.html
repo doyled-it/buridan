@@ -1,0 +1,22 @@
+{{status}}
+{{nav title="Cut and pick" lead="later" trail="text:Not tonight"}}
+<main class="page notabs nobar">
+<div class="scroll">
+{{#v:default}}
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Alex, cross off one.</h1></div>
+  <p class="muted" style="margin-top:8px">Sam holds the pick, so Sam cuts last. Three left, then two, then the choice.</p></header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span><span class="chip-ro">$$</span></div></div><button class="react cutbtn" aria-label="Cut Thai takeout" style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span></div></div><button class="react cutbtn" aria-label="Cut Mushroom risotto" style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:map-pin}}</span><div class="main"><div class="name display">Ramen at Nakamura</div><div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$</span></div></div><button class="react cutbtn" aria-label="Cut Ramen at Nakamura" style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+{{/v}}
+{{#v:wait}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam is cutting.</h1></div>
+  <p class="muted" style="margin-top:8px">One cut each, taking turns. Yours comes next.</p></header>
+  <div class="card idea opt cut" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">{{cut:Mushroom risotto}}</div><div class="chips"><span class="chip-ro">Cut by Sam</span></div></div></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div></div></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:map-pin}}</span><div class="main"><div class="name display">Ramen at Nakamura</div></div></div></div>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+{{/v}}
+</div>
+</main>
+{{homebar}}

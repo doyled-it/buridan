@@ -1,0 +1,13 @@
+[
+  { "id": "t-unpaired", "variants": [["", null, null]] },
+  { "id": "t-resume", "variants": [["", null, null], ["waiting", ["ios"], null]] },
+  { "id": "t-conditions", "variants": [["", null, null]] },
+  { "id": "t-method", "variants": [["", null, null]] },
+  { "id": "t-cutpick", "variants": [["", null, null], ["wait", ["ios"], null]], "xl": [["ios", "light", ""]] },
+  { "id": "t-picker", "variants": [["", null, null], ["wait", ["ios"], null], ["swap", ["ios"], null]], "xl": [["ios", "light", ""]] },
+  { "id": "t-surprise", "variants": [["", null, null], ["wait", ["ios"], null], ["solo", ["ios"], null]] },
+  { "id": "t-choose", "variants": [["", null, null], ["wait", ["ios"], null]] },
+  { "id": "t-closed", "variants": [["partner", null, null], ["mine", ["ios"], null], ["quiet", ["ios"], null], ["superseded", ["ios"], null], ["exhausted", ["ios"], null], ["update", ["ios"], null]], "xl": [["ios", "light", "partner"]] },
+  { "id": "t-notices", "variants": [["offline", null, null], ["clock", ["android"], null], ["clockios", ["ios"], null], ["late", ["ios"], null], ["readonly", ["ios"], null]], "xl": [["ios", "light", "clockios"]] },
+  { "id": "t-history", "variants": [["", null, null], ["empty", ["ios"], null]] }
+]

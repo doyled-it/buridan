@@ -1,0 +1,18 @@
+{{status}}
+{{nav title="History" large="1" trail="avatars"}}
+<main class="page" style="gap:12px">
+{{#v:default}}
+  <div class="chips"><span class="chip on">{{icon:check}}All</span><span class="chip">Eat</span><span class="chip">Do</span><span class="chip">Watch</span><span class="chip">Chore</span></div>
+  <h2 class="display h3" style="margin:4px 0 0">Today</h2>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px"><div class="top"><span class="kindico">{{icon:utensils-crossed}}</span><div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Blind cut</span></div></div><button class="react ico" aria-label="Undo Thai takeout">{{icon:undo-2}}</button></div></article>
+  <h2 class="display h3" style="margin:4px 0 0">Yesterday</h2>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px"><div class="top"><span class="kindico">{{icon:clapperboard}}</span><div class="main"><div class="name display">Dune: Part Two</div><div class="chips"><span class="chip-ro">Cut and pick</span></div></div></div></article>
+  <h2 class="display h3" style="margin:4px 0 0">Dec 20</h2>
+  <article class="card idea" style="padding-top:14px;padding-bottom:14px"><div class="top"><span class="kindico">{{icon:footprints}}</span><div class="main"><div class="name display">Walk to the new bakery</div><div class="chips"><span class="chip-ro">Surprise me</span></div></div></div></article>
+{{/v}}
+{{#v:empty}}
+  <div class="hero-fill empty-m" aria-hidden="true">{{mascot:empty}}</div>
+  <section style="text-align:center;display:flex;flex-direction:column;gap:8px;padding-bottom:24px"><h2 class="display h2" style="margin:0">Nothing here yet.</h2><p class="muted">When you tap We did it on a result, it shows up here.</p></section>
+{{/v}}
+</main>
+{{tabs active="history"}}

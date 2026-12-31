@@ -1,0 +1,24 @@
+{{status}}
+{{nav title="Surprise me" lead="later" trail="text:Not tonight"}}
+<main class="page notabs nobar">
+<div class="scroll">
+{{#v:default}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam suggests this.</h1></div>
+  <p class="muted" style="margin-top:8px">You have turned down 1 so far.</p></header>
+  <section class="reveal"><h2 class="display h1 rt" style="margin:0;font-size:var(--t-3xl)">Ramen at Nakamura</h2><div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$</span><span class="chip-ro">{{icon:heart}}You both love this</span></div></section>
+  <div style="display:flex;flex-direction:column;gap:4px;margin-top:auto"><button class="btn btn-primary">{{icon:check}}Yes, that one</button><button class="btn btn-outline">Another one</button></div>
+{{/v}}
+{{#v:wait}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Asking Sam.</h1></div>
+  <p class="muted" style="margin-top:8px">Sam sees one idea at a time and says yes or asks for another.</p></header>
+  <section class="reveal"><h2 class="display h1 rt" style="margin:0;font-size:var(--t-3xl)">Ramen at Nakamura</h2><div class="chips"><span class="chip-ro">Go out</span><span class="chip-ro">$$</span></div></section>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+{{/v}}
+{{#v:solo}}
+  <header><h1 class="display h1" style="margin:4px 0 0">How about this?</h1></header>
+  <section class="reveal"><h2 class="display h1 rt" style="margin:0;font-size:var(--t-3xl)">Walk to the new bakery</h2><div class="chips"><span class="chip-ro">Out</span><span class="chip-ro">Low energy</span></div></section>
+  <div style="display:flex;flex-direction:column;gap:4px;margin-top:auto"><button class="btn btn-primary">{{icon:check}}Yes, that one</button><button class="btn btn-outline">Another one</button></div>
+{{/v}}
+</div>
+</main>
+{{homebar}}

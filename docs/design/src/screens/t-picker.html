@@ -1,0 +1,32 @@
+{{status}}
+{{nav title="Pick one" lead="later" trail="text:Not tonight"}}
+<main class="page notabs nobar">
+<div class="scroll">
+{{#v:default}}
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Alex, you pick.</h1></div>
+  <p class="muted" style="margin-top:8px">You both cut Ramen at Nakamura. These two are left.</p></header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span></div></div><button class="react cutbtn" style="margin-left:auto">{{icon:check}}Pick</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span></div></div><button class="react cutbtn" style="margin-left:auto">{{icon:check}}Pick</button></div></div>
+  <div style="display:flex;flex-direction:column;gap:4px;margin-top:auto"><button class="btn btn-quiet">Pass it to Sam</button></div>
+{{/v}}
+{{#v:wait}}
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Alex is picking.</h1></div>
+  <p class="muted" style="margin-top:8px">You both cut Ramen at Nakamura. Two are left.</p></header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div></div></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div></div></div></div>
+  <button class="btn btn-quiet flush" style="width:auto;align-self:flex-start">{{icon:refresh-cw}}Ask to swap</button>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+{{/v}}
+{{#v:swap}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam would like to pick.</h1></div>
+  <p class="muted" style="margin-top:8px">If you swap, Sam makes the final choice and you hold the pick next time.</p></header>
+  <section class="card" style="display:flex;flex-direction:column;gap:10px" role="status">
+    <button class="btn btn-primary">{{icon:refresh-cw}}Swap with Sam</button>
+    <button class="btn btn-outline">Keep the pick</button>
+  </section>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div></div></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div></div></div></div>
+{{/v}}
+</div>
+</main>
+{{homebar}}

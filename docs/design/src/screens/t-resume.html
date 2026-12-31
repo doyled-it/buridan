@@ -1,0 +1,30 @@
+{{status}}
+{{nav title="Tonight" large="1" trail="avatars,plus"}}
+<main class="page">
+<div class="scroll">
+  <section class="card" style="display:flex;flex-direction:column;gap:12px" role="group" aria-label="Eat, blind cut">
+    <div class="headrow" style="flex-wrap:nowrap"><span class="kindico">{{icon:utensils-crossed}}</span>
+      <div style="flex:1;min-width:0"><div class="display h3">Eat, blind cut</div>
+      {{#v:default}}<p class="small muted">Sam is in. Your cut is next.</p>{{/v}}
+      {{#v:waiting}}<p class="small muted">Your cut is in. Waiting for Sam.</p>{{/v}}</div></div>
+    {{#v:default}}<button class="btn btn-primary">{{icon:scissors}}Make your cut</button>{{/v}}
+    {{#v:waiting}}<button class="btn btn-outline">Open</button>{{/v}}
+  </section>
+  <section class="sec">
+    <h2 class="display h2" style="margin:0">Start another</h2>
+    <p class="muted small">Eat is already open, so pick a different kind.</p>
+    <div class="kinds" role="radiogroup" aria-label="Kind">
+      <span class="kind" role="radio" aria-checked="false" aria-disabled="true" style="opacity:.55">{{icon:utensils-crossed}}Eat</span>
+      <span class="kind on" role="radio" aria-checked="true">{{icon:footprints}}Do{{icon:check tick}}</span>
+      <span class="kind" role="radio" aria-checked="false">{{icon:clapperboard}}Watch</span>
+      <span class="kind" role="radio" aria-checked="false">{{icon:brush-cleaning}}Chore</span>
+    </div>
+  </section>
+  <div class="card rows" style="padding-top:0;padding-bottom:0">
+    <div class="row"><span class="k">Conditions</span><span class="val">Any {{icon:chevron-right}}</span></div>
+    <div class="row"><span class="k">Method</span><span class="val">Blind cut, 3 options {{icon:chevron-right}}</span></div>
+  </div>
+</div>
+  <button class="btn btn-primary">{{icon:scissors}}Start blind cut</button>
+</main>
+{{tabs active="tonight"}}

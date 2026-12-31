@@ -1,0 +1,37 @@
+{{status}}
+{{nav title="Blind cut" lead="later" trail="text:Not tonight"}}
+<main class="page notabs nobar" style="gap:12px">
+{{#v:offline}}
+  <section class="card" style="display:flex;gap:12px;align-items:flex-start;background:var(--surface2)" role="status">{{icon:wifi state-ico}}<div class="st" style="font-weight:600">You are offline.<small style="display:block;font-weight:400;color:var(--ink2);font-size:var(--t-sm)">Your cut is saved here and will reach Sam when you have a signal.</small></div></section>
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Your cut is in.</h1></div><p class="muted" style="margin-top:8px">Hidden until Sam is in.</p></header>
+  <button class="btn btn-quiet flush" style="width:auto;align-self:flex-start">{{icon:undo-2}}Undo my cut</button>
+{{/v}}
+{{#v:clock}}
+  <section class="card" style="display:flex;flex-direction:column;gap:10px;background:var(--surface2)" role="alert"><div class="who-row" style="align-items:flex-start;min-height:0">{{icon:triangle-alert state-ico}}<div class="st">The dates on your phones disagree.<small>A move here is dated about 2 days from now. Check the date and time on both phones. Moves wait until they match.</small></div></div>
+  <button class="btn btn-primary" style="min-height:48px;font-size:var(--t-sm)">Start a new one</button>
+  <button class="btn btn-outline" style="min-height:48px;font-size:var(--t-sm)">Open date and time settings</button></section>
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Alex, cross off one.</h1></div></header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px;opacity:.6"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div></div><button class="react cutbtn" disabled style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px;opacity:.6"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div></div><button class="react cutbtn" disabled style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+{{/v}}
+{{#v:clockios}}
+  <section class="card" style="display:flex;flex-direction:column;gap:10px;background:var(--surface2)" role="alert"><div class="who-row" style="align-items:flex-start;min-height:0">{{icon:triangle-alert state-ico}}<div class="st">The dates on your phones disagree.<small>A move here is dated about 2 days from now. Check the date and time on both phones. Moves wait until they match.</small></div></div>
+  <button class="btn btn-primary" style="min-height:48px;font-size:var(--t-sm)">Start a new one</button>
+  </section>
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Alex, cross off one.</h1></div></header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px;opacity:.6"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div></div><button class="react cutbtn" disabled style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px;opacity:.6"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div></div><button class="react cutbtn" disabled style="margin-left:auto">{{icon:scissors}}Cut</button></div></div>
+{{/v}}
+{{#v:late}}
+  <section class="card" style="display:flex;gap:12px;align-items:flex-start;background:var(--surface2)" role="status">{{icon:lock state-ico}}<div class="st" style="font-weight:600">Sam was already in, so your cut stands.<small style="display:block;font-weight:400;color:var(--ink2);font-size:var(--t-sm)">Your undo came too late to take back.</small></div></section>
+  <header><div class="headrow">{{av:p1 lg}}<h1 class="display h1" style="margin:0">Both cuts are in.</h1></div></header>
+  <section class="card cutrows" style="padding-top:4px;padding-bottom:4px">
+    <div class="cutrow">{{av:p1 sm}}<span class="nm">{{cut:Mushroom risotto}}</span><span class="byline">Cut by you</span></div>
+    <div class="cutrow" style="border-top:1px solid var(--line)">{{av:p2 sm}}<span class="nm">{{cut:Ramen at Nakamura}}</span><span class="byline">Cut by Sam</span></div>
+  </section>
+{{/v}}
+{{#v:readonly}}
+  <section class="card" style="display:flex;gap:12px;align-items:flex-start;background:var(--surface2)" role="status">{{icon:lock state-ico}}<div class="st" style="font-weight:600">This is a read-only copy.<small style="display:block;font-weight:400;color:var(--ink2);font-size:var(--t-sm)">You can look at past decisions here. To decide again, start a new list.</small></div></section>
+{{/v}}
+</main>
+{{homebar}}

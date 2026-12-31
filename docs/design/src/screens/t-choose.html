@@ -1,0 +1,19 @@
+{{status}}
+{{nav title="You choose for us" lead="later" trail="text:Not tonight"}}
+<main class="page notabs nobar">
+<div class="scroll">
+{{#v:default}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam handed these over.</h1></div>
+  <p class="muted" style="margin-top:8px">Alex, choose one for both of you.</p></header>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:package}}</span><div class="main"><div class="name display">Thai takeout</div><div class="chips"><span class="chip-ro">Order in</span></div></div><button class="react cutbtn" style="margin-left:auto">{{icon:check}}Pick</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:cooking-pot}}</span><div class="main"><div class="name display">Mushroom risotto</div><div class="chips"><span class="chip-ro">Cook at home</span></div></div><button class="react cutbtn" style="margin-left:auto">{{icon:check}}Pick</button></div></div>
+  <div class="card idea opt" style="padding-top:12px;padding-bottom:12px"><div class="top"><span class="kindico">{{icon:map-pin}}</span><div class="main"><div class="name display">Ramen at Nakamura</div><div class="chips"><span class="chip-ro">Go out</span></div></div><button class="react cutbtn" style="margin-left:auto">{{icon:check}}Pick</button></div></div>
+{{/v}}
+{{#v:wait}}
+  <header><div class="headrow">{{av:p2 lg}}<h1 class="display h1" style="margin:0">Sam is choosing.</h1></div>
+  <p class="muted" style="margin-top:8px">You handed over three options. Sam picks one for both of you.</p></header>
+  <div class="hero-fill" aria-hidden="true">{{mascot:deciding}}</div>
+{{/v}}
+</div>
+</main>
+{{homebar}}
