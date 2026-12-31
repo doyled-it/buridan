@@ -2,12 +2,18 @@
 // first, because this ends the pairing on both phones and removes whatever the other phone wrote from this
 // one. One send per confirmation (a ref guards a double tap). A failure leaves the phone paired and says why
 // in a toast; success closes the screen, which reads the solo list from the session.
+//
+// The answer comes after the wipe has returned the pairing view to idle, which unmounts the paired prompt
+// this hook lives in. So the answer never waits for the prompt to be mounted: the close, the announcement
+// and the failure toast all run from a ref. The screen closes once: `close` is the one way out, for the
+// Close button and for success alike.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useToast } from '../ui/ToastHost';
 import { announce } from '../ui/feedback';
 import { COPY } from './copy';
+import { useRouteAlive } from './route-alive';
 import { useUs } from './us-session';
 
 export type PairedStartOver = {
@@ -15,6 +21,10 @@ export type PairedStartOver = {
   readonly running: boolean;
   /** Asks first, then starts over. Ignored while one is running. */
   readonly ask: () => void;
+  /** Closes the screen, once. Use it for every way out of the paired screen. */
+  readonly close: () => void;
+  /** Wraps another way out (the joiner's See our list) so it shares the same one-time guard. */
+  readonly once: (leave: () => void) => () => void;
 };
 
 export function usePairedStartOver(onDone: () => void): PairedStartOver {
@@ -22,17 +32,17 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
   const toast = useToast();
   const [running, setRunning] = useState(false);
   const sending = useRef(false);
-  const mounted = useRef(true);
+  const closed = useRef(false);
+  const routeAlive = useRouteAlive();
   const done = useRef(onDone);
   done.current = onDone;
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
+  const close = useCallback((): void => {
+    if (closed.current) return;
+    closed.current = true;
+    done.current();
   }, []);
 
   const run = useCallback((): void => {
@@ -41,20 +51,31 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
     setRunning(true);
     us.startOverAfterPairing().then((r) => {
       sending.current = false;
-      if (!mounted.current) return;
+      // The screen was closed by hand, or the route was left (Android back) while the leave was out:
+      // nothing is left to close or say, and `router.back()` would pop whatever is on top now.
+      if (closed.current || !routeAlive.current) return;
       setRunning(false);
       if (r.ok) {
         announce(COPY.extra.startOverDone);
-        done.current();
+        close();
         return;
       }
       const words = COPY.extra.startOverFailed;
       toastRef.current.show({ message: words[r.reason] });
     });
-  }, [us]);
+  }, [us, close, routeAlive]);
+
+  const once = useCallback(
+    (leave: () => void) => (): void => {
+      if (closed.current) return;
+      closed.current = true;
+      leave();
+    },
+    [],
+  );
 
   const ask = useCallback((): void => {
-    if (sending.current) return;
+    if (sending.current || closed.current || !routeAlive.current) return;
     const words = COPY.extra.startOverPaired;
     Alert.alert(
       words.title,
@@ -65,7 +86,7 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
       ],
       { cancelable: true },
     );
-  }, [run]);
+  }, [run, routeAlive]);
 
-  return { running, ask };
+  return { running, ask, close, once };
 }
