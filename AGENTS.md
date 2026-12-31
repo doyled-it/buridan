@@ -287,8 +287,10 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
   keeps `'before'`, the ideas it had before pairing (`soloCopy()`), so nothing the shared list held stays; an
   inviter keeps `'own'`, only ideas whose `addedBy` is this slot (`archiveRecord(..., { onlyAddedBy })`).
   An own idea the partner later edited keeps the partner's edited text. A leave failure leaves the phone
-  paired with a toast; `failed` (the space ended but the new list could not be written) leaves the ended
-  copy, where Start a new list still works. The link shows on the paired screen only.
+  paired with a toast (shown also after the screen was left or closed); `failed` (the space ended but the new list could not be written) leaves the ended
+  copy, where Start a new list still works. The link shows on the paired screen only. For both roles See our list and a successful start over leave the route with
+  `dismissTo('/')` (the list); Close keeps `router.back()`. All of them share one guard (`close` and `seeList` in the
+  hook), and a success after the route was left stays silent.
 - `.scratch/` (build scratch copies from `app/scripts`) is git-ignored and skipped by ESLint, Prettier
   and Jest; keep it that way when adding tooling config.
 - The native tab bar draws Android icons (`md=`) through `expo-symbols`, which expo-router loads with a bare
@@ -322,7 +324,12 @@ test/sync/solo-write-bench.test.ts` prints the per-write cost by record size. Th
 - iOS form sheets: `KeyboardAvoidingView` measures against the wrong origin inside a sheet, so `FormScreen` pads
   itself with `useKeyboardCover()` (`app/src/ui/keyboard-padding.ts`) and Android keeps `KeyboardAvoidingView`. The
   toast lifts above the iOS tab bar from `useToastAnchor()` (measured gap plus the safe-area inset the tab screen
-  sees). A dirty or saving form holds against the iOS swipe down through `usePreventRemove` in `useIdeaForm`; the
+  sees), and above the home indicator where no screen reports an anchor. On iOS `ToastHost` draws the toast inside
+  `FullWindowOverlay` (`react-native-screens`, `unstable_accessibilityContainerViewIsModal={false}`, mounted only while
+  a toast shows), because the pairing routes (`fullScreenModal`) and the sheets (`formSheet`) are native
+  presentations above the root view and covered it. Jest sees only that structure; check a new toast on an iOS build.
+  `PairingFrame` reports the bottom of its body (the top of the pinned footer) as the anchor, so a toast clears
+  the footer button. A dirty or saving form holds against the iOS swipe down through `usePreventRemove` in `useIdeaForm`; the
   callback shows the same discard alert as Close and `finish()` lifts the hold before `router.back()`.
 - iOS header: on iOS the Ideas tab and the sheets (add and edit form, Labels, Starter ideas) use the system
   header, so iOS 26 draws glass bar items and iOS 18 draws plain ones. What each screen declares is the pure
