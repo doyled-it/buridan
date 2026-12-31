@@ -22,6 +22,8 @@ export type PairedStartOver = {
   readonly ask: () => void;
   /** Closes the screen, once. Use it for every way out of the paired screen. */
   readonly close: () => void;
+  /** Wraps another way out (the joiner's See our list) so it shares the same one-time guard. */
+  readonly once: (leave: () => void) => () => void;
 };
 
 export function usePairedStartOver(onDone: () => void): PairedStartOver {
@@ -60,6 +62,15 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
     });
   }, [us, close]);
 
+  const once = useCallback(
+    (leave: () => void) => (): void => {
+      if (closed.current) return;
+      closed.current = true;
+      leave();
+    },
+    [],
+  );
+
   const ask = useCallback((): void => {
     if (sending.current) return;
     const words = COPY.extra.startOverPaired;
@@ -74,5 +85,5 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
     );
   }, [run]);
 
-  return { running, ask, close };
+  return { running, ask, close, once };
 }

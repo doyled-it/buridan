@@ -469,6 +469,24 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
       expect(mockBack).not.toHaveBeenCalled();
     });
 
+    it('a joiner pressing See our list while the leave is out navigates once, not again on the answer', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      app.holdStartOver(gate);
+      await open();
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await confirmed();
+      await press(COPY.paired.seeList);
+      expect(mockDismissTo).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        release();
+      });
+      expect(mockDismissTo).toHaveBeenCalledTimes(1);
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+
     it('Close pressed while the leave is out closes once, not twice', async () => {
       let release: () => void = () => undefined;
       const gate = new Promise<void>((r) => {
