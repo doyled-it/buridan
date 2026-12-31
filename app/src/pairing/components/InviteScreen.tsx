@@ -157,6 +157,7 @@ export function InviteScreen(p: { invite: InviteModel }): ReactElement {
           nowMs={m.nowMs}
           onAnswered={m.onAnswered}
           onCancel={m.cancel}
+          onSeeList={m.seeList}
         />
       );
     default: {

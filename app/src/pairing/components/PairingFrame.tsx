@@ -10,6 +10,7 @@ import { NativeHeader } from '../../shell/NativeHeader';
 import { nativeHeader } from '../../shell/header-items';
 import { AppText } from '../../theme/AppText';
 import { useLargeText, useTheme } from '../../theme/theme';
+import { useToastAnchor } from '../../ui/toast-anchor';
 import { COPY } from '../copy';
 
 export function PairingFrame(p: {
@@ -23,6 +24,8 @@ export function PairingFrame(p: {
   const large = useLargeText();
   // iOS draws the system header (a glass X at the left, the title centred), Android the in-page row.
   const header = nativeHeader('pairing', Platform.OS, { title: p.title ?? '' });
+  // The bottom edge of the body is the top edge of the pinned footer: a toast sits above the footer.
+  const anchor = useToastAnchor();
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
@@ -70,18 +73,25 @@ export function PairingFrame(p: {
           </View>
         </View>
       )}
-      <ScrollView
-        testID="pairing-body"
-        contentContainerStyle={{
-          flexGrow: 1,
-          alignItems: 'center',
-          gap: theme.space[4],
-          paddingHorizontal: theme.space[4],
-          paddingBottom: theme.space[5],
-        }}
+      <View
+        testID="pairing-body-area"
+        ref={anchor.ref}
+        onLayout={anchor.onLayout}
+        style={{ flex: 1 }}
       >
-        {p.children}
-      </ScrollView>
+        <ScrollView
+          testID="pairing-body"
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: 'center',
+            gap: theme.space[4],
+            paddingHorizontal: theme.space[4],
+            paddingBottom: theme.space[5],
+          }}
+        >
+          {p.children}
+        </ScrollView>
+      </View>
       {p.footer !== undefined ? (
         <View
           style={{

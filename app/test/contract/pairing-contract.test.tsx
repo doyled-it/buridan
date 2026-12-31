@@ -118,6 +118,7 @@ jest.mock('expo-router', () => {
       push: record('push'),
       replace: record('replace'),
       back: record('back'),
+      dismissTo: record('dismissTo'),
       navigate: record('navigate'),
       dismiss: record('dismiss'),
       setParams: record('setParams'),
@@ -700,7 +701,12 @@ describe('the pairing code never leaves its holder', () => {
     expect(leaksIn(captured, needles)).toEqual([]);
 
     // The route never navigated with a parameter, and held none.
-    expect(mockNav.calls.every((c) => c.length === 1)).toBe(true);
+    // (the one argument allowed is See our list's `dismissTo('/')`, which carries a fixed path, no code)
+    expect(
+      mockNav.calls.every(
+        (c) => c.length === 1 || (c[0] === 'dismissTo' && c[1] === '/' && c.length === 2),
+      ),
+    ).toBe(true);
     expect(mockNav.params).toEqual({});
   }, 30_000);
 

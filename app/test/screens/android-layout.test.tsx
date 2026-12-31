@@ -472,9 +472,9 @@ describe('the toast on Android', () => {
     expect(toastAnchor.get()).toBeNull();
   });
 
-  it('leaves iOS alone where there is no tab screen', async () => {
+  it('clears the home indicator on iOS where there is no tab screen', async () => {
     Platform.OS = 'ios';
-    expect(await showToast(false, 34)).toBe(16);
+    expect(await showToast(false, 34)).toBe(34 + 16);
   });
 });
 

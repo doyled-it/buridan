@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useEffect, type ReactElement } from 'react';
 import { AccessibilityInfo, Animated, Platform, Text } from 'react-native';
 import { ThemeProvider } from '../../src/theme/theme';
@@ -6,6 +6,29 @@ import { tick } from '../../src/ui/feedback';
 import { ToastHost, useToast } from '../../src/ui/ToastHost';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
+
+// The native overlay renders nothing in Jest, so it is a View that records the one prop that matters.
+// Jest therefore proves only the STRUCTURE (on iOS the toast sits inside the overlay, the overlay is
+// not an accessibility modal, and it exists only while a toast is up). That the overlay is really drawn
+// above a native fullScreenModal or formSheet can only be seen on an iOS simulator or phone.
+jest.mock('react-native-screens', () => {
+  const R = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    FullWindowOverlay: (p: {
+      children?: import('react').ReactNode;
+      unstable_accessibilityContainerViewIsModal?: boolean;
+    }) =>
+      R.createElement(
+        View,
+        {
+          testID: 'full-window-overlay',
+          accessibilityHint: String(p.unstable_accessibilityContainerViewIsModal),
+        },
+        p.children,
+      ),
+  };
+});
 
 type Api = ReturnType<typeof useToast>;
 type ShowArg = Parameters<Api['show']>[0];
@@ -156,6 +179,51 @@ describe('ToastHost', () => {
     const handle = set.mock.results[index]?.value;
     await unmount();
     expect(clear).toHaveBeenCalledWith(handle);
+  });
+});
+
+describe('ToastHost over native presentations (iOS)', () => {
+  const original = Platform.OS;
+  afterEach(() => {
+    Platform.OS = original;
+  });
+
+  it('draws the toast inside the full window overlay, which is not an accessibility modal', async () => {
+    Platform.OS = 'ios';
+    await render(tree());
+    await show({ message: 'Could not start over.' });
+    const overlay = screen.getByTestId('full-window-overlay');
+    expect(overlay.props.accessibilityHint).toBe('false');
+    expect(within(overlay).getByTestId('toast')).toBeTruthy();
+    expect(within(overlay).getByText('Could not start over.')).toBeTruthy();
+  });
+
+  it('mounts the overlay only while a toast is active', async () => {
+    Platform.OS = 'ios';
+    await render(tree());
+    expect(screen.queryByTestId('full-window-overlay')).toBeNull();
+    await show({ message: 'Added Tacos.' });
+    expect(screen.getByTestId('full-window-overlay')).toBeTruthy();
+    await advance(6000);
+    expect(screen.queryByTestId('full-window-overlay')).toBeNull();
+  });
+
+  it('the Undo action still works inside the overlay', async () => {
+    Platform.OS = 'ios';
+    const onAction = jest.fn();
+    await render(tree());
+    await show({ message: 'Added Tacos.', actionLabel: 'Undo', onAction });
+    await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('full-window-overlay')).toBeNull();
+  });
+
+  it('Android keeps the toast in the root tree, with no overlay', async () => {
+    Platform.OS = 'android';
+    await render(tree());
+    await show({ message: 'Added Tacos.' });
+    expect(screen.queryByTestId('full-window-overlay')).toBeNull();
+    expect(screen.getByTestId('toast')).toBeTruthy();
   });
 });
 

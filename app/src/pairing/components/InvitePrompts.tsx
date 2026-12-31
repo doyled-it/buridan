@@ -54,6 +54,8 @@ export type InvitePromptsProps = {
   onAnswered: (answer: InviteAnswer) => void;
   /** Cancel while waiting, and "See our list" once paired: leave the route. */
   onCancel: () => void;
+  /** See our list, and a successful start over: leave the route for the list. */
+  onSeeList: () => void;
 };
 
 /** Counts up when the request changes, so a handler made for an earlier request can tell. */
@@ -66,7 +68,7 @@ function useRequestKey(view: InvitePromptView): number {
 }
 
 export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
-  const { view, shownAtMs, nowMs, onAnswered, onCancel, noticeText = null } = props;
+  const { view, shownAtMs, nowMs, onAnswered, onCancel, onSeeList, noticeText = null } = props;
   const port = usePairing();
   const ownName = useSnapshot().selfName;
   const key = useRequestKey(view);
@@ -112,7 +114,15 @@ export function InvitePrompts(props: InvitePromptsProps): ReactElement | null {
     case 'confirming':
       return <Confirming key={key} onCancel={onCancel} noticeText={noticeText} />;
     case 'paired':
-      return <Paired key={key} name={view.name} model={view.model} onDone={onCancel} />;
+      return (
+        <Paired
+          key={key}
+          name={view.name}
+          model={view.model}
+          onClose={onCancel}
+          onList={onSeeList}
+        />
+      );
     default: {
       const never: never = view;
       throw new Error(`unhandled prompt view: ${JSON.stringify(never)}`);
@@ -150,14 +160,21 @@ function Confirming(p: { onCancel: () => void; noticeText: string | null }): Rea
   );
 }
 
-function Paired(p: { name: string; model: string | null; onDone: () => void }): ReactElement {
+function Paired(p: {
+  name: string;
+  model: string | null;
+  onClose: () => void;
+  onList: () => void;
+}): ReactElement {
   const name = peerName(p.name).text;
-  const startOver = usePairedStartOver(p.onDone);
+  const startOver = usePairedStartOver(p.onClose, p.onList);
   return (
     <PairingFrame
       title={null}
       onClose={startOver.close}
-      footer={<Button label={COPY.paired.seeList} onPress={startOver.close} testID="paired-done" />}
+      footer={
+        <Button label={COPY.paired.seeList} onPress={startOver.seeList} testID="paired-done" />
+      }
     >
       <PairedBody
         heading={COPY.paired.heading(name)}
