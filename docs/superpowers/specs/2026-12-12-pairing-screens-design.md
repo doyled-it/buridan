@@ -1,6 +1,6 @@
 # Pairing screens design
 
-Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Was: draft for gate D (design approval). Issue: `pairing-screens`, "Pair two phones on screen".
+Status: gate D passed 2026-12-13 (see Owner decisions, 2026-12-13). Implemented in the pairing-screens build on `feat/pairing-screens`; see the checks file `docs/superpowers/plans/pairing-screens-checks.md`. Was: draft for gate D (design approval). Issue: `pairing-screens`, "Pair two phones on screen".
 Written 2026-12-12 on branch `docs/pairing-screens-design`. No app code exists for this issue and
 none will until the smoke build has passed on both phones (the owner approved this design on 2026-12-13).
 
@@ -714,3 +714,30 @@ be scanned.
 Sources are in `docs/design/src/screens/p-*.html` and `pairing-screens.manifest.json`, rendered with
 `node docs/design/render.mjs --screens p-invite,p-prescan,p-scan,p-allow,p-check,p-confirm,p-paired,p-startover,p-readonly`
 (it needs a Playwright install).
+
+## Implementation notes
+
+The build follows this design. The full list of 14 conflicts between the design and the code
+is in the pairing-screens plan, which is not committed to this repository. These five changed
+behaviour. The owner or the root session decided each one on 2026-12-21:
+
+- `PairingSession` has the view-stream shape the screens need (subscribe to a `PairingView`,
+  then `startInviting`, `startJoining`, `cancel` and the Allow, Yes and No answers). It has no
+  `leave`, `peer`, `status`, `restart` or `onInvite`/`onJoin`. Leave and partner state come from
+  `AppSession`.
+- `Launch.pairing` and `AppSession.notices()` were added to the runtime. Both are additive.
+- "Start a new list" on an ended copy archives that copy as this device's solo record ("your
+  ideas from before"), removes the pairing record and the sync set, and goes solo. Add all
+  offers those ideas after the next pairing. The read-only copy is no longer kept intact in place.
+- "Start a new space" is offered on any `cannot_reach` banner. The 24-hour, three-launch timing
+  of section 7.2 is superseded; the end-of-space hint still needs that evidence before it
+  raises a banner.
+- The Us sheet shows the partner's name read-only. Renaming is deferred until after real use,
+  and no rename API exists.
+
+v0.1 accessibility and fallback gaps, recorded here so they are not forgotten:
+
+- There is no typed fallback for the QR. A phone that cannot scan the code cannot pair.
+- The VoiceOver (iOS) and TalkBack (Android) passes are owed on real devices. The automated
+  accessibility tests in `app/test/` cover the screens, but they do not replace a spoken-output
+  check.

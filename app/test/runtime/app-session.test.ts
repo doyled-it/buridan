@@ -624,6 +624,22 @@ describe('identity actions', () => {
       }
     });
 
+    it('oldListRecorded says whether last-couple is in the vault, and is false after the wipe', async () => {
+      const fx = await setup();
+      const s = await sessionOf(fx, DEV_CONFIG);
+      expect(s.boot).toBe('keys_present_db_empty');
+      expect(s.oldListRecorded()).toBe(true);
+      await s.startNewList();
+      expect(s.boot).toBe('first_launch');
+      expect(s.oldListRecorded()).toBe(false);
+
+      const bare = makeFixture();
+      await seedIdentity(bare, { inDb: false });
+      const interrupted = await sessionOf(bare, DEV_CONFIG);
+      expect(interrupted.boot).toBe('keys_present_db_empty');
+      expect(interrupted.oldListRecorded()).toBe(false);
+    });
+
     it('is not offered without last-couple or without a relay', async () => {
       const fx = makeFixture();
       await seedIdentity(fx, { inDb: false });
@@ -672,6 +688,39 @@ describe('lifecycle', () => {
     s.onAppState('active');
     expect(ping).toHaveBeenCalledTimes(1);
     await s.stop();
+  });
+
+  it("the platform's app state reaches the session, so a return to the foreground retries the client (finding 6)", async () => {
+    const { fx } = await pairedFixture();
+    const s = await sessionOf(fx, DEV_CONFIG);
+    const client = syncSpy.mock.results[0]?.value as SyncClient;
+    const retry = jest.spyOn(client, 'retry');
+    fx.appState.emit('background');
+    expect(retry).not.toHaveBeenCalled();
+    fx.appState.emit('active');
+    expect(retry).toHaveBeenCalledTimes(1);
+    await s.stop();
+  });
+
+  it('a return to the foreground tells the screens to read again: the banner follows the wall clock (finding 4)', async () => {
+    const { fx } = await pairedFixture();
+    const s = await sessionOf(fx, DEV_CONFIG);
+    const seen = jest.fn();
+    s.subscribe(seen);
+    fx.appState.emit('background');
+    seen.mockClear();
+    fx.appState.emit('active');
+    expect(seen).toHaveBeenCalled();
+    await s.stop();
+  });
+
+  it('stop removes the session from the platform app state', async () => {
+    const fx = makeFixture();
+    await seedIdentity(fx);
+    const s = await sessionOf(fx);
+    expect(fx.appState.listeners.size).toBe(1);
+    await s.stop();
+    expect(fx.appState.listeners.size).toBe(0);
   });
 
   it('a solo session ignores app state changes without error', async () => {

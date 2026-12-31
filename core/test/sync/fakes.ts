@@ -466,12 +466,15 @@ export class FakeSyncConnection implements SyncConnection {
   }
 }
 
+/** The relay time of a fake challenge unless a test sets `relayTimeMs`; the clock most driver tests start at. */
+export const FAKE_RELAY_TIME_MS = 1_800_000_000_000n;
+
 /** The default challenge of a `FakeSyncTransport`: a fixed nonce and a fixed relay host. */
-export function fakeChallenge(): SyncChallenge {
+export function fakeChallenge(timeMs: bigint = FAKE_RELAY_TIME_MS): SyncChallenge {
   return {
     nonce: new Uint8Array(32).fill(0x42),
     origin: originOf('relay.test'),
-    timeMs: 0n,
+    timeMs,
     protoMin: 1,
     protoMax: 1,
   };
@@ -485,6 +488,8 @@ export class FakeSyncTransport implements SyncTransport {
   readonly connections: FakeSyncConnection[] = [];
   /** Runs for each new connection, before `open` resolves (for example to queue frames). */
   onOpen: ((conn: FakeSyncConnection) => void) | null = null;
+  /** The relay's clock in the challenge of the next connections. */
+  relayTimeMs: bigint = FAKE_RELAY_TIME_MS;
   private readonly refusals: SyncCloseReason[] = [];
 
   /** The next `open` resolves `{ ok: false, reason }`. Queued: one refusal per call. */
@@ -500,7 +505,7 @@ export class FakeSyncTransport implements SyncTransport {
     this.opens.push(copy(p));
     const refusal = this.refusals.shift();
     if (refusal) return Promise.resolve({ ok: false, reason: refusal });
-    const conn = new FakeSyncConnection(fakeChallenge());
+    const conn = new FakeSyncConnection(fakeChallenge(this.relayTimeMs));
     this.connections.push(conn);
     this.onOpen?.(conn);
     return Promise.resolve({ ok: true, connection: conn });

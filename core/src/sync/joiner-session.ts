@@ -615,7 +615,13 @@ function onStatus(
       const hint = Number.isFinite(r.retryAfterMs) ? (r.retryAfterMs as number) : 0;
       return again(Math.min(Math.max(hint, JOIN_POLL_MS), POLL_MAX_MS));
     }
-    return startOver(state, reasonOf(r.error));
+    // The join was posted, so the space vanishing under a poll means the inviter ended the
+    // pairing (No, Cancel, its own window). The relay answers the same `gone` or `not_found` for
+    // a space that timed out, but a join that timed out says `expired`, so this is not that.
+    return startOver(
+      state,
+      r.error === 'gone' || r.error === 'not_found' ? 'aborted' : reasonOf(r.error),
+    );
   }
   const join = r.join;
   switch (join.status) {

@@ -12,6 +12,7 @@ export type {
   Mode,
   SessionControl,
 } from './app-session';
+export type { SyncUiNotice } from '@buridan/core';
 export { createPairingSession, PAIRING_NOT_AVAILABLE_TEXT } from './pairing-session';
 export type { PairingFailure, PairingNotice, PairingSession, PairingView } from './pairing-session';
 export { classifyBoot } from './boot';

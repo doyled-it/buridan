@@ -4,6 +4,7 @@ import type { AppSession } from '../src/runtime/app-session';
 import type { Launch } from '../src/runtime/launch';
 import { LaunchProvider } from '../src/runtime/session-context';
 import { NodeSqlDb } from './runtime/session-fixtures';
+import { createFakePairing } from './support/fake-pairing';
 
 declare const __dirname: string;
 const path = jest.requireActual<{ join(...p: string[]): string }>('path');
@@ -27,6 +28,7 @@ function fakeLaunch(over: Partial<Record<keyof AppSession, unknown>> = {}) {
   const launch = {
     session: session as unknown as AppSession,
     platform: {} as Launch['platform'],
+    pairing: createFakePairing(),
     openNamedDb: async () => new NodeSqlDb(),
   } satisfies Launch;
   return { session, launch };

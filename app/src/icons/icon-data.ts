@@ -36,6 +36,17 @@ export const ICON_NAMES = [
   'triangle-alert',
   'sparkles',
   'arrow-left',
+  'hourglass',
+  'refresh-cw',
+  'users',
+  'lock',
+  'shield-check',
+  'scan-line',
+  'camera',
+  'circle-check',
+  'smartphone',
+  'qr-code',
+  'wifi',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -409,6 +420,206 @@ export const iconData: Record<IconName, readonly IconShape[]> = {
     {
       tag: 'path',
       d: 'M19 12H5',
+    },
+  ],
+  hourglass: [
+    {
+      tag: 'path',
+      d: 'M5 22h14',
+    },
+    {
+      tag: 'path',
+      d: 'M5 2h14',
+    },
+    {
+      tag: 'path',
+      d: 'M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22',
+    },
+    {
+      tag: 'path',
+      d: 'M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2',
+    },
+  ],
+  'refresh-cw': [
+    {
+      tag: 'path',
+      d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8',
+    },
+    {
+      tag: 'path',
+      d: 'M21 3v5h-5',
+    },
+    {
+      tag: 'path',
+      d: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16',
+    },
+    {
+      tag: 'path',
+      d: 'M8 16H3v5',
+    },
+  ],
+  users: [
+    {
+      tag: 'path',
+      d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+    },
+    {
+      tag: 'path',
+      d: 'M16 3.128a4 4 0 0 1 0 7.744',
+    },
+    {
+      tag: 'path',
+      d: 'M22 21v-2a4 4 0 0 0-3-3.87',
+    },
+    {
+      tag: 'circle',
+      cx: 9,
+      cy: 7,
+      r: 4,
+    },
+  ],
+  lock: [
+    {
+      tag: 'path',
+      d: 'M5 11H19A2 2 0 0 1 21 13V20A2 2 0 0 1 19 22H5A2 2 0 0 1 3 20V13A2 2 0 0 1 5 11Z',
+    },
+    {
+      tag: 'path',
+      d: 'M7 11V7a5 5 0 0 1 10 0v4',
+    },
+  ],
+  'shield-check': [
+    {
+      tag: 'path',
+      d: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z',
+    },
+    {
+      tag: 'path',
+      d: 'm9 12 2 2 4-4',
+    },
+  ],
+  'scan-line': [
+    {
+      tag: 'path',
+      d: 'M3 7V5a2 2 0 0 1 2-2h2',
+    },
+    {
+      tag: 'path',
+      d: 'M17 3h2a2 2 0 0 1 2 2v2',
+    },
+    {
+      tag: 'path',
+      d: 'M21 17v2a2 2 0 0 1-2 2h-2',
+    },
+    {
+      tag: 'path',
+      d: 'M7 21H5a2 2 0 0 1-2-2v-2',
+    },
+    {
+      tag: 'path',
+      d: 'M7 12h10',
+    },
+  ],
+  camera: [
+    {
+      tag: 'path',
+      d: 'M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z',
+    },
+    {
+      tag: 'circle',
+      cx: 12,
+      cy: 13,
+      r: 3,
+    },
+  ],
+  'circle-check': [
+    {
+      tag: 'circle',
+      cx: 12,
+      cy: 12,
+      r: 10,
+    },
+    {
+      tag: 'path',
+      d: 'm16 9-5.5 5.5L8 12',
+    },
+  ],
+  smartphone: [
+    {
+      tag: 'path',
+      d: 'M8 2H16A2 2 0 0 1 18 4V20A2 2 0 0 1 16 22H8A2 2 0 0 1 6 20V4A2 2 0 0 1 8 2Z',
+    },
+    {
+      tag: 'path',
+      d: 'M12 18h.01',
+    },
+  ],
+  'qr-code': [
+    {
+      tag: 'path',
+      d: 'M4 3H7A1 1 0 0 1 8 4V7A1 1 0 0 1 7 8H4A1 1 0 0 1 3 7V4A1 1 0 0 1 4 3Z',
+    },
+    {
+      tag: 'path',
+      d: 'M17 3H20A1 1 0 0 1 21 4V7A1 1 0 0 1 20 8H17A1 1 0 0 1 16 7V4A1 1 0 0 1 17 3Z',
+    },
+    {
+      tag: 'path',
+      d: 'M4 16H7A1 1 0 0 1 8 17V20A1 1 0 0 1 7 21H4A1 1 0 0 1 3 20V17A1 1 0 0 1 4 16Z',
+    },
+    {
+      tag: 'path',
+      d: 'M21 16h-3a2 2 0 0 0-2 2v3',
+    },
+    {
+      tag: 'path',
+      d: 'M21 21v.01',
+    },
+    {
+      tag: 'path',
+      d: 'M12 7v3a2 2 0 0 1-2 2H7',
+    },
+    {
+      tag: 'path',
+      d: 'M3 12h.01',
+    },
+    {
+      tag: 'path',
+      d: 'M12 3h.01',
+    },
+    {
+      tag: 'path',
+      d: 'M12 16v.01',
+    },
+    {
+      tag: 'path',
+      d: 'M16 12h1',
+    },
+    {
+      tag: 'path',
+      d: 'M21 12v.01',
+    },
+    {
+      tag: 'path',
+      d: 'M12 21v-1',
+    },
+  ],
+  wifi: [
+    {
+      tag: 'path',
+      d: 'M12 20h.01',
+    },
+    {
+      tag: 'path',
+      d: 'M2 8.82a15 15 0 0 1 20 0',
+    },
+    {
+      tag: 'path',
+      d: 'M5 12.859a10 10 0 0 1 14 0',
+    },
+    {
+      tag: 'path',
+      d: 'M8.5 16.429a5 5 0 0 1 7 0',
     },
   ],
 };

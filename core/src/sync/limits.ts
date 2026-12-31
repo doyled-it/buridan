@@ -80,6 +80,16 @@ export const DELIVERY_STALL_RESENDS = 3;
  * shows "your partner has not received your latest changes" (D9, `ACK_STALL`), in ms (24 h).
  */
 export const STALL_WINDOW_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long every connection attempt must have failed (no `ready` in between) before the app shows
+ * `cannot_reach` for a plain outage, in ms (1 h). Shorter blips stay silent.
+ */
+export const OUTAGE_NOTICE_MS = 60 * 60 * 1000;
+/**
+ * How far this phone's clock may be from the relay's, read from the relay's `challenge`, before the
+ * client stops with `clock_skew` (5 min, the window the relay itself applies to signed requests).
+ */
+export const CLOCK_SKEW_LIMIT_MS = 5 * 60 * 1000;
 /** How long refused `not_found` handshakes must go on before the space may be called ended, in ms (24 h; sync protocol 5.2). */
 export const END_OF_SPACE_MS = 24 * 60 * 60 * 1000;
 /** In how many distinct app launches the refused handshakes must have happened (sync protocol 5.2). */

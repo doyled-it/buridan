@@ -267,6 +267,8 @@ async function harness(o: HarnessOpts = {}): Promise<Harness> {
   const random = new SpyRandom(new FakeRandom(o.seed ?? 1));
   const keys = new SpyKeys(await sharedKeys);
   const transport = new FakeSyncTransport();
+  // The relay's clock is this phone's, unless a test says otherwise.
+  transport.relayTimeMs = clock.now();
   let scripted: ((c: FakeSyncConnection) => void) | null = null;
   let relayed: ((c: FakeSyncConnection) => void) | null = null;
   transport.onOpen = (c) => {
@@ -1032,6 +1034,40 @@ describe('createSyncClient: selectors', () => {
     });
     expect(h.client.partnerStalled(NOW + 72n * HOUR)).toBe(false);
     await h.client.stop();
+  });
+
+  it('a clock a day ahead of the relay stops the client with clock_skew, and no stall is claimed (finding 4)', async () => {
+    const h = await harness();
+    // The relay says it is a day earlier than this phone thinks.
+    h.transport.relayTimeMs = NOW - 24n * HOUR;
+    h.script();
+    await h.client.start();
+    await settle();
+    expect(h.client.status()).toBe('offline');
+    expect(h.conn().hellos).toEqual([]);
+    expect(h.log.notices.map((n) => n.code)).toContain('clock_skew');
+    const skew = h.log.notices.find((n) => n.code === 'clock_skew');
+    expect(skew?.serverTimeMs).toBe(NOW - 24n * HOUR);
+    // An op sent just now is "a day old" on the skewed clock; that alone proves nothing.
+    expect(await h.client.write(draftOf('fresh'))).toEqual({ ok: true, counter: 1n });
+    await h.frame({ seq: 2n, env: partnerWire(1n) });
+    expect(h.client.partnerStalled(NOW + 25n * HOUR)).toBe(false);
+    await h.client.stop();
+  });
+
+  it('a clock within five minutes of the relay is trusted', async () => {
+    const h = await harness();
+    h.transport.relayTimeMs = NOW + 4n * 60_000n;
+    await live(h);
+    expect(h.log.notices.map((n) => n.code)).not.toContain('clock_skew');
+    await h.client.stop();
+  });
+
+  it('no stall is claimed before one connection has shown the clock agrees with the relay', async () => {
+    const h = await harness();
+    h.script();
+    // Not started: nothing has been checked against the relay.
+    expect(h.client.partnerStalled(NOW + 72n * HOUR)).toBe(false);
   });
 
   it('partnerStalled uses the partner newest logged op after a restart', async () => {

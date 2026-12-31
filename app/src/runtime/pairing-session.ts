@@ -55,11 +55,19 @@ export type PairingFailure =
   | 'restart'
   | 'second_party_alarm'
   | 'pairing_did_not_finish'
-  | 'internal_error';
+  | 'internal_error'
+  /** The inviter could not make its code: the relay did not answer. */
+  | 'cannot_reach'
+  /** The inviter could not make its code: the relay limits how many an address makes an hour. */
+  | 'rate_limited';
 
 /** A notice the driver raised that does not end the attempt. */
 export type PairingNotice =
-  'join_attempt_failed' | 'connection_problem' | 'relay_refused' | 'internal_error';
+  | 'join_attempt_failed'
+  | 'connection_problem'
+  | 'relay_refused'
+  | 'internal_error'
+  | 'still_trying';
 
 /** The screen states of pairing-screens design section 4. */
 export type PairingView =
@@ -76,7 +84,14 @@ export type PairingView =
   | { kind: 'check'; inviterName: string; notice?: PairingNotice }
   /** `model` is the other phone's model for the inviter and null for the joiner. */
   | { kind: 'paired'; name: string; model: string | null }
-  | { kind: 'failed'; reason: PairingFailure; welcomeCode?: string; text?: string };
+  | {
+      kind: 'failed';
+      reason: PairingFailure;
+      welcomeCode?: string;
+      text?: string;
+      /** With `rate_limited`: how long the relay said to wait, when it said. */
+      retryAfterMs?: number;
+    };
 
 export interface PairingSession {
   startInviting(): void;
@@ -94,6 +109,8 @@ export interface PairingSession {
 
 type Attempt = {
   token: number;
+  /** Which driver the attempt runs, known from the call that began it. */
+  role: 'inviter' | 'joiner';
   inviter: InviterDriver | null;
   joiner: JoinerDriver | null;
   /** The QR bytes the session holds, null when dropped. */
@@ -114,6 +131,12 @@ export function createPairingSession(p: {
   let view: PairingView = { kind: 'idle' };
   let attempt: Attempt | null = null;
   let tokens = 0;
+  /**
+   * What an ended attempt still has to finish: an inviter's cancel (record back to idle, space
+   * deleted) and stop. The next attempt waits for it, so its driver reads the record as the cancel
+   * left it and never a stale invite.
+   */
+  let settling: Promise<void> = Promise.resolve();
 
   /** A function, so a check after an await is not narrowed by an earlier one. */
   const isCurrent = (a: Attempt): boolean => attempt === a;
@@ -128,6 +151,22 @@ export function createPairingSession(p: {
       } catch {
         // A screen bug must not stop the pairing.
       }
+    }
+  }
+
+  /** What a driver notice that arrives before any code means for the attempt, or null. */
+  function startFailureOf(code: string): PairingFailure | null {
+    switch (code) {
+      case 'connection_problem':
+        return 'cannot_reach';
+      case 'rate_limited':
+        return 'rate_limited';
+      case 'relay_refused':
+        return 'relay_refused';
+      case 'internal_error':
+        return 'internal_error';
+      default:
+        return null;
     }
   }
 
@@ -153,24 +192,46 @@ export function createPairingSession(p: {
     a.qr = null;
   }
 
-  /** Ends the attempt: drivers stop, secrets go, the next attempt may begin. */
-  function finish(a: Attempt): void {
+  /**
+   * Ends the attempt: drivers stop, secrets go, the next attempt may begin. With `abandon` the
+   * inviter first cancels, so no invite stays stored to be resumed at the next launch or to refuse
+   * a later join; a pairing that finished is not abandoned.
+   */
+  function finish(a: Attempt, abandon = false): void {
     dropQr(a);
     if (attempt === a) attempt = null;
     const { inviter, joiner } = a;
     a.inviter = null;
     a.joiner = null;
     // Not awaited: this can run inside a driver callback, and stop waits for that queue.
-    if (inviter !== null) inviter.stop().catch(() => undefined);
+    if (inviter !== null) settle(abandon ? abandonThenStop(inviter) : inviter.stop());
     if (joiner !== null) joiner.stop().catch(() => undefined);
   }
 
-  function fail(a: Attempt, reason: PairingFailure, extra: { welcomeCode?: string } = {}): void {
+  async function abandonThenStop(driver: InviterDriver): Promise<void> {
+    await driver.cancel().catch(() => undefined);
+    // A Cancel that found the finalize already accepted ends as paired: the app has to know, even
+    // though no screen is waiting for it any more.
+    if (driver.phase() === 'final') await internals?.pairingChanged().catch(() => undefined);
+    await driver.stop();
+  }
+
+  function settle(work: Promise<void>): void {
+    const done = work.catch(() => undefined);
+    settling = settling.then(() => done);
+  }
+
+  function fail(
+    a: Attempt,
+    reason: PairingFailure,
+    extra: { welcomeCode?: string; retryAfterMs?: number } = {},
+  ): void {
     if (attempt !== a) return;
     const v: PairingView = { kind: 'failed', reason };
+    if (extra.retryAfterMs !== undefined) v.retryAfterMs = extra.retryAfterMs;
     if (reason === 'not_available') v.text = PAIRING_NOT_AVAILABLE_TEXT;
     if (extra.welcomeCode !== undefined) v.welcomeCode = extra.welcomeCode;
-    finish(a);
+    finish(a, true);
     show(v);
   }
 
@@ -255,11 +316,27 @@ export function createPairingSession(p: {
         dropQr(a);
         show({ kind: 'confirm', name, model });
       },
-      notice(code: string): void {
+      notice(code: string, detail?: { retryAfterMs?: number }): void {
         if (!live()) return;
         if (code === 'second_party_alarm' || code === 'pairing_did_not_finish') {
           fail(a, code);
           return;
+        }
+        // No code on screen yet (the first invite, or a fresh one after the last ran out): a
+        // notice has nothing to sit on and the screen would spin for ever. The driver has already
+        // abandoned the invite, so the attempt ends as a failure the screen can name.
+        if (a.qr === null && (view.kind === 'idle' || view.kind === 'expired')) {
+          const reason = startFailureOf(code);
+          if (reason !== null) {
+            fail(
+              a,
+              reason,
+              reason === 'rate_limited' && detail?.retryAfterMs !== undefined
+                ? { retryAfterMs: detail.retryAfterMs }
+                : {},
+            );
+            return;
+          }
         }
         if (isNotice(code)) withNotice(code);
       },
@@ -324,7 +401,8 @@ export function createPairingSession(p: {
       code === 'join_attempt_failed' ||
       code === 'connection_problem' ||
       code === 'relay_refused' ||
-      code === 'internal_error'
+      code === 'internal_error' ||
+      code === 'still_trying'
     );
   }
 
@@ -382,16 +460,22 @@ export function createPairingSession(p: {
     }
   }
 
-  function newAttempt(): Attempt {
+  /** An attempt that is not the current one: its callbacks and failures reach no screen. */
+  function detachedAttempt(role: Attempt['role']): Attempt {
     tokens += 1;
-    const a: Attempt = {
+    return {
       token: tokens,
+      role,
       inviter: null,
       joiner: null,
       qr: null,
       cancelExpiry: null,
       hiddenByApp: false,
     };
+  }
+
+  function newAttempt(role: Attempt['role']): Attempt {
+    const a = detachedAttempt(role);
     attempt = a;
     return a;
   }
@@ -400,8 +484,10 @@ export function createPairingSession(p: {
 
   function startInviting(): void {
     if (attempt !== null) return;
-    const a = newAttempt();
+    const a = newAttempt('inviter');
     void (async () => {
+      await settling;
+      if (!isCurrent(a)) return;
       const state = ready();
       if (state === null || relayCfg(config.relayId) === null) {
         fail(a, 'not_available');
@@ -423,12 +509,24 @@ export function createPairingSession(p: {
     // The caller's buffer is zero-filled at once; the driver gets its own copy.
     const copy = qr.slice();
     qr.fill(0);
+    const live = attempt;
+    // Scanning is a choice to join: an invite on screen (or one resumed at boot) gives way, unless
+    // the person already tapped Yes and the pairing is finishing.
+    if (live !== null && live.role === 'inviter' && view.kind !== 'confirming') {
+      finish(live, true);
+      show({ kind: 'idle' });
+    }
     if (attempt !== null) {
       copy.fill(0);
       return;
     }
-    const a = newAttempt();
+    const a = newAttempt('joiner');
     void (async () => {
+      await settling;
+      if (!isCurrent(a)) {
+        copy.fill(0);
+        return;
+      }
       const state = ready();
       let relayId: number;
       try {
@@ -470,8 +568,12 @@ export function createPairingSession(p: {
 
   function cancel(): void {
     const a = attempt;
-    if (a === null) return;
-    finish(a);
+    if (a === null) {
+      // A failed attempt is already over; closing the route clears its view.
+      if (view.kind === 'failed') show({ kind: 'idle' });
+      return;
+    }
+    finish(a, true);
     show({ kind: 'idle' });
   }
 
@@ -513,6 +615,16 @@ export function createPairingSession(p: {
     }
   });
 
+  // ---- a wipe ----
+
+  // Delete this copy, Start a new list and the archive throw the pairing state away. Whatever the
+  // screens last saw ("Paired with ...", a code) must not be handed to the next screen that
+  // subscribes, so the attempt ends (an inviter cancels its space) and the view goes back to idle.
+  internals?.onWiped(() => {
+    if (attempt !== null) finish(attempt, true);
+    if (view.kind !== 'idle') show({ kind: 'idle' });
+  });
+
   // ---- resume at boot ----
 
   void (async () => {
@@ -531,7 +643,15 @@ export function createPairingSession(p: {
         if (record.phase === 'final' && record.prePairingEnqueued) return;
         const name = internals?.name() ?? null;
         if (name === null || attempt !== null) return;
-        const a = newAttempt();
+        if (record.phase === 'invite') {
+          // A code nobody is looking at. Resuming it would refresh it at the relay with no screen
+          // open and refuse every later join: end it. The person asks for a new one when they want one.
+          const gone = detachedAttempt('inviter');
+          const old = await buildInviter(gone, sql, name);
+          if (old !== null) settle(abandonThenStop(old));
+          return;
+        }
+        const a = newAttempt('inviter');
         const driver = await buildInviter(a, sql, name);
         if (driver === null || !isCurrent(a)) return;
         a.inviter = driver;
@@ -542,7 +662,7 @@ export function createPairingSession(p: {
       const name = internals?.name() ?? null;
       const cfg = relayCfg(config.relayId);
       if (name === null) return;
-      const a = newAttempt();
+      const a = newAttempt('joiner');
       if (cfg === null) {
         fail(a, 'not_available');
         return;

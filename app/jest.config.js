@@ -5,8 +5,10 @@ const preset = require('jest-expo/jest-preset');
 // @buridan/core's sync code imports the @noble packages, which ship pure ESM,
 // so they must go through babel-jest too. Under pnpm the path is
 // node_modules/.pnpm/@noble+<name>@<version>/node_modules/@noble/<name>/, so
-// the allow-list needs the `@noble` segment as well as `.pnpm`.
-const NOBLE = '@noble';
+// the allow-list needs the `@noble` segment as well as `.pnpm`. The `qr` package (pairing code
+// drawing) is pure ESM too; Metro transforms it for the app, so jest must as well. `qr(?=/)` keeps
+// the entry from matching other packages whose names start with "qr".
+const NOBLE = '@noble|qr(?=/)';
 const [defaultPattern, ...rest] = preset.transformIgnorePatterns;
 const widened = defaultPattern.replace('(?!(.pnpm|', `(?!(.pnpm|${NOBLE}|`);
 if (widened === defaultPattern) {

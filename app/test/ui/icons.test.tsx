@@ -50,6 +50,31 @@ const WANTED: IconName[] = [
   'triangle-alert',
   'sparkles',
   'arrow-left',
+  'hourglass',
+  'refresh-cw',
+  'users',
+  'lock',
+  'shield-check',
+  'scan-line',
+  'camera',
+  'circle-check',
+  'smartphone',
+  'qr-code',
+  'wifi',
+];
+
+const PAIRING_ICONS: IconName[] = [
+  'hourglass',
+  'refresh-cw',
+  'users',
+  'lock',
+  'shield-check',
+  'scan-line',
+  'camera',
+  'circle-check',
+  'smartphone',
+  'qr-code',
+  'wifi',
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -72,6 +97,26 @@ describe('icons', () => {
         if (shape.tag === 'path') expect(shape.d.length).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('every pairing icon name resolves to path data', () => {
+    for (const name of PAIRING_ICONS) {
+      expect(ICON_NAMES).toContain(name);
+      const shapes = iconData[name];
+      expect(shapes?.length ?? 0).toBeGreaterThan(0);
+      for (const shape of shapes ?? []) {
+        if (shape.tag === 'path') expect(shape.d.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('gen-icons --check passes', () => {
+    const { execFileSync } = jest.requireActual<{
+      execFileSync(file: string, args: string[], o: { encoding: 'utf8' }): string;
+    }>('child_process');
+    const script = path.resolve(__dirname, '../../scripts/gen-icons.mjs');
+    const out = execFileSync(process.execPath, [script, '--check'], { encoding: 'utf8' });
+    expect(out).toMatch(/icon-data\.ts is current/);
   });
 
   it('Icon renders an svg with the requested size', async () => {

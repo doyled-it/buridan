@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button';
 import { COPY } from '../copy';
 import type { IdeaForm } from '../use-idea-form';
 import { FormNotice } from './FormScreen';
-import { ReadOnlyNotice } from './ReadOnlyNotice';
+import { SpaceBanner } from '../../pairing/components/SpaceBanner';
 
 /**
  * Why the last attempt did not go through. On iOS Save is in the header, so this is all that is left of
@@ -46,7 +46,7 @@ export function FormFooter(p: { form: IdeaForm }): ReactElement {
 export function formNotice(form: IdeaForm): ReactNode {
   return (
     <>
-      {form.readOnly ? <ReadOnlyNotice /> : null}
+      {form.readOnly ? <SpaceBanner plainLine /> : null}
       {Platform.OS === 'ios' ? <FormMessage form={form} /> : null}
     </>
   );

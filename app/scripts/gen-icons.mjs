@@ -37,6 +37,17 @@ const ICON_NAMES = [
   'triangle-alert',
   'sparkles',
   'arrow-left',
+  'hourglass',
+  'refresh-cw',
+  'users',
+  'lock',
+  'shield-check',
+  'scan-line',
+  'camera',
+  'circle-check',
+  'smartphone',
+  'qr-code',
+  'wifi',
 ];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +64,29 @@ const attr = (tag, name) => {
   return m ? m[1] : null;
 };
 
+// The path for a <rect>, with its rx (and ry, when given, which must match) as quarter-ellipse arcs.
+function rectPath(name, body) {
+  const n = (key) => {
+    const v = attr(body, key);
+    return v === null ? 0 : Number(v);
+  };
+  const x = n('x');
+  const y = n('y');
+  const w = n('width');
+  const h = n('height');
+  const rx = n('rx');
+  const ry = attr(body, 'ry') === null ? rx : n('ry');
+  if (rx !== ry) fail(`${name}.svg: rect rx and ry differ`);
+  if (rx > w / 2 || ry > h / 2) fail(`${name}.svg: rect corner radius is too large`);
+  if (rx === 0) return `M${x} ${y}H${x + w}V${y + h}H${x}Z`;
+  return [
+    `M${x + rx} ${y}H${x + w - rx}A${rx} ${ry} 0 0 1 ${x + w} ${y + ry}`,
+    `V${y + h - ry}A${rx} ${ry} 0 0 1 ${x + w - rx} ${y + h}`,
+    `H${x + rx}A${rx} ${ry} 0 0 1 ${x} ${y + h - ry}`,
+    `V${y + ry}A${rx} ${ry} 0 0 1 ${x + rx} ${y}Z`,
+  ].join('');
+}
+
 function shapesOf(name) {
   const file = path.join(iconDir, `${name}.svg`);
   if (!fs.existsSync(file))
@@ -62,11 +96,14 @@ function shapesOf(name) {
   if (attr(root, 'viewBox') !== '0 0 24 24') fail(`${name}.svg: viewBox is not 0 0 24 24`);
   if (attr(root, 'stroke-width') !== '2') fail(`${name}.svg: stroke-width is not 2`);
   const shapes = [];
-  for (const m of svg.matchAll(/<(path|circle|polyline|[a-z]+)\b([^>]*?)\/>/g)) {
+  for (const m of svg.matchAll(/<(path|circle|polyline|rect|[a-z]+)\b([^>]*?)\/>/g)) {
     const [, tag, rest] = m;
     const body = ` ${rest}`;
     if (tag === 'path') {
       shapes.push({ tag, d: attr(body, 'd') });
+    } else if (tag === 'rect') {
+      // A rect becomes the equivalent path, so IconShape stays path, circle and polyline only.
+      shapes.push({ tag: 'path', d: rectPath(name, body) });
     } else if (tag === 'circle') {
       shapes.push({ tag, cx: +attr(body, 'cx'), cy: +attr(body, 'cy'), r: +attr(body, 'r') });
     } else if (tag === 'polyline') {

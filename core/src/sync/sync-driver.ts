@@ -39,7 +39,12 @@ import type { OpDraft } from '../writer';
 import { DecodeError, cloneData, equalBytes } from './bytes';
 import { sigWsInput } from './layouts';
 import type { RosterEntry } from './layouts';
-import { END_OF_SPACE_LAUNCHES, END_OF_SPACE_MS, STALL_WINDOW_MS } from './limits';
+import {
+  CLOCK_SKEW_LIMIT_MS,
+  END_OF_SPACE_LAUNCHES,
+  END_OF_SPACE_MS,
+  STALL_WINDOW_MS,
+} from './limits';
 import { isDataOpType, rosterOf, toModelOp } from './model-bridge';
 import type {
   Clock,
@@ -374,6 +379,11 @@ export function createSyncClient(
   let tail: Promise<void> = Promise.resolve();
   let active: { id: number; connection: SyncConnection } | null = null;
   let connGen = 0;
+  /**
+   * The phone's clock agreed with the relay's at the last challenge (within `CLOCK_SKEW_LIMIT_MS`).
+   * False until one connection has said so, and again after one that did not.
+   */
+  let clockTrusted = false;
   let lastStatus: SyncStatus = 'offline';
   let fedHlc = 0n;
   let unreachable: PersistedUnreachable | null = null;
@@ -870,6 +880,21 @@ export function createSyncClient(
         let sig: Uint8Array;
         try {
           const challenge = a.connection.challenge;
+          // The relay's clock is in its challenge. A phone clock far from it would make every
+          // wall-clock judgement (a stalled op, a notice's age) wrong, so the client stops here
+          // with `clock_skew` instead of syncing on a clock it cannot trust.
+          const skew = challenge.timeMs - clock.now();
+          if ((skew < 0n ? -skew : skew) > BigInt(CLOCK_SKEW_LIMIT_MS)) {
+            clockTrusted = false;
+            closeActive();
+            answers.push({
+              type: 'closed',
+              conn: effect.conn,
+              reason: { kind: 'clock_skew', serverTimeMs: challenge.timeMs },
+            });
+            return;
+          }
+          clockTrusted = true;
           const message = sigWsInput({
             coupleId,
             origin: challenge.origin,
@@ -1250,6 +1275,9 @@ export function createSyncClient(
     notices: () => [...shown.values()],
 
     partnerStalled(nowMs) {
+      // Elapsed time is judged on the phone's clock, so it counts only while the relay's last
+      // challenge agreed with it. A clock moved ahead would otherwise age every op by the jump.
+      if (!clockTrusted) return false;
       if (mem === null || mem.partner === null) return false;
       const { vvMe } = mem.partner;
       for (const [counter, own] of mem.own) {

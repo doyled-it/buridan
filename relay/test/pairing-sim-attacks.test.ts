@@ -725,6 +725,118 @@ describe('a Yes after the relay expired the join', () => {
   });
 });
 
+describe('A taps No (rerun problem E)', () => {
+  it('B is told A stopped the pairing, not that the code ran out', async () => {
+    const c = await newCouple('tapsno');
+    const { a, b } = c;
+    await toYesNo(c);
+    await c.inviter.no();
+    await eventually(() => a.inviterLog.qrs.length === 2, 'a new QR');
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.startOver.length === 1, 'B starts over');
+    expect(b.joinerLog.startOver).toEqual([['aborted', undefined]]);
+    expect(b.joinerLog.paired).toEqual([]);
+  });
+});
+
+// ---- a Yes the relay accepts while its answer is lost ----
+
+/**
+ * A's finalize reaches the relay and is accepted, but the answer never comes back (the hung Yes
+ * of the rerun). While `reachable` is false every later finalize fails before the relay too.
+ */
+function loseFinalizeAnswer(c: Couple, opts: { reachRelayFirst: boolean }) {
+  const t = c.a.transport;
+  const real = t.finalize.bind(t);
+  const state = { reachable: false, first: true, asked: 0 };
+  t.finalize = (async (r: Parameters<typeof real>[0]) => {
+    state.asked += 1;
+    if (state.reachable) return real(r);
+    if (state.first && opts.reachRelayFirst) {
+      state.first = false;
+      await real(r);
+    }
+    throw new Error('network down');
+  }) as typeof t.finalize;
+  return state;
+}
+
+describe('a Yes whose finalize answer is lost (rerun problem D)', () => {
+  it('A keeps asking past its Yes window, then both phones end paired', async () => {
+    const c = await newCouple('hungyes');
+    const { a, b } = c;
+    await toYesNo(c);
+    const net = loseFinalizeAnswer(c, { reachRelayFirst: true });
+
+    void c.inviter.yes();
+    await eventually(() => net.asked > 0, 'the first finalize');
+
+    // The Yes window passes with the answer still missing: nothing is aborted or discarded.
+    await advance(YESNO_TTL_MS + 10_000);
+    expect(a.transport.calls).not.toContain('abort');
+    expect(a.transport.calls).not.toContain('deleteSpace');
+    expect(a.transport.calls.filter((x) => x === 'createSpace')).toHaveLength(1);
+    expect(net.asked).toBeGreaterThan(3);
+    expect(a.inviterLog.notices).toEqual(['still_trying']);
+    expect(a.inviterLog.paired).toEqual([]);
+    expect(c.inviter.phase()).toBe('allowed');
+
+    // The relay answers again: A pairs, and B, which the relay had finalized, pairs too.
+    net.reachable = true;
+    await advance(20_000);
+    await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
+    expect(c.inviter.phase()).toBe('final');
+    expect(a.transport.calls).not.toContain('abort');
+    expect(a.transport.calls).not.toContain('deleteSpace');
+    expect(a.outbox.calls).toBe(1);
+    expect(await (await a.relay()).ended()).toBe(false);
+  });
+
+  it('Cancel while the answer is missing and the relay had finalized ends both as paired', async () => {
+    const c = await newCouple('hungcancel1');
+    const { a, b } = c;
+    await toYesNo(c);
+    const net = loseFinalizeAnswer(c, { reachRelayFirst: true });
+
+    void c.inviter.yes();
+    await eventually(() => net.asked > 0, 'the first finalize');
+    await advance(5000);
+
+    // The abort is refused as `used`: the join is final, so A is paired, not cancelled.
+    await c.inviter.cancel();
+    await eventually(() => a.inviterLog.paired.length === 1, 'A paired');
+    expect(c.inviter.phase()).toBe('final');
+    expect(a.transport.calls).toContain('abort');
+    expect(a.transport.calls).not.toContain('deleteSpace');
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.paired.length === 1, 'B paired');
+    expect(await (await a.relay()).ended()).toBe(false);
+  });
+
+  it('Cancel while the answer is missing and the relay never saw the finalize ends both as not paired', async () => {
+    const c = await newCouple('hungcancel2');
+    const { a, b } = c;
+    await toYesNo(c);
+    const net = loseFinalizeAnswer(c, { reachRelayFirst: false });
+
+    void c.inviter.yes();
+    await eventually(() => net.asked > 0, 'the first finalize');
+    await advance(5000);
+
+    const oldRelay = await a.relay();
+    await c.inviter.cancel();
+    await eventually(() => c.inviter.phase() === 'idle', 'A cancelled');
+    expect(a.inviterLog.paired).toEqual([]);
+    expect(a.outbox.calls).toBe(0);
+    expect(await oldRelay.ended()).toBe(true);
+    await advance(JOIN_POLL_MS);
+    await eventually(() => b.joinerLog.startOver.length === 1, 'B starts over');
+    expect(b.joinerLog.paired).toEqual([]);
+  });
+});
+
 // ---- B killed between finalize and its own write ----
 
 /**

@@ -619,6 +619,18 @@ export function createJoinerDriver(
 
   // ---- entry points ----
 
+  /**
+   * The joiner's record out of what the Store holds. An idle inviter record is what a cancelled or
+   * finished invite leaves behind: it holds nothing, so it is no pairing and the joiner starts
+   * from nothing. Any other inviter record is a pairing in progress and is refused.
+   */
+  function joinerRecordOf(rec: PersistedPairing | null): PersistedJoiner | null {
+    if (rec === null) return null;
+    if (rec.role === 'joiner') return rec;
+    if (rec.phase === 'idle') return null;
+    throw new EffectFailure('internal_error');
+  }
+
   /** Adopts a stored record. A final record's CK_1 is for the app to read from the store. */
   function adopt(stored: PersistedJoiner | null): void {
     // The driver zero-fills what it holds, so it holds its own copy of what the Store returned.
@@ -638,8 +650,7 @@ export function createJoinerDriver(
     } catch {
       throw new EffectFailure('internal_error');
     }
-    if (rec !== null && rec.role !== 'joiner') throw new EffectFailure('internal_error');
-    adopt(rec);
+    adopt(joinerRecordOf(rec));
   }
 
   /** One serialized turn: load if needed, build the event once it is this turn's, process it. */
@@ -682,8 +693,11 @@ export function createJoinerDriver(
           notice('internal_error');
           return;
         }
-        // A stored record of the other role is an error and leaves the driver as it was.
-        if (rec !== null && rec.role !== 'joiner') {
+        let joinerRec: PersistedJoiner | null;
+        try {
+          joinerRec = joinerRecordOf(rec);
+        } catch {
+          // A live record of the other role leaves the driver as it was.
           notice('internal_error');
           return;
         }
@@ -693,7 +707,7 @@ export function createJoinerDriver(
         retry = null;
         failures = 0;
         offline = false;
-        adopt(rec);
+        adopt(joinerRec);
         await process({ type: 'restart' }, 'human');
       }),
 
