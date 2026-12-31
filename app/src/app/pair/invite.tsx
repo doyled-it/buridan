@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { RouteAlive } from '../../pairing/route-alive';
 import { useRouter } from 'expo-router';
 import { InviteScreen } from '../../pairing/components/InviteScreen';
 import { useInvite } from '../../pairing/use-invite';
@@ -9,5 +10,9 @@ import { useInvite } from '../../pairing/use-invite';
 export default function InviteRoute(): ReactElement {
   const router = useRouter();
   const invite = useInvite(() => router.back());
-  return <InviteScreen invite={invite} />;
+  return (
+    <RouteAlive>
+      <InviteScreen invite={invite} />
+    </RouteAlive>
+  );
 }

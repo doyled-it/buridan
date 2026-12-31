@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { RouteAlive } from '../../pairing/route-alive';
 import { useRouter } from 'expo-router';
 import { JoinScreen } from '../../pairing/components/JoinScreen';
 import { useJoin } from '../../pairing/use-join';
@@ -14,5 +15,9 @@ export default function JoinRoute(): ReactElement {
     () => router.back(),
     () => router.dismissTo('/'),
   );
-  return <JoinScreen join={join} />;
+  return (
+    <RouteAlive>
+      <JoinScreen join={join} />
+    </RouteAlive>
+  );
 }

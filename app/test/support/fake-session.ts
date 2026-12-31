@@ -93,6 +93,10 @@ export interface FakeSession extends AppSessionPort, UsPort {
   leaveResult(outcome: LeaveOutcome): void;
   /** What `startOverAfterPairing()` returns (every call, until changed). Default `{ ok: true }`, which acts as the real session does. */
   startOverResult(result: Awaited<ReturnType<UsPort['startOverAfterPairing']>>): void;
+  /** Runs inside `startOverAfterPairing`, after the wipe and before it answers, as the real session's `onWiped` listeners do. */
+  onStartOverWiped(fn: (() => void) | null): void;
+  /** The next `startOverAfterPairing` waits for this before it does anything. */
+  holdStartOver(gate: Promise<void>): void;
   /**
    * What a successful `leave()` does, as the real session does: the copy turns read-only, ended by
    * this phone, and the partner's reactions are removed from it. Off by default.
@@ -172,6 +176,8 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
   let endsOnLeave = false;
   let leaveGate: Promise<void> | null = null;
   let startOverOutcome: Awaited<ReturnType<UsPort['startOverAfterPairing']>> = { ok: true };
+  let startOverGate: Promise<void> | null = null;
+  let startOverWiped: (() => void) | null = null;
   let newSpaceFailure: 'network' | 'refused' | 'not_available' | null = null;
   let deleteFails = false;
   let deleteGate: Promise<void> | null = null;
@@ -297,8 +303,14 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     async startOverAfterPairing() {
       calls.push('startOverAfterPairing');
+      const hold = startOverGate;
+      startOverGate = null;
+      if (hold !== null) await hold;
       if (mode !== 'paired') return { ok: false, reason: 'not_available' } as const;
-      if (!startOverOutcome.ok) return startOverOutcome;
+      if (!startOverOutcome.ok) {
+        startOverWiped?.();
+        return startOverOutcome;
+      }
       // What the real session does: a joiner (it has an old copy) goes back to its ideas from before, an
       // inviter keeps the ideas this phone wrote; nothing the other phone wrote stays.
       const self = Uint8Array.from(SELF_DEVICE.match(/../g) ?? [], (h) => parseInt(h, 16));
@@ -312,6 +324,7 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
       soloCopy = null;
       mode = 'solo';
       notify();
+      startOverWiped?.();
       return { ok: true } as const;
     },
     async archiveEndedAndStartSolo() {
@@ -442,6 +455,12 @@ export function createFakeSession(o: FakeOptions = {}): FakeSession {
     },
     startOverResult(result) {
       startOverOutcome = result;
+    },
+    holdStartOver(gate) {
+      startOverGate = gate;
+    },
+    onStartOverWiped(fn) {
+      startOverWiped = fn;
     },
     endOnLeave(on) {
       endsOnLeave = on;
