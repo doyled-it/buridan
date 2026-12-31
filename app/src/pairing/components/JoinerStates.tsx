@@ -166,7 +166,7 @@ function Paired({ m, onClose }: Part): ReactElement {
   return (
     <PairingFrame
       title={null}
-      onClose={onClose}
+      onClose={startOver.close}
       footer={
         <Button
           label={COPY.paired.seeList}

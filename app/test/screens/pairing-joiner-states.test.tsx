@@ -425,4 +425,66 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
     // The link works again.
     expect(screen.getByRole('button', { name: COPY.extra.notThisPhone })).toBeTruthy();
   });
+
+  // The real session wipes, and `notifyWiped` returns the pairing view to idle, before the promise
+  // resolves. The paired prompt is gone by then, so the close must not depend on it being mounted.
+  describe('the pairing view leaves paired before the leave answers', () => {
+    const confirmed = async (): Promise<void> => {
+      await press(COPY.extra.notThisPhone);
+      await act(async () => {
+        asked()[1]?.onPress?.();
+      });
+    };
+    beforeEach(() => {
+      app.onStartOverWiped(() => fake.emit({ kind: 'idle' }));
+    });
+
+    it('an inviter closes once, onto the list, and does not show the starting state', async () => {
+      app.loadSaved((w) => [w.ideaCreate(1000, 'eat', { name: 'Mine' })]);
+      await open(<Invite />);
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await confirmed();
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(announceSpy).toHaveBeenCalledWith(COPY.extra.startOverDone);
+    });
+
+    it('a joiner closes once, onto the list', async () => {
+      app.setSoloCopy(modelWith((w) => [w.ideaCreate(1000, 'eat', { name: 'Mine before' })]));
+      await open();
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await confirmed();
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(announceSpy).toHaveBeenCalledWith(COPY.extra.startOverDone);
+    });
+
+    it.each([
+      ['an inviter', <Invite key="i" />],
+      ['a joiner', <Join key="j" />],
+    ])('%s whose new list cannot be written still sees why', async (_n, route) => {
+      app.startOverResult({ ok: false, reason: 'failed' });
+      await open(route);
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await confirmed();
+      expect(screen.getByText(COPY.extra.startOverFailed.failed)).toBeTruthy();
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+
+    it('Close pressed while the leave is out closes once, not twice', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      app.onStartOverWiped(() => fake.emit({ kind: 'idle' }));
+      app.holdStartOver(gate);
+      await open(<Invite />);
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await confirmed();
+      await press(COPY.extra.close);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        release();
+      });
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    });
+  });
 });
