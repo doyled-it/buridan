@@ -26,7 +26,9 @@ export function PairingFrame(p: {
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      edges={header === null ? ['top', 'bottom'] : ['bottom']}
+      // The native header is translucent and the screen draws under it, so the top inset (the bar's height, which
+      // UIKit reports as a safe-area inset) keeps the body below the buttons, as FormScreen does.
+      edges={['top', 'bottom']}
     >
       <NativeHeader spec={header} on={{ close: p.onClose }} />
       {header !== null ? null : (

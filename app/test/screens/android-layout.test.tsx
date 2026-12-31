@@ -11,6 +11,7 @@ import Ideas from '../../src/app/(tabs)/(ideas)/index';
 import Onboarding from '../../src/app/onboarding';
 import Tonight from '../../src/app/(tabs)/tonight';
 import { FormScreen } from '../../src/ideas/components/FormScreen';
+import { PairingFrame } from '../../src/pairing/components/PairingFrame';
 import { adaptUs, UsProvider } from '../../src/pairing/us-session';
 import { ThemedStatusBar } from '../../src/shell/ThemedStatusBar';
 import { TabsLayout } from '../../src/shell/TabsLayout';
@@ -248,6 +249,59 @@ describe('the iOS sheet under its native header', () => {
     );
     const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
     expect(hint).toContain('top');
+  });
+});
+
+describe('the iOS pairing steps under their native header', () => {
+  it('inset the top, so the body starts below the translucent bar', async () => {
+    Platform.OS = 'ios';
+    await render(
+      <ThemeProvider scheme="light">
+        <PairingFrame title="Invite" onClose={jest.fn()}>
+          {null}
+        </PairingFrame>
+      </ThemeProvider>,
+    );
+    const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
+    expect(hint).toContain('top');
+  });
+
+  it('keeps Android unchanged: the in-page header row, with both insets', async () => {
+    Platform.OS = 'android';
+    await render(
+      <ThemeProvider scheme="light">
+        <PairingFrame title="Invite" onClose={jest.fn()}>
+          {null}
+        </PairingFrame>
+      </ThemeProvider>,
+    );
+    const hint = String(screen.getByTestId('safe-area').props.accessibilityHint).split(',');
+    expect(hint).toEqual(['top', 'bottom']);
+  });
+
+  // Any file that asks for a native header and draws its own SafeAreaView must inset the top on iOS,
+  // so a new screen cannot sit under the bar.
+  it('every file with a native header and a SafeAreaView names the top edge for iOS', () => {
+    const root = path.join(__dirname, '../../src');
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir).flatMap((name) => {
+        const p = path.join(dir, name);
+        if (name.endsWith('.tsx')) return [p];
+        try {
+          return walk(p);
+        } catch {
+          return [];
+        }
+      });
+    const files = walk(root).filter((f) => {
+      const t = fs.readFileSync(f, 'utf8');
+      return /nativeHeader\(/.test(t) && /<SafeAreaView\b/.test(t);
+    });
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    for (const f of files) {
+      const t = fs.readFileSync(f, 'utf8');
+      expect(t).toMatch(/\[\s*'top'\s*(,\s*'bottom'\s*)?\]|\(\['top'\] as const\)/);
+    }
   });
 });
 
