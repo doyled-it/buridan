@@ -196,6 +196,18 @@ task that parked it.
 | Accessibility device rows: TalkBack and VoiceOver focus order, real 200 percent scaling, camera preview, live reduce-motion toggle (Task 33) | Android phone | merge | pending | | |
 | Accessibility device rows: VoiceOver spoken order, live reduce-motion toggle (Task 33) | real iPhone | owed | owed | | |
 
+## GrapheneOS Sensors notice on the scan screen (gate S)
+
+expo-camera's Android view enabled an accelerometer listener on every mount, which makes GrapheneOS show
+its Sensors notice when the scan screen opens. `patches/expo-camera@58.0.15.patch` removes it. The source
+test passes without a phone; whether CameraX registers a sensor listener of its own is not proven, and
+the row below settles it. Run the baseline on an unpatched build first, or the after-check proves nothing.
+
+| Check | Where it runs | Merge or owed | Result | Date | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| Baseline, unpatched build (any APK built before this fix): with Buridan in the foreground on the scan screen, `adb shell dumpsys sensorservice \| grep -i -B2 -A2 com.doyledit.buridan` shows an accelerometer connection (about 5 Hz, SENSOR_DELAY_NORMAL) for the package, and the Sensors notice appears | GrapheneOS phone | merge | pending until the owner's phone | | Confirm Buridan is in the foreground first (`adb shell dumpsys activity activities \| grep -i resumed`) |
+| Patched build, same command and screen: no connection for `com.doyledit.buridan` while the scanner is open, no Sensors notice from a fresh app start, and a real code scans end to end in portrait. A connection that remains means CameraX registers its own listener: stop and report | GrapheneOS phone | merge | pending until the owner's phone | | Optional: Settings, Apps, Buridan, Permissions, Sensors set to denied; the unpatched build then shows the notice, the patched one does not |
+
 ## Manual script for the end-to-end flow
 
 Run it on the dev-relay build with a fresh install. The scratch relay must be running (see

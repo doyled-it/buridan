@@ -10,3 +10,9 @@ allowBuilds:
   esbuild: true
   workerd: true
   '@parcel/watcher': false
+
+# expo-camera's Android view enables an accelerometer listener on every mount, which makes GrapheneOS
+# show a Sensors notice on the scan screen. The patch removes it; app/test/expo-camera-sensors.test.ts
+# pins it. Re-check it on every expo-camera upgrade (see AGENTS.md).
+patchedDependencies:
+  expo-camera@58.0.15: patches/expo-camera@58.0.15.patch
