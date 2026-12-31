@@ -56,8 +56,15 @@ jest.mock('../../src/pairing/components/ConfirmPrompt', () => {
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: mockBack, push: jest.fn(), replace: jest.fn(), setParams: jest.fn() }),
+  useRouter: () => ({
+    back: mockBack,
+    dismissTo: mockDismissTo,
+    push: jest.fn(),
+    replace: jest.fn(),
+    setParams: jest.fn(),
+  }),
   useLocalSearchParams: () => ({}),
 }));
 
@@ -351,6 +358,7 @@ describe('Allow prompt', () => {
               nowMs={T0}
               onAnswered={onAnswered}
               onCancel={jest.fn()}
+              onSeeList={jest.fn()}
             />
           </PairingProvider>
         </ThemeProvider>,
@@ -373,6 +381,7 @@ describe('Allow prompt', () => {
               nowMs={nowMs}
               onAnswered={onAnswered}
               onCancel={jest.fn()}
+              onSeeList={jest.fn()}
             />
           </PairingProvider>
         </ThemeProvider>
@@ -573,7 +582,8 @@ describe('the waiting and paired states', () => {
     expect(screen.getByText(COPY.paired.onItsWay('Sam'))).toBeTruthy();
     expect(hiddenCodePoints(allText())).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: COPY.paired.seeList }));
-    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockDismissTo).toHaveBeenCalledWith('/');
+    expect(mockBack).not.toHaveBeenCalled();
   });
 });
 

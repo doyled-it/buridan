@@ -162,7 +162,7 @@ function Check({ m, onClose }: Part): ReactElement {
 function Paired({ m, onClose }: Part): ReactElement {
   const name = m.peerName ?? '';
   const label = peerName(name).text;
-  const startOver = usePairedStartOver(onClose);
+  const startOver = usePairedStartOver(onClose, m.seeList);
   return (
     <PairingFrame
       title={null}
@@ -172,7 +172,7 @@ function Paired({ m, onClose }: Part): ReactElement {
           label={COPY.paired.seeList}
           loading={m.seeListPending}
           disabled={m.seeListPending}
-          onPress={startOver.once(m.seeList)}
+          onPress={startOver.seeList}
           testID="paired-done"
         />
       }

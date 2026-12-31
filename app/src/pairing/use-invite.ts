@@ -68,6 +68,8 @@ export type InviteModel = {
   readonly startOver: () => void;
   /** Cancel and close. Calls the session's `cancel` at most once per mount. */
   readonly cancel: () => void;
+  /** Cancel and leave the route for the list (See our list on the paired screen). */
+  readonly seeList: () => void;
   readonly dismissRanOut: () => void;
   /** Task 19's prompts report Don't allow, No or the timer end here. */
   readonly onAnswered: (answer: InviteAnswer) => void;
@@ -83,7 +85,7 @@ function isPromptView(v: PairingView): v is InvitePromptView {
   );
 }
 
-export function useInvite(onClose: () => void): InviteModel {
+export function useInvite(onClose: () => void, onSeeList: () => void = onClose): InviteModel {
   const port = usePairing();
   const view = usePairingView();
 
@@ -282,6 +284,12 @@ export function useInvite(onClose: () => void): InviteModel {
     onClose();
   }, [cancelOnce, onClose]);
 
+  const seeList = useCallback((): void => {
+    cancelOnce();
+    setRanOut(false);
+    onSeeList();
+  }, [cancelOnce, onSeeList]);
+
   const dismissRanOut = useCallback((): void => setRanOut(false), []);
 
   // ---- what the screen draws ----
@@ -333,6 +341,7 @@ export function useInvite(onClose: () => void): InviteModel {
     showNewCode,
     startOver,
     cancel,
+    seeList,
     dismissRanOut,
     onAnswered,
   };
