@@ -13,6 +13,7 @@ import { Alert } from 'react-native';
 import { useToast } from '../ui/ToastHost';
 import { announce } from '../ui/feedback';
 import { COPY } from './copy';
+import { useRouteAlive } from './route-alive';
 import { useUs } from './us-session';
 
 export type PairedStartOver = {
@@ -32,6 +33,7 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
   const [running, setRunning] = useState(false);
   const sending = useRef(false);
   const closed = useRef(false);
+  const routeAlive = useRouteAlive();
   const done = useRef(onDone);
   done.current = onDone;
   const toastRef = useRef(toast);
@@ -49,8 +51,9 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
     setRunning(true);
     us.startOverAfterPairing().then((r) => {
       sending.current = false;
-      // The screen was closed by hand while the leave was out: nothing is left to close or say.
-      if (closed.current) return;
+      // The screen was closed by hand, or the route was left (Android back) while the leave was out:
+      // nothing is left to close or say, and `router.back()` would pop whatever is on top now.
+      if (closed.current || !routeAlive.current) return;
       setRunning(false);
       if (r.ok) {
         announce(COPY.extra.startOverDone);
@@ -60,7 +63,7 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
       const words = COPY.extra.startOverFailed;
       toastRef.current.show({ message: words[r.reason] });
     });
-  }, [us, close]);
+  }, [us, close, routeAlive]);
 
   const once = useCallback(
     (leave: () => void) => (): void => {
@@ -72,7 +75,7 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
   );
 
   const ask = useCallback((): void => {
-    if (sending.current) return;
+    if (sending.current || closed.current || !routeAlive.current) return;
     const words = COPY.extra.startOverPaired;
     Alert.alert(
       words.title,
@@ -83,7 +86,7 @@ export function usePairedStartOver(onDone: () => void): PairedStartOver {
       ],
       { cancelable: true },
     );
-  }, [run]);
+  }, [run, routeAlive]);
 
   return { running, ask, close, once };
 }

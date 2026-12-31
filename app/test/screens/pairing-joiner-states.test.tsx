@@ -487,6 +487,81 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
       expect(mockBack).not.toHaveBeenCalled();
     });
 
+    describe('the route is left while the leave is out (Android back)', () => {
+      const hold = (): (() => void) => {
+        let release: () => void = () => undefined;
+        app.holdStartOver(
+          new Promise<void>((r) => {
+            release = r;
+          }),
+        );
+        return () => release();
+      };
+      const toastShows = (reason: 'failed' | 'network'): boolean =>
+        screen.queryByText(COPY.extra.startOverFailed[reason]) !== null;
+
+      it.each([
+        ['an inviter', <Invite key="i" />],
+        ['a joiner', <Join key="j" />],
+      ])(
+        '%s: a success after the route unmounted does not navigate or announce',
+        async (_n, route) => {
+          const release = hold();
+          await open(route);
+          await goPaired({ kind: 'paired', name: 'Alex', model: null });
+          await confirmed();
+          await screen.unmount();
+          announceSpy.mockClear();
+          await act(async () => {
+            release();
+          });
+          expect(mockBack).not.toHaveBeenCalled();
+          expect(mockDismissTo).not.toHaveBeenCalled();
+          expect(announceSpy).not.toHaveBeenCalledWith(COPY.extra.startOverDone);
+        },
+      );
+
+      it.each([
+        ['an inviter', <Invite key="i" />],
+        ['a joiner', <Join key="j" />],
+      ])('%s: a failure after the route unmounted shows no toast', async (_n, route) => {
+        app.startOverResult({ ok: false, reason: 'network' });
+        const release = hold();
+        await open(route);
+        await goPaired({ kind: 'paired', name: 'Alex', model: null });
+        await confirmed();
+        await screen.unmount();
+        await act(async () => {
+          release();
+        });
+        expect(mockBack).not.toHaveBeenCalled();
+        expect(toastShows('network')).toBe(false);
+      });
+
+      it('the prompt unmounting alone (the wipe) still closes and announces', async () => {
+        const release = hold();
+        await open(<Invite />);
+        await goPaired({ kind: 'paired', name: 'Alex', model: null });
+        await confirmed();
+        await emit({ kind: 'idle' });
+        await act(async () => {
+          release();
+        });
+        expect(mockBack).toHaveBeenCalledTimes(1);
+        expect(announceSpy).toHaveBeenCalledWith(COPY.extra.startOverDone);
+      });
+
+      it('ask does nothing once the screen is closed', async () => {
+        await open(<Invite />);
+        await goPaired({ kind: 'paired', name: 'Alex', model: null });
+        const link = screen.getByRole('button', { name: COPY.extra.notThisPhone });
+        await press(COPY.extra.close);
+        (Alert.alert as unknown as jest.Mock).mockClear();
+        await fireEvent.press(link);
+        expect(Alert.alert).not.toHaveBeenCalled();
+      });
+    });
+
     it('Close pressed while the leave is out closes once, not twice', async () => {
       let release: () => void = () => undefined;
       const gate = new Promise<void>((r) => {
