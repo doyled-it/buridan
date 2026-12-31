@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '../../theme/AppText';
 import { useLargeText, useTheme } from '../../theme/theme';
 import { Button } from '../../ui/Button';
+import { useToastAnchor } from '../../ui/toast-anchor';
 import { COPY } from '../copy';
 
 export function PairingFrame(p: {
@@ -19,6 +20,8 @@ export function PairingFrame(p: {
 }): ReactElement {
   const theme = useTheme();
   const large = useLargeText();
+  // The bottom edge of the body is the top edge of the pinned footer: a toast sits above the footer.
+  const anchor = useToastAnchor();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.bg }} edges={['top', 'bottom']}>
       <View
@@ -49,18 +52,25 @@ export function PairingFrame(p: {
           testID="pairing-close"
         />
       </View>
-      <ScrollView
-        testID="pairing-body"
-        contentContainerStyle={{
-          flexGrow: 1,
-          alignItems: 'center',
-          gap: theme.space[4],
-          paddingHorizontal: theme.space[4],
-          paddingBottom: theme.space[5],
-        }}
+      <View
+        testID="pairing-body-area"
+        ref={anchor.ref}
+        onLayout={anchor.onLayout}
+        style={{ flex: 1 }}
       >
-        {p.children}
-      </ScrollView>
+        <ScrollView
+          testID="pairing-body"
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: 'center',
+            gap: theme.space[4],
+            paddingHorizontal: theme.space[4],
+            paddingBottom: theme.space[5],
+          }}
+        >
+          {p.children}
+        </ScrollView>
+      </View>
       {p.footer !== undefined ? (
         <View
           style={{

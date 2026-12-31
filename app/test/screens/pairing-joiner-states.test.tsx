@@ -393,7 +393,8 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
     });
     expect(app.calls.filter((c) => c === 'startOverAfterPairing')).toHaveLength(1);
     expect(names()).toEqual(['Mine before']);
-    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockDismissTo).toHaveBeenCalledWith('/');
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it('an inviter keeps only the ideas this phone wrote', async () => {
@@ -407,7 +408,8 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
       asked()[1]?.onPress?.();
     });
     expect(names()).toEqual(['Mine']);
-    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockDismissTo).toHaveBeenCalledWith('/');
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it('a failed leave stays on the screen, still paired, and says why', async () => {
@@ -444,7 +446,9 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
       await open(<Invite />);
       await goPaired({ kind: 'paired', name: 'Alex', model: null });
       await confirmed();
-      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(mockDismissTo).toHaveBeenCalledTimes(1);
+      expect(mockDismissTo).toHaveBeenCalledWith('/');
+      expect(mockBack).not.toHaveBeenCalled();
       expect(announceSpy).toHaveBeenCalledWith(COPY.extra.startOverDone);
     });
 
@@ -453,7 +457,9 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
       await open();
       await goPaired({ kind: 'paired', name: 'Alex', model: null });
       await confirmed();
-      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(mockDismissTo).toHaveBeenCalledTimes(1);
+      expect(mockDismissTo).toHaveBeenCalledWith('/');
+      expect(mockBack).not.toHaveBeenCalled();
       expect(announceSpy).toHaveBeenCalledWith(COPY.extra.startOverDone);
     });
 
@@ -585,7 +591,8 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
         await act(async () => {
           release();
         });
-        expect(mockBack).toHaveBeenCalledTimes(1);
+        expect(mockDismissTo).toHaveBeenCalledWith('/');
+        expect(mockBack).not.toHaveBeenCalled();
         expect(announceSpy).toHaveBeenCalledWith(COPY.extra.startOverDone);
       });
 
@@ -598,6 +605,41 @@ describe('Not this phone? Start over (rerun problem G1)', () => {
         await fireEvent.press(link);
         expect(Alert.alert).not.toHaveBeenCalled();
       });
+    });
+
+    it('the inviter pressing See our list goes to the list once, with no back', async () => {
+      await open(<Invite />);
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await press(COPY.paired.seeList);
+      expect(mockDismissTo).toHaveBeenCalledTimes(1);
+      expect(mockDismissTo).toHaveBeenCalledWith('/');
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+
+    it('Close on the paired screen keeps router.back', async () => {
+      await open(<Invite />);
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await press(COPY.extra.close);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(mockDismissTo).not.toHaveBeenCalled();
+    });
+
+    it('the inviter pressing See our list while the leave is out navigates once, not again on the answer', async () => {
+      let release: () => void = () => undefined;
+      app.holdStartOver(
+        new Promise<void>((r) => {
+          release = r;
+        }),
+      );
+      await open(<Invite />);
+      await goPaired({ kind: 'paired', name: 'Alex', model: null });
+      await confirmed();
+      await press(COPY.paired.seeList);
+      await act(async () => {
+        release();
+      });
+      expect(mockDismissTo).toHaveBeenCalledTimes(1);
+      expect(mockBack).not.toHaveBeenCalled();
     });
 
     it('Close pressed while the leave is out closes once, not twice', async () => {

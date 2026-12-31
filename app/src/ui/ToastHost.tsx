@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, View } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { COPY } from '../ideas/copy';
 import { fontFamilies } from '../theme/fonts';
@@ -144,17 +145,72 @@ export function ToastHost({
 
   // Android is edge-to-edge: the toast must clear the system navigation bar, and over a tab screen the
   // native tab bar too (the screen's bottom edge is the tab bar's top edge). On iOS the toast clears the
-  // tab bar over a tab screen only: the larger of the gap below the screen and the inset it sees.
+  // tab bar over a tab screen (the larger of the gap below the screen and the inset it sees) and the home
+  // indicator elsewhere (the bottom safe-area inset).
   const gap = anchor !== null && hostBottom !== null ? Math.max(0, hostBottom - anchor) : null;
   const lift =
     Platform.OS === 'android'
       ? (gap ?? bottomInset)
       : anchor !== null
         ? Math.max(gap ?? 0, tabInset)
-        : 0;
+        : bottomInset;
 
   const { colors } = theme;
   const hasAction = active?.onAction != null;
+
+  const toastView =
+    active == null ? null : (
+      <Animated.View
+        testID="toast"
+        style={{
+          position: 'absolute',
+          left: SIDE_MARGIN,
+          right: SIDE_MARGIN,
+          bottom: bottomOffset + lift,
+          opacity: reducedMotion ? 1 : opacity,
+          flexDirection: largeText ? 'column' : 'row',
+          alignItems: largeText ? 'stretch' : 'center',
+          gap: theme.space[3],
+          paddingVertical: theme.space[3],
+          paddingHorizontal: theme.space[4],
+          borderRadius: theme.radius.field,
+          backgroundColor: colors.ink,
+        }}
+      >
+        <View style={{ flex: largeText ? undefined : 1 }}>
+          <AppText
+            tone="onAccent"
+            accessibilityLiveRegion={Platform.OS === 'android' ? 'polite' : undefined}
+          >
+            {active.message}
+          </AppText>
+        </View>
+        {hasAction ? (
+          <Pressable
+            testID="toast-action"
+            accessibilityRole="button"
+            accessibilityLabel={active.actionLabel ?? COPY.undo}
+            onPress={() => act(active)}
+            style={({ pressed }) => ({
+              alignSelf: largeText ? 'flex-end' : 'center',
+              minHeight: theme.hit,
+              minWidth: theme.hit,
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: theme.space[3],
+              borderRadius: theme.radius.full,
+              borderWidth: 1.5,
+              borderColor: colors.onAccent,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <AppText tone="onAccent" style={{ fontFamily: fontFamilies.bodyBold }}>
+              {active.actionLabel ?? COPY.undo}
+            </AppText>
+          </Pressable>
+        ) : null}
+      </Animated.View>
+    );
 
   return (
     <ToastContext.Provider value={api}>
@@ -170,56 +226,16 @@ export function ToastHost({
       >
         {children}
         {active != null ? (
-          <Animated.View
-            testID="toast"
-            style={{
-              position: 'absolute',
-              left: SIDE_MARGIN,
-              right: SIDE_MARGIN,
-              bottom: bottomOffset + lift,
-              opacity: reducedMotion ? 1 : opacity,
-              flexDirection: largeText ? 'column' : 'row',
-              alignItems: largeText ? 'stretch' : 'center',
-              gap: theme.space[3],
-              paddingVertical: theme.space[3],
-              paddingHorizontal: theme.space[4],
-              borderRadius: theme.radius.field,
-              backgroundColor: colors.ink,
-            }}
-          >
-            <View style={{ flex: largeText ? undefined : 1 }}>
-              <AppText
-                tone="onAccent"
-                accessibilityLiveRegion={Platform.OS === 'android' ? 'polite' : undefined}
-              >
-                {active.message}
-              </AppText>
-            </View>
-            {hasAction ? (
-              <Pressable
-                testID="toast-action"
-                accessibilityRole="button"
-                accessibilityLabel={active.actionLabel ?? COPY.undo}
-                onPress={() => act(active)}
-                style={({ pressed }) => ({
-                  alignSelf: largeText ? 'flex-end' : 'center',
-                  minHeight: theme.hit,
-                  minWidth: theme.hit,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  paddingHorizontal: theme.space[3],
-                  borderRadius: theme.radius.full,
-                  borderWidth: 1.5,
-                  borderColor: colors.onAccent,
-                  opacity: pressed ? 0.6 : 1,
-                })}
-              >
-                <AppText tone="onAccent" style={{ fontFamily: fontFamilies.bodyBold }}>
-                  {active.actionLabel ?? COPY.undo}
-                </AppText>
-              </Pressable>
-            ) : null}
-          </Animated.View>
+          Platform.OS === 'ios' ? (
+            // A native fullScreenModal or formSheet is drawn above the root view, which would hide the toast.
+            // The overlay is a window level view above those presentations. It is not an accessibility
+            // modal (VoiceOver keeps reaching the screen below) and it passes touches outside the toast.
+            <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>
+              {toastView}
+            </FullWindowOverlay>
+          ) : (
+            toastView
+          )
         ) : null}
       </View>
     </ToastContext.Provider>
